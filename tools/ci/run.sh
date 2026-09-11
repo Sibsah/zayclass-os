@@ -49,10 +49,21 @@ python3 -c "import pytest" 2>/dev/null || MISSING="$MISSING pytest"
 command -v ruff >/dev/null 2>&1 || MISSING="$MISSING ruff"
 command -v mypy >/dev/null 2>&1 || MISSING="$MISSING mypy"
 command -v pip-audit >/dev/null 2>&1 || MISSING="$MISSING pip-audit"
+# `node` checks JavaScript and service-worker syntax in stage 3c. It is not a Python package, so it is
+# not in the `ci` group below; an environment running the full gate needs it installed.
+command -v node >/dev/null 2>&1 || MISSING="$MISSING node"
 if [ -n "$MISSING" ]; then
     printf 'Stage 1 tools absent:%s\n' "$MISSING" >&2
-    printf 'Install the pinned ci group from pyproject.toml. A stage that cannot run is a stage that\n' >&2
-    printf 'failed, not one that was skipped (CI_GATES.md section 7).\n' >&2
+    printf 'Install the pinned ci group from pyproject.toml and a Node.js runtime. A stage that cannot\n' >&2
+    printf 'run is a stage that failed, not one that was skipped (CI_GATES.md section 7).\n' >&2
+    exit 2
+fi
+# The TypeScript toolchain is installed from the committed frontend lockfile rather than vendored. The
+# gate then runs offline against the pinned versions; a missing tree is a failed stage, not a skipped one.
+if [ ! -x frontend/node_modules/.bin/tsc ] || [ ! -x frontend/node_modules/.bin/eslint ]; then
+    printf 'Frontend toolchain is not installed. Run `npm ci` in frontend/ once (pinned by\n' >&2
+    printf 'frontend/package-lock.json); the gate runs offline after that. A stage that cannot run is a\n' >&2
+    printf 'stage that failed, not one that was skipped (CI_GATES.md section 7).\n' >&2
     exit 2
 fi
 python3 -m tools.ci.toolchain
@@ -101,6 +112,22 @@ run_step "foundation tests" env \
     DJANGO_ENVIRONMENT=test \
     DJANGO_SECRET_KEY=change_me \
     python3 -m pytest tests
+
+section "Stage 3c: frontend assets"
+# The presentation layer is not Python, so ruff and mypy never read it. `tools/ci/frontend.py` is the
+# hermetic, structural check (assets, class-to-selector coverage, accessibility baselines, forbidden
+# client patterns, build-freshness of the compiled modules). The remaining steps are the project's
+# frontend lint/type/build/test: the TypeScript sources under `frontend/src` are authoritative, the
+# compiled modules under `web/static/web/js` are build output, and `node` parses every compiled module.
+# After the one-time `npm ci`, these run offline against the pins in `frontend/package-lock.json`.
+run_step "frontend asset checks" python3 -m tools.ci.frontend
+run_step "frontend type check" bash -c 'cd frontend && npm run typecheck'
+run_step "frontend lint" bash -c 'cd frontend && npm run lint'
+run_step "frontend build" bash -c 'cd frontend && npm run build'
+run_step "frontend tests" bash -c 'cd frontend && npm test'
+run_step "compiled module syntax" bash -c \
+    'status=0; for file in web/static/web/js/*.js; do node --input-type=module --check < "$file" || status=1; done; exit $status'
+run_step "service worker syntax" node --check web/templates/web/service-worker.js
 
 if [ "$FAILED" -ne 0 ]; then
     printf '\nPipeline FAILED.\n'

@@ -57,6 +57,9 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
+    # django-ninja exempts its views from the middleware check, so the API planes need their own
+    # explicit CSRF enforcement for cookie-authenticated browser requests (bearer clients are exempt).
+    "config.middleware.BrowserCsrfMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",

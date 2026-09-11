@@ -12,3 +12,7 @@ class ConfigAppConfig(AppConfig):  # type: ignore[misc]
 
     def ready(self) -> None:
         from config import checks  # noqa: F401
+        from config.cipher import default_secret_cipher
+        from platform_core.identity.authentication import configure_secret_cipher
+
+        configure_secret_cipher(default_secret_cipher())

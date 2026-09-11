@@ -21,8 +21,9 @@ from django.http import HttpRequest, HttpResponse  # type: ignore[import-untyped
 from ninja import Router, Schema
 
 from platform_core.authorization import security_context
+from platform_core.branding import platform_brand
 from platform_core.common.errors import UnauthorizedError
-from platform_core.identity import session_services
+from platform_core.identity import mfa_services, session_services
 from platform_core.identity.authentication import utcnow
 from platform_core.identity.middleware import tenant_cookie_name
 from platform_core.identity.rate_limits import RateLimitKey, default_rate_limiter
@@ -36,7 +37,21 @@ class LoginIn(Schema):
     email: str
     password: str
     totp: str = ""
+    recovery_code: str = ""
     device_label: str = ""
+
+
+class ReauthIn(Schema):
+    password: str = ""
+
+
+class CodeIn(Schema):
+    code: str
+
+
+class StepUpIn(Schema):
+    code: str = ""
+    recovery_code: str = ""
 
 
 def _client_ip(request: HttpRequest) -> str:
@@ -112,6 +127,7 @@ def auth_login(request: HttpRequest, response: HttpResponse, payload: LoginIn) -
         limiter=default_rate_limiter(),
         keys=_LOGIN_KEYS,
         totp=payload.totp,
+        recovery_code=payload.recovery_code,
         device_label=payload.device_label,
         source_address=_client_ip(request),
     )
@@ -159,4 +175,86 @@ def auth_sessions(request: HttpRequest) -> dict[str, list[dict[str, Any]]]:
 def auth_revoke_session(request: HttpRequest, session_id: UUID) -> dict[str, str]:
     user = require_tenant_user(request)
     session_services.revoke_own_session(user, session_id, now=utcnow())
+    return {"status": "ok"}
+
+
+@router.post("/step-up")
+def auth_step_up(request: HttpRequest, payload: StepUpIn) -> dict[str, str]:
+    """Satisfy a step-up challenge for the current session.
+
+    Ordinary login is not step-up; this is the only route that moves ``step_up_at``. The owner and
+    plane come from the resolved session, so a code cannot be presented for another principal or the
+    other plane, and a failed proof is the same uniform step-up-required refusal.
+    """
+    session = require_session(request)
+    stamped = mfa_services.perform_step_up(
+        session=session,
+        now=utcnow(),
+        totp=payload.code,
+        recovery_code=payload.recovery_code,
+        limiter=default_rate_limiter(),
+        keys=_LOGIN_KEYS,
+    )
+    return {"status": "ok", "step_up_at": stamped.isoformat()}
+
+
+@router.post("/mfa/enroll")
+def auth_mfa_enroll(
+    request: HttpRequest, response: HttpResponse, payload: ReauthIn
+) -> dict[str, str]:
+    """Begin TOTP enrollment and return the provisioning material exactly once.
+
+    A caller that already holds a factor must present a fresh step-up; one that does not proves intent
+    with the current password. The factor is stored unconfirmed, so the secret alone grants nothing
+    until a current code is verified. The secret is never returned by any other route.
+    """
+    user = require_tenant_user(request)
+    session = require_session(request)
+    material = mfa_services.initiate_totp_enrollment(
+        owner=user,
+        is_platform=False,
+        session=session,
+        now=utcnow(),
+        issuer=platform_brand().display_name,
+        password=payload.password,
+    )
+    return {"secret": material.secret, "otpauth_uri": material.otpauth_uri}
+
+
+@router.post("/mfa/enroll/verify")
+def auth_mfa_enroll_verify(request: HttpRequest, payload: CodeIn) -> dict[str, str]:
+    """Activate a pending factor only when the caller proves possession with a current code."""
+    user = require_tenant_user(request)
+    mfa_services.verify_totp_enrollment(
+        owner=user,
+        is_platform=False,
+        code=payload.code,
+        now=utcnow(),
+        limiter=default_rate_limiter(),
+        keys=_LOGIN_KEYS,
+    )
+    return {"status": "ok"}
+
+
+@router.post("/mfa/recovery-codes")
+def auth_mfa_recovery_codes(request: HttpRequest) -> dict[str, list[str]]:
+    """Issue a fresh generation of recovery codes, invalidating the previous one.
+
+    The plaintext codes are returned in this response and never again. Issuing them requires a fresh
+    step-up, so a stolen ordinary session cannot mint itself a way back in.
+    """
+    user = require_tenant_user(request)
+    session = require_session(request)
+    codes = mfa_services.regenerate_recovery_codes(
+        owner=user, is_platform=False, session=session, now=utcnow()
+    )
+    return {"codes": codes}
+
+
+@router.post("/mfa/disable")
+def auth_mfa_disable(request: HttpRequest) -> dict[str, str]:
+    """Remove MFA for the caller. Requires fresh step-up and revokes other sessions."""
+    user = require_tenant_user(request)
+    session = require_session(request)
+    mfa_services.disable_mfa(owner=user, is_platform=False, session=session, now=utcnow())
     return {"status": "ok"}

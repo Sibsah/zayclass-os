@@ -72,6 +72,65 @@
         </p>
         <ul class="zc-tags" data-permission-list></ul>
       </section>
+
+      <section class="zc-card" aria-labelledby="zc-platform-security-heading" data-security-card>
+        <h2 id="zc-platform-security-heading" class="zc-card__title">Platform security</h2>
+        <p class="zc-muted">
+          Platform two-factor authentication is mandatory. Recovery codes are one-time; a new set
+          invalidates the old. SMS is not a supported factor.
+        </p>
+        <div id="zc-security-alert" class="zc-alert zc-alert--error" role="alert" hidden></div>
+        <p class="zc-muted" data-mfa-status>Checking two-factor status…</p>
+
+        <div class="zc-form">
+          <div class="zc-field">
+            <label class="zc-label" for="zc-stepup-code">Current authentication code</label>
+            <input class="zc-input" id="zc-stepup-code" type="text"
+                   autocomplete="one-time-code" inputmode="numeric" pattern="[0-9 ]*">
+          </div>
+          <button class="zc-button zc-button--primary" type="button" data-step-up-submit>
+            Confirm recent code
+          </button>
+        </div>
+
+        <div class="zc-form" data-mfa-enroll-block>
+          <div class="zc-field" data-mfa-password-field>
+            <label class="zc-label" for="zc-mfa-password">Confirm your password</label>
+            <input class="zc-input" id="zc-mfa-password" type="password"
+                   autocomplete="current-password">
+          </div>
+          <button class="zc-button zc-button--primary" type="button" data-mfa-enroll>
+            Add another authenticator
+          </button>
+          <button class="zc-button zc-button--quiet" type="button" data-mfa-recovery>
+            Generate recovery codes
+          </button>
+          <button class="zc-button zc-button--quiet" type="button" data-mfa-remove>
+            Remove two-factor
+          </button>
+        </div>
+
+        <div class="zc-form" data-mfa-provisioning hidden>
+          <p class="zc-hint">
+            Add this secret to your authenticator app, then confirm with a current code. It is shown
+            once here and never displayed again.
+          </p>
+          <p class="zc-muted"><code data-mfa-secret></code></p>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-mfa-verify-code">Current authentication code</label>
+            <input class="zc-input" id="zc-mfa-verify-code" type="text"
+                   autocomplete="one-time-code" inputmode="numeric" pattern="[0-9 ]*">
+          </div>
+          <button class="zc-button zc-button--primary" type="button" data-mfa-verify>
+            Activate authenticator
+          </button>
+        </div>
+
+        <ul class="zc-tags" data-recovery-codes hidden></ul>
+        <p class="zc-hint" data-recovery-note hidden>
+          Store these one-time recovery codes somewhere safe. Generating a new set invalidates the old.
+        </p>
+      </section>
     </main>
   </div>
 

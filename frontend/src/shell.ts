@@ -1,0 +1,106 @@
+// @generated. Edit frontend/src/*.ts, not this compiled file under web/static/web/js.
+
+import { setAlert, setText } from "./dom.js";
+import { apiFetch } from "./http.js";
+import { initialOf } from "./format.js";
+import { renderNav, renderPermissions } from "./navigation.js";
+import { applySession, renderSessions } from "./sessions.js";
+import { initSecurityCard } from "./mfa.js";
+import { initUserMenu, type MenuController } from "./account-menu.js";
+import type { BootstrapConfig, MeContext } from "./bootstrap.js";
+
+/** Logout --------------------------------------------------------------------------------------- */
+
+export function initLogout(config: BootstrapConfig, menu: MenuController | null): void {
+  const button = document.querySelector<HTMLButtonElement>("[data-logout]");
+  if (button === null || typeof config.logoutUrl !== "string") {
+    return;
+  }
+  const logoutUrl = config.logoutUrl;
+  button.addEventListener("click", () => {
+    void (async () => {
+      if (menu !== null) {
+        menu.close(false);
+      }
+      button.disabled = true;
+      try {
+        await apiFetch(logoutUrl, { method: "POST" });
+      } catch {
+        // A failed call still ends the local session intent; the cookie is cleared by the server when
+        // reachable, and redirecting to sign-in is the safe outcome either way.
+      }
+      window.location.assign(config.loginPath ?? "/");
+    })();
+  });
+}
+
+/** Shell --------------------------------------------------------------------------------------- */
+
+export async function initShell(config: BootstrapConfig): Promise<void> {
+  const shell = document.querySelector("[data-shell]");
+  if (shell === null || typeof config.meUrl !== "string") {
+    return;
+  }
+  const menu = initUserMenu();
+  initLogout(config, menu);
+
+  try {
+    const result = await apiFetch(config.meUrl);
+    if (result.status === 401 || result.status === 403 || result.status === 404) {
+      // A missing, expired, revoked or host-mismatched session all fail tenant resolution as
+      // not-found, which is deliberate: a uniform denial is not a host-enumeration oracle. For the
+      // shell they mean the same thing, so any of them returns the browser to sign-in.
+      window.location.assign(config.loginPath ?? "/");
+      return;
+    }
+    if (!result.ok || result.data === null || typeof result.data !== "object") {
+      setAlert(
+        document.getElementById("zc-session-banner"),
+        "Your workspace could not be loaded. Refresh to try again.",
+        "error",
+      );
+      return;
+    }
+    const context = result.data as MeContext;
+    const principal = context.principal ?? {};
+    const email = principal.email ?? "";
+    const school = context.school ?? null;
+
+    setText("[data-greeting]", "Welcome, " + (email || "there"));
+    setText("[data-user-email]", email);
+    setText("[data-user-email-full]", email);
+    setText("[data-user-initial]", initialOf(email));
+    if (school !== null) {
+      setText("[data-user-school]", school.name);
+      setText("[data-school-line]", school.name);
+    }
+
+    renderPermissions(document.querySelector("[data-permission-list]"), context.permissions);
+    renderNav(document.querySelector("[data-nav]"), context.permissions);
+    applySession(context.session);
+    initSecurityCard(config, context);
+  } catch {
+    setAlert(
+      document.getElementById("zc-session-banner"),
+      "The server could not be reached. Refresh to try again.",
+      "error",
+    );
+    return;
+  }
+
+  if (typeof config.sessionsUrl === "string" && document.querySelector("[data-session-list]") !== null) {
+    try {
+      const listing = await apiFetch(config.sessionsUrl);
+      const data = listing.data;
+      const sessions = data !== null && typeof data === "object" ? (data as { sessions?: unknown }).sessions : undefined;
+      if (listing.ok && Array.isArray(sessions)) {
+        renderSessions(document.querySelector("[data-session-list]"), sessions, config);
+      } else if (listing.status === 401 || listing.status === 403 || listing.status === 404) {
+        window.location.assign(config.loginPath ?? "/");
+      }
+    } catch {
+      // The session list is a secondary read; the shell already loaded, so a failure here must not
+      // replace the workspace with an error.
+    }
+  }
+}

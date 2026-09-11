@@ -123,3 +123,12 @@ Corrects an over-claim in the ERD design notes and in the reading of ADR-0018 §
 PD-037
 ZayClass OS does not launch onto infrastructure that cannot provide the security properties the architecture depends on. Production readiness is a gate that fails closed on absent capability, not a checklist that can be waived for price. Development and test environments may use substitutes; production may not.
 Storage is classified, and protection is applied by class rather than uniformly, so that expensive immutability is bought where it is needed and not everywhere. Implemented by ADR-0022 and gated by `deployment/PRODUCTION-READINESS.md`.
+
+PD-038
+Authentication security events must integrate with the centralized append-only audit mechanism when core audit is activated. Prompt 6 does not activate audit solely for UI/auth completion.
+
+`platform_core.audit` is not installed during Prompt 6, and the applicability baseline is not weakened to make the traceability gate green. Authentication audit-event obligations (login success, safe login failure, logout, session revocation, MFA enrollment confirmation, recovery-code generation and regeneration, factor disable, step-up success and failure, and credential change where implemented) remain SPECIFIED and REQUIRED for the core-audit activation phase. Authentication auditing must not be described as implemented before that phase.
+
+Roadmap dependency: CORE AUDIT must be implemented before production/pilot use of security-sensitive business operations, even if the historical prompt pack numbers full audit later.
+
+Admin-assisted MFA recovery remains deferred to its approved later trigger. 6C-S remains accepted. Decided 2026-09-11, resolving the 6C-A activation conflict.

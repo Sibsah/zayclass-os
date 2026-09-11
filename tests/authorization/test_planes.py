@@ -2,6 +2,7 @@
 
 PRM-047: a tenant user cannot become a platform administrator by any attribute change.
 PRM-061: a tenant session cannot authenticate to the platform plane, and the reverse.
+PRM-072: a platform session carries no tenant context; the tenant context resolver refuses.
 ADR-0016: platform standing comes only from a ``PlatformPrincipal``, never from an attribute.
 """
 

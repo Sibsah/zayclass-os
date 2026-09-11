@@ -176,6 +176,11 @@ Two properties of this ordering are deliberate:
 - **`results` before `analytics` and `documents`.** Both consume published results. Building them
   against a provisional result model guarantees rework.
 
+Core audit activation is a hard dependency for production or pilot use of any security-sensitive
+business operation, even though the historical prompt pack sequences full audit later. Prompt 6 records
+its authentication audit-event obligations as SPECIFIED rather than activating the audit subsystem to
+complete UI or authentication work (PD-038).
+
 ## 7. What would change this document
 
 - Pilot school evidence. Promotion from V2 to V1 requires evidence a school cannot operate without it,

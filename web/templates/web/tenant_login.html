@@ -27,11 +27,17 @@
         <input class="zc-input" id="zc-password" name="password" type="password"
                autocomplete="current-password" required>
       </div>
-      <div class="zc-field">
-        <label class="zc-label" for="zc-totp">Authentication code <span class="zc-hint">(if enabled)</span></label>
-        <input class="zc-input" id="zc-totp" name="totp" type="text"
-               autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" aria-describedby="zc-totp-hint">
-        <p id="zc-totp-hint" class="zc-hint">Six-digit code from your authenticator app.</p>
+      <div class="zc-mfa" data-mfa-panel hidden>
+        <h2 class="zc-mfa__title">Two-factor authentication</h2>
+        <p class="zc-hint" id="zc-mfa-hint">
+          Enter the current 6-digit code from your authenticator app if one is set up for your account.
+        </p>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-totp">Authentication code</label>
+          <input class="zc-input" id="zc-totp" name="totp" type="text"
+                 autocomplete="one-time-code" inputmode="numeric" pattern="[0-9 ]*"
+                 aria-describedby="zc-mfa-hint">
+        </div>
       </div>
       <button class="zc-button zc-button--primary zc-button--block" type="submit" data-login-submit>
         Sign in

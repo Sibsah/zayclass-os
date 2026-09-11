@@ -57,6 +57,7 @@ def login_from_host(
     source_address: str = "",
     device_label: str = "",
     totp: str = "",
+    recovery_code: str = "",
     cipher: SecretCipher | None = None,
 ) -> LoginResult:
     """Authenticate a tenant credential against the host-resolved school.
@@ -82,6 +83,7 @@ def login_from_host(
                 source_address=source_address,
                 device_label=device_label,
                 totp=totp,
+                recovery_code=recovery_code,
                 cipher=cipher,
             )
         finally:

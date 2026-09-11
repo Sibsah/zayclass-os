@@ -11,6 +11,7 @@ from typing import Any
 
 from django.conf import settings  # type: ignore[import-untyped]
 from django.http import HttpRequest, HttpResponse, JsonResponse  # type: ignore[import-untyped]
+from django.middleware.csrf import get_token  # type: ignore[import-untyped]
 from django.shortcuts import render  # type: ignore[import-untyped]
 
 from platform_core.branding import platform_brand
@@ -19,9 +20,20 @@ from platform_core.tenancy.services import school_identity_for_host
 TENANT_ME = "/api/v1/auth/me"
 TENANT_LOGIN = "/api/v1/auth/login"
 TENANT_LOGOUT = "/api/v1/auth/logout"
+TENANT_SESSIONS = "/api/v1/auth/sessions"
+TENANT_STEP_UP = "/api/v1/auth/step-up"
+TENANT_MFA_ENROLL = "/api/v1/auth/mfa/enroll"
+TENANT_MFA_VERIFY = "/api/v1/auth/mfa/enroll/verify"
+TENANT_MFA_RECOVERY = "/api/v1/auth/mfa/recovery-codes"
+TENANT_MFA_DISABLE = "/api/v1/auth/mfa/disable"
 PLATFORM_ME = "/platform-api/v1/auth/me"
 PLATFORM_LOGIN = "/platform-api/v1/auth/login"
 PLATFORM_LOGOUT = "/platform-api/v1/auth/logout"
+PLATFORM_STEP_UP = "/platform-api/v1/auth/step-up"
+PLATFORM_MFA_ENROLL = "/platform-api/v1/auth/mfa/enroll"
+PLATFORM_MFA_VERIFY = "/platform-api/v1/auth/mfa/enroll/verify"
+PLATFORM_MFA_RECOVERY = "/platform-api/v1/auth/mfa/recovery-codes"
+PLATFORM_MFA_DISABLE = "/platform-api/v1/auth/mfa/disable"
 
 
 def _brand_payload() -> dict[str, str]:
@@ -55,6 +67,11 @@ def _base_context(request: HttpRequest, *, page: str) -> dict[str, Any]:
             "brand": _brand_payload(),
             "school": school,
             "staticUrl": str(settings.STATIC_URL),
+            # A CSRF token is not a credential: it is the per-session double-submit value the page
+            # embeds so the module can send it in X-CSRFToken. It is the only token the HTML exposes,
+            # and the session token stays in its HttpOnly cookie (docs/architecture/04-AUTHENTICATION.md
+            # section 10). Calling get_token also makes CsrfViewMiddleware set the csrf cookie.
+            "csrfToken": get_token(request),
         },
     }
 
@@ -93,6 +110,12 @@ def tenant_shell(request: HttpRequest) -> HttpResponse:
             "meUrl": TENANT_ME,
             "loginUrl": TENANT_LOGIN,
             "logoutUrl": TENANT_LOGOUT,
+            "sessionsUrl": TENANT_SESSIONS,
+            "stepUpUrl": TENANT_STEP_UP,
+            "mfaEnrollUrl": TENANT_MFA_ENROLL,
+            "mfaVerifyUrl": TENANT_MFA_VERIFY,
+            "mfaRecoveryUrl": TENANT_MFA_RECOVERY,
+            "mfaDisableUrl": TENANT_MFA_DISABLE,
             "loginPath": "/login",
             "shellPath": "/app/",
         }
@@ -123,6 +146,11 @@ def platform_shell(request: HttpRequest) -> HttpResponse:
             "meUrl": PLATFORM_ME,
             "loginUrl": PLATFORM_LOGIN,
             "logoutUrl": PLATFORM_LOGOUT,
+            "stepUpUrl": PLATFORM_STEP_UP,
+            "mfaEnrollUrl": PLATFORM_MFA_ENROLL,
+            "mfaVerifyUrl": PLATFORM_MFA_VERIFY,
+            "mfaRecoveryUrl": PLATFORM_MFA_RECOVERY,
+            "mfaDisableUrl": PLATFORM_MFA_DISABLE,
             "loginPath": "/platform/login",
             "shellPath": "/platform/",
         }

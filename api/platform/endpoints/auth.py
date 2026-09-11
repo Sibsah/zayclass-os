@@ -19,7 +19,9 @@ from django.http import HttpRequest, HttpResponse  # type: ignore[import-untyped
 from ninja import Router, Schema
 
 from platform_core.authorization import security_context
+from platform_core.branding import platform_brand
 from platform_core.common.errors import UnauthorizedError
+from platform_core.identity import mfa_services
 from platform_core.identity.authentication import (
     platform_login,
     revoke_one_session,
@@ -39,7 +41,18 @@ _LOGIN_KEYS = RateLimitKey("platform")
 class PlatformLoginIn(Schema):
     email: str
     password: str
+    totp: str = ""
+    recovery_code: str = ""
     device_label: str = ""
+
+
+class CodeIn(Schema):
+    code: str
+
+
+class StepUpIn(Schema):
+    code: str = ""
+    recovery_code: str = ""
 
 
 def _client_ip(request: HttpRequest) -> str:
@@ -77,6 +90,8 @@ def platform_auth_login(
         limiter=default_rate_limiter(),
         keys=_LOGIN_KEYS,
         device_label=payload.device_label,
+        totp=payload.totp,
+        recovery_code=payload.recovery_code,
         source_address=_client_ip(request),
     )
     _set_session_cookie(response, token, session.expires_at)
@@ -106,4 +121,77 @@ def platform_auth_logout(request: HttpRequest, response: HttpResponse) -> dict[s
     session = require_platform_session(request)
     revoke_one_session(session, now=utcnow(), reason="logout")
     response.delete_cookie(platform_cookie_name(), path="/")
+    return {"status": "ok"}
+
+
+def _require_principal(request: HttpRequest) -> Any:
+    principal = getattr(request, PLATFORM_PRINCIPAL_ATTR, None)
+    if principal is None:
+        raise UnauthorizedError("Authentication required")
+    return principal
+
+
+@router.post("/step-up")
+def platform_auth_step_up(request: HttpRequest, payload: StepUpIn) -> dict[str, str]:
+    """Satisfy a step-up challenge for the current platform session."""
+    session = require_platform_session(request)
+    stamped = mfa_services.perform_step_up(
+        session=session,
+        now=utcnow(),
+        totp=payload.code,
+        recovery_code=payload.recovery_code,
+        limiter=default_rate_limiter(),
+        keys=_LOGIN_KEYS,
+    )
+    return {"status": "ok", "step_up_at": stamped.isoformat()}
+
+
+@router.post("/mfa/enroll")
+def platform_auth_mfa_enroll(request: HttpRequest) -> dict[str, str]:
+    """Begin enrollment of an additional platform TOTP factor, returned once.
+
+    Platform MFA is mandatory, so an authenticated principal already holds a factor and must present a
+    fresh step-up. The pending factor grants nothing until verified.
+    """
+    principal = _require_principal(request)
+    session = require_platform_session(request)
+    material = mfa_services.initiate_totp_enrollment(
+        owner=principal,
+        is_platform=True,
+        session=session,
+        now=utcnow(),
+        issuer=platform_brand().display_name,
+    )
+    return {"secret": material.secret, "otpauth_uri": material.otpauth_uri}
+
+
+@router.post("/mfa/enroll/verify")
+def platform_auth_mfa_enroll_verify(request: HttpRequest, payload: CodeIn) -> dict[str, str]:
+    principal = _require_principal(request)
+    mfa_services.verify_totp_enrollment(
+        owner=principal,
+        is_platform=True,
+        code=payload.code,
+        now=utcnow(),
+        limiter=default_rate_limiter(),
+        keys=_LOGIN_KEYS,
+    )
+    return {"status": "ok"}
+
+
+@router.post("/mfa/recovery-codes")
+def platform_auth_mfa_recovery_codes(request: HttpRequest) -> dict[str, list[str]]:
+    principal = _require_principal(request)
+    session = require_platform_session(request)
+    codes = mfa_services.regenerate_recovery_codes(
+        owner=principal, is_platform=True, session=session, now=utcnow()
+    )
+    return {"codes": codes}
+
+
+@router.post("/mfa/disable")
+def platform_auth_mfa_disable(request: HttpRequest) -> dict[str, str]:
+    principal = _require_principal(request)
+    session = require_platform_session(request)
+    mfa_services.disable_mfa(owner=principal, is_platform=True, session=session, now=utcnow())
     return {"status": "ok"}

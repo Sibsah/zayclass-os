@@ -27,7 +27,7 @@ import secrets
 import struct
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 from uuid import UUID, uuid4
 
 from django.conf import settings  # type: ignore[import-untyped]
@@ -272,6 +272,25 @@ class SecretCipher(Protocol):
     def decrypt(self, token: str) -> str: ...
 
 
+_SECRET_CIPHER: SecretCipher | None = None
+
+
+def default_secret_cipher() -> SecretCipher | None:
+    """The process cipher the composition root installs at startup.
+
+    This is the single seam a deployment adapter replaces, so the kernel can verify an enrolled TOTP
+    factor without knowing how encryption is done. It is ``None`` until wired: a factor then fails
+    closed rather than being trusted.
+    """
+    return _SECRET_CIPHER
+
+
+def configure_secret_cipher(cipher: SecretCipher | None) -> None:
+    """Install the deployment cipher. Called by a startup wiring point, never by the kernel."""
+    global _SECRET_CIPHER
+    _SECRET_CIPHER = cipher
+
+
 # --------------------------------------------------------------------------------------------------
 # TOTP, RFC 6238 (SEC-062, SEC-063)
 # --------------------------------------------------------------------------------------------------
@@ -294,6 +313,32 @@ def totp_code(secret: str, *, timestamp: float, digits: int = 6, period: int = 3
     return str(truncated % (10**digits)).zfill(digits)
 
 
+def match_totp(
+    secret: str,
+    code: str,
+    *,
+    timestamp: float,
+    digits: int = 6,
+    period: int = 30,
+    drift_windows: int = 1,
+) -> int | None:
+    """Return the RFC 6238 time step the code matches, or ``None``.
+
+    Exposing the matched step lets a caller refuse a replay: a code whose step is not strictly newer
+    than the factor's last accepted step is the same one-time value presented again.
+    """
+    if not code or not code.isdigit():
+        return None
+    for offset in range(-drift_windows, drift_windows + 1):
+        counter = int((timestamp + offset * period) // period)
+        if hmac.compare_digest(
+            totp_code(secret, timestamp=timestamp + offset * period, digits=digits, period=period),
+            code,
+        ):
+            return counter
+    return None
+
+
 def verify_totp(
     secret: str,
     code: str,
@@ -303,15 +348,17 @@ def verify_totp(
     period: int = 30,
     drift_windows: int = 1,
 ) -> bool:
-    if not code or not code.isdigit():
-        return False
-    for offset in range(-drift_windows, drift_windows + 1):
-        if hmac.compare_digest(
-            totp_code(secret, timestamp=timestamp + offset * period, digits=digits, period=period),
+    return (
+        match_totp(
+            secret,
             code,
-        ):
-            return True
-    return False
+            timestamp=timestamp,
+            digits=digits,
+            period=period,
+            drift_windows=drift_windows,
+        )
+        is not None
+    )
 
 
 def enroll_totp(
@@ -338,6 +385,34 @@ def verify_factor_totp(
         timestamp=now.timestamp(),
         drift_windows=policy.totp_drift_windows,
     )
+
+
+def verify_and_consume_factor_totp(
+    factor: MfaFactor | PlatformMfaFactor,
+    code: str,
+    *,
+    cipher: SecretCipher,
+    now: datetime,
+    policy: AuthPolicy = DEFAULT_POLICY,
+) -> bool:
+    """Verify a TOTP code and advance the factor's replay counter.
+
+    The counter is compared in memory and persisted by the caller, so a code accepted once cannot be
+    accepted again for the same factor even inside the drift window.
+    """
+    matched = match_totp(
+        cipher.decrypt(factor.secret_encrypted),
+        code,
+        timestamp=now.timestamp(),
+        drift_windows=policy.totp_drift_windows,
+    )
+    if matched is None:
+        return False
+    if factor.last_totp_counter is not None and matched <= factor.last_totp_counter:
+        return False
+    factor.last_totp_counter = matched
+    factor.last_used_at = now
+    return True
 
 
 # --------------------------------------------------------------------------------------------------
@@ -450,6 +525,44 @@ def consume_surface_attempt(
     _assert_allowed(limiter.hit(key, limit=limit, window=window, now=now), surface=surface)
 
 
+def consume_mfa_attempt(
+    limiter: RateLimiter,
+    keys: RateLimitKey,
+    *,
+    account: str,
+    now: datetime,
+    policy: AuthPolicy,
+) -> None:
+    """Cap MFA verification attempts per account, independently of the password surface (SEC-064)."""
+    consume_surface_attempt(
+        limiter,
+        keys.for_mfa(account=account),
+        limit=policy.mfa_attempt_limit,
+        window=policy.mfa_window,
+        now=now,
+        surface="mfa",
+    )
+
+
+def consume_recovery_attempt(
+    limiter: RateLimiter,
+    keys: RateLimitKey,
+    *,
+    account: str,
+    now: datetime,
+    policy: AuthPolicy,
+) -> None:
+    """Cap recovery-code attempts independently of TOTP verification (SEC-064)."""
+    consume_surface_attempt(
+        limiter,
+        keys.for_recovery(account=account),
+        limit=policy.mfa_attempt_limit,
+        window=policy.mfa_window,
+        now=now,
+        surface="recovery",
+    )
+
+
 def clear_login_failures(limiter: RateLimiter, keys: RateLimitKey, *, account: str) -> None:
     limiter.reset(keys.for_account(account=account))
 
@@ -471,6 +584,7 @@ def tenant_login(
     source_address: str = "",
     device_label: str = "",
     totp: str = "",
+    recovery_code: str = "",
     cipher: SecretCipher | None = None,
 ) -> tuple[Session, str, User]:
     """Authenticate a tenant credential and issue a session.
@@ -507,9 +621,14 @@ def tenant_login(
         cast("list[MfaFactor]", user.mfa_factors.filter(confirmed=True, type=MfaFactor.Type.TOTP))
     )
     if factors:
-        if cipher is None or not any(
-            verify_factor_totp(factor, totp, cipher=cipher, now=now, policy=policy)
-            for factor in factors
+        if not verify_second_factor(
+            owner=user,
+            is_platform=False,
+            now=now,
+            totp=totp,
+            recovery_code=recovery_code,
+            cipher=cipher,
+            policy=policy,
         ):
             raise credential_error()
         mfa_satisfied = True
@@ -539,8 +658,17 @@ def platform_login(
     policy: AuthPolicy = DEFAULT_POLICY,
     source_address: str = "",
     device_label: str = "",
+    totp: str = "",
+    recovery_code: str = "",
+    cipher: SecretCipher | None = None,
 ) -> tuple[PlatformSession, str, PlatformPrincipal]:
-    """Authenticate a platform credential. A platform session carries no tenant standing."""
+    """Authenticate a platform credential. Platform MFA is mandatory, with no exception path.
+
+    A platform principal that holds no confirmed factor and no recovery code is refused: password
+    alone never yields a session (``docs/architecture/04-AUTHENTICATION.md`` section 4, section 9).
+    An unknown principal, a wrong password, an absent factor and a wrong code all raise the same
+    uniform failure, so login is not an oracle for which factor was wrong.
+    """
     account = (email or "").strip().lower()
     consume_login_attempt(limiter, keys, account=account, now=now, policy=policy)
     if source_address:
@@ -552,12 +680,25 @@ def platform_login(
     )
     if principal is None or not verify_principal_credential(principal, password):
         raise credential_error()
+    if not owner_has_second_factor(owner=principal, is_platform=True):
+        raise credential_error()
+    if not verify_second_factor(
+        owner=principal,
+        is_platform=True,
+        now=now,
+        totp=totp,
+        recovery_code=recovery_code,
+        cipher=cipher,
+        policy=policy,
+    ):
+        raise credential_error()
 
     session, raw_token = build_platform_session(
         principal=principal,
         now=now,
         ttl=policy.platform_session_ttl,
         device_label=device_label,
+        mfa_satisfied=True,
     )
     with transaction.atomic():
         session.save()
@@ -676,6 +817,77 @@ def invalidate_recovery_generation(
         RecoveryCode.objects.filter(
             consumed_at__isnull=True, invalidated_at__isnull=True, **owner_filter
         ).update(invalidated_at=now)
+    )
+
+
+# --------------------------------------------------------------------------------------------------
+# Second-factor verification shared by login and step-up
+# --------------------------------------------------------------------------------------------------
+
+
+def verify_second_factor(
+    *,
+    owner: User | PlatformPrincipal,
+    is_platform: bool,
+    now: datetime,
+    totp: str = "",
+    recovery_code: str = "",
+    cipher: SecretCipher | None = None,
+    policy: AuthPolicy = DEFAULT_POLICY,
+) -> bool:
+    """Verify a TOTP code or a recovery code for one owner on one plane.
+
+    TOTP is attempted first and its replay counter is advanced on success; a recovery code is consumed
+    exactly once. The owner and plane come from the resolved session, never from request input, so a
+    factor enrolled on one plane can never satisfy the other. A missing code, a wrong code and a
+    replayed code are all a plain ``False``, which the caller turns into the same uniform failure.
+    """
+    owner_filter: dict[str, Any] = {"platform_principal": owner} if is_platform else {"user": owner}
+    if totp.strip():
+        active_cipher = cipher if cipher is not None else default_secret_cipher()
+        if active_cipher is not None:
+            factors: list[MfaFactor | PlatformMfaFactor]
+            if is_platform:
+                factors = list(
+                    PlatformMfaFactor.objects.filter(
+                        confirmed=True, type=PlatformMfaFactor.Type.TOTP, **owner_filter
+                    )
+                )
+            else:
+                factors = list(
+                    MfaFactor.objects.filter(
+                        confirmed=True, type=MfaFactor.Type.TOTP, **owner_filter
+                    )
+                )
+            for factor in factors:
+                if verify_and_consume_factor_totp(
+                    factor, totp.strip(), cipher=active_cipher, now=now, policy=policy
+                ):
+                    factor.save(update_fields=["last_totp_counter", "last_used_at"])
+                    return True
+    if recovery_code.strip():
+        return consume_recovery_code(
+            code=recovery_code, owner=owner, is_platform=is_platform, now=now
+        )
+    return False
+
+
+def owner_has_second_factor(*, owner: User | PlatformPrincipal, is_platform: bool) -> bool:
+    """True when the owner holds a confirmed TOTP factor or an unused recovery code."""
+    owner_filter = {"platform_principal": owner} if is_platform else {"user": owner}
+    if is_platform:
+        if PlatformMfaFactor.objects.filter(
+            confirmed=True, type=PlatformMfaFactor.Type.TOTP, **owner_filter
+        ).exists():
+            return True
+    elif MfaFactor.objects.filter(
+        confirmed=True, type=MfaFactor.Type.TOTP, **owner_filter
+    ).exists():
+        return True
+    return bool(
+        RecoveryCode.objects.filter(
+            consumed_at__isnull=True, invalidated_at__isnull=True, **owner_filter
+        ).exists()
     )
 
 

@@ -1,0 +1,22 @@
+{
+  "name": "school-os-frontend",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Progressive TypeScript sources for the server-rendered application shells. The compiled output under web/static/web/js is build output and is never edited by hand.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "pretest": "npm run build",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "eslint": "9.39.5",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.70.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

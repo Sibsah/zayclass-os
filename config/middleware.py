@@ -6,9 +6,11 @@ import uuid
 
 from django.http import HttpRequest, HttpResponse  # type: ignore[import-untyped]
 from django.utils.deprecation import MiddlewareMixin  # type: ignore[import-untyped]
+from ninja.utils import check_csrf
 
 from config.errors import error_response, is_api_request
 from config.logging import bind_request_ids
+from platform_core.identity.middleware import bearer_token
 
 
 class RequestIdMiddleware(MiddlewareMixin):  # type: ignore[misc]
@@ -60,3 +62,34 @@ class ApiErrorEnvelopeMiddleware(MiddlewareMixin):  # type: ignore[misc]
         if response.status_code == 405:
             return error_response("method_not_allowed", "Method not allowed", status=405)
         return response
+
+
+class BrowserCsrfMiddleware(MiddlewareMixin):  # type: ignore[misc]
+    """Run Django's CSRF check for cookie-authenticated browser requests.
+
+    django-ninja marks every API view ``csrf_exempt`` at the Django middleware layer, and this project
+    authenticates browsers with an ambient HttpOnly session cookie, so without this the only CSRF
+    defence is ``SameSite=Lax``. The check is Django's own (``ninja.utils.check_csrf`` wraps
+    ``CsrfViewMiddleware``), which keeps the referer/origin and double-submit semantics the framework
+    already documents instead of inventing a parallel scheme.
+
+    A request that presents ``Authorization: Bearer`` is exempt: a bearer token is not attached
+    automatically by a browser, an attacker page cannot set that header cross-origin, and the client
+    holds the token deliberately (docs/architecture/04-AUTHENTICATION.md section 5). Browser requests
+    are exactly those the ambient cookie exposes to cross-site forgery, and they are checked. Login is
+    included, so a cross-site login attempt is refused, and the failure uses the API envelope rather
+    than Django's HTML page.
+    """
+
+    SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
+
+    def process_request(self, request: HttpRequest) -> HttpResponse | None:
+        if request.method in self.SAFE_METHODS:
+            return None
+        if not is_api_request(request):
+            return None
+        if bearer_token(request) is not None:
+            return None
+        if check_csrf(request) is not None:
+            return error_response("csrf_failed", "CSRF verification failed", status=403)
+        return None

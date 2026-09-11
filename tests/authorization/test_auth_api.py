@@ -23,7 +23,7 @@ from platform_core.identity import authentication as auth
 from platform_core.identity.models import PlatformPrincipal, SchoolMembership, User
 from platform_core.identity.rate_limits import InMemoryRateLimiter
 from platform_core.tenancy.models import School
-from platform_core.tenancy.rls import apply_rls, clear_rls
+from tests.support import enroll_platform_totp, seed_member, totp_now
 
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
@@ -65,13 +65,7 @@ def _user(email: str, password: str) -> User:
 
 
 def _member(user: User, school: School, *, status: str = SchoolMembership.Status.ACTIVE) -> None:
-    apply_rls(school.id)
-    try:
-        SchoolMembership.objects.create(
-            user=user, school=school, person_type=SchoolMembership.PersonType.STAFF, status=status
-        )
-    finally:
-        clear_rls()
+    seed_member(user, school, status=status)
 
 
 def _login(
@@ -125,7 +119,7 @@ def test_unauthenticated_session_inventory_and_state_changes_are_refused(django_
 def test_failures_are_uniform_across_unknown_host_unknown_user_and_wrong_password(
     django_tx: None,
 ) -> None:
-    """SEC-042: login cannot enumerate hosts, accounts or memberships."""
+    """SEC-015: login cannot enumerate hosts, accounts or memberships."""
     school = _school("testserver")
     user = _user("staff@example.com", _GOOD)
     _member(user, school)
@@ -204,7 +198,7 @@ def test_a_body_school_id_cannot_grant_a_membership_the_host_does_not(django_tx:
 
 
 def test_one_identity_can_enter_each_school_by_its_own_host(django_tx: None) -> None:
-    """TEN-004: a multi-membership identity logs into A through A's host and B through B's host."""
+    """TEN-009: a multi-membership identity logs into each school through that school's host."""
     school_a = _school("school-a")
     school_b = _school("school-b")
     user = _user("itinerant@example.com", _GOOD)
@@ -224,7 +218,7 @@ def test_one_identity_can_enter_each_school_by_its_own_host(django_tx: None) -> 
 
 
 def test_a_session_from_one_host_is_refused_on_another_schools_host(django_tx: None) -> None:
-    """TEN-004: a session is bound to the school it logged into; another school's host denies it."""
+    """TEN-010: a session is bound to the school it logged into; another school's host denies it."""
     school_a = _school("school-a")
     _school("school-b")
     user = _user("staff@example.com", _GOOD)
@@ -244,7 +238,7 @@ def test_a_session_from_one_host_is_refused_on_another_schools_host(django_tx: N
 
 
 def test_a_tenant_credential_cannot_authenticate_on_the_platform_plane(django_tx: None) -> None:
-    """PRM-003: the platform plane reads a different principal table and a different cookie."""
+    """PRM-061: the platform plane reads a different principal table and a different cookie."""
     user = _user("ops@example.com", _GOOD)
     client = Client()
 
@@ -259,7 +253,7 @@ def test_a_tenant_credential_cannot_authenticate_on_the_platform_plane(django_tx
 
 
 def test_a_platform_credential_cannot_authenticate_on_the_tenant_plane(django_tx: None) -> None:
-    """PRM-003: a platform credential has no tenant standing."""
+    """PRM-061: a platform credential has no tenant standing."""
     PlatformPrincipal.objects.create(
         email="ops@example.com", password_hash=auth.hash_password(_GOOD)
     )
@@ -270,15 +264,16 @@ def test_a_platform_credential_cannot_authenticate_on_the_tenant_plane(django_tx
 
 
 def test_platform_login_sets_its_own_cookie_and_logout_revokes_it(django_tx: None) -> None:
-    """PRM-004: the control plane authenticates its own principals and revokes its own sessions."""
-    PlatformPrincipal.objects.create(
+    """PRM-061: the control plane authenticates its own principals and revokes its own sessions."""
+    principal = PlatformPrincipal.objects.create(
         email="ops@example.com", password_hash=auth.hash_password(_GOOD)
     )
+    secret = enroll_platform_totp(principal)
     client = Client()
 
     login = client.post(
         "/platform-api/v1/auth/login",
-        data=json.dumps({"email": "ops@example.com", "password": _GOOD}),
+        data=json.dumps({"email": "ops@example.com", "password": _GOOD, "totp": totp_now(secret)}),
         content_type="application/json",
     )
     assert login.status_code == 200
@@ -291,14 +286,15 @@ def test_platform_login_sets_its_own_cookie_and_logout_revokes_it(django_tx: Non
 
 
 def test_a_platform_session_grants_nothing_on_the_tenant_plane(django_tx: None) -> None:
-    """PRM-004: plane separation holds because the resolution reads the other plane's table."""
-    PlatformPrincipal.objects.create(
+    """PRM-061: plane separation holds because the resolution reads the other plane's table."""
+    principal = PlatformPrincipal.objects.create(
         email="ops@example.com", password_hash=auth.hash_password(_GOOD)
     )
+    secret = enroll_platform_totp(principal)
     client = Client()
     client.post(
         "/platform-api/v1/auth/login",
-        data=json.dumps({"email": "ops@example.com", "password": _GOOD}),
+        data=json.dumps({"email": "ops@example.com", "password": _GOOD, "totp": totp_now(secret)}),
         content_type="application/json",
     )
     token = client.cookies["zayclass_platform_session"].value

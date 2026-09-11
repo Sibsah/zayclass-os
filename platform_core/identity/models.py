@@ -52,6 +52,9 @@ class MfaFactor(models.Model):  # type: ignore[misc]
     secret_encrypted = models.TextField(blank=True, default="")
     label = models.CharField(max_length=64, blank=True, default="")
     last_used_at = models.DateTimeField(null=True, blank=True)
+    # The RFC 6238 time step of the last accepted code. A code whose step is not strictly newer is a
+    # replay and is refused, so the same code cannot be presented twice inside its drift window.
+    last_totp_counter = models.BigIntegerField(null=True, blank=True)
 
     class Meta:
         db_table = "mfa_factor"
@@ -158,6 +161,8 @@ class PlatformMfaFactor(models.Model):  # type: ignore[misc]
     secret_encrypted = models.TextField(blank=True, default="")
     label = models.CharField(max_length=64, blank=True, default="")
     last_used_at = models.DateTimeField(null=True, blank=True)
+    # See ``MfaFactor.last_totp_counter``: replay protection is per factor and plane-independent.
+    last_totp_counter = models.BigIntegerField(null=True, blank=True)
 
     class Meta:
         db_table = "platform_mfa_factor"

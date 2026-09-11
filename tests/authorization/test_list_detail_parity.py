@@ -22,10 +22,10 @@ from django.test import Client, override_settings
 from platform_core.common.errors import NotFoundError
 from platform_core.identity import authentication as auth
 from platform_core.identity import session_services
-from platform_core.identity.models import SchoolMembership, User
+from platform_core.identity.models import User
 from platform_core.identity.rate_limits import InMemoryRateLimiter
 from platform_core.tenancy.models import School
-from platform_core.tenancy.rls import apply_rls, clear_rls
+from tests.support import seed_member
 
 _GOOD = "corr" + "ect-horse-battery"
 _ALLOWED = ["testserver"]
@@ -48,16 +48,7 @@ def _user(email: str) -> User:
 
 
 def _member(user: User, school: School) -> None:
-    apply_rls(school.id)
-    try:
-        SchoolMembership.objects.create(
-            user=user,
-            school=school,
-            person_type=SchoolMembership.PersonType.STAFF,
-            status=SchoolMembership.Status.ACTIVE,
-        )
-    finally:
-        clear_rls()
+    seed_member(user, school)
 
 
 def _extra_session(user: User, school: School, label: str) -> Any:
