@@ -29,11 +29,24 @@ object `6fc7d5cd`, peeling to commit `7ae58c58` — are therefore absent from th
 ## The recovered anchor
 
 A new annotated tag, `refs/tags/zayclass-recovered-baseline-v1`, anchors the verified recovered
-snapshot. It is established under the bootstrap sequence defined in `14-ACCEPTANCE-CRITERIA.md` section
-7: while the tag does not yet exist, the sign-off record carries the pending field, `B-06` is Open on
-the anchor requirement, and the `Baseline-Bootstrap-Authority` field records who authorised it. Once the
-tag is created, a post-baseline administrative commit promotes the field to `Baseline-Ref` and `B-06`
-closes again. `PRV-001` enforces each step.
+snapshot. It was established under the bootstrap sequence defined in `14-ACCEPTANCE-CRITERIA.md`
+section 7: while the tag did not yet exist, the sign-off record carried the pending field, `B-06` was
+Open on the anchor requirement, and the `Baseline-Bootstrap-Authority` field recorded who authorised
+it. The tag was then created — tag object `aa6bbf20`, peeling to commit `d28499ed` — `PRV-001` was
+observed refusing the pending field the moment it resolved, and a post-baseline administrative commit
+promoted the field to `Baseline-Ref` and re-closed `B-06`.
+
+## Stage-1 corrections applied to the snapshot
+
+Four corrections were made to the snapshot before it was committed, all Stage-1 only and none a
+behaviour change:
+
+- the unused `platform_core.tenancy.models.School` import was removed (`ruff` F401);
+- `platform_core/authorization/policies.py` was reformatted (`ruff format --check`);
+- `api/v1/endpoints/auth.py` casts the `getattr` result in `bound_school_id` so the pinned strict
+  type check passes, the result otherwise being `Any` returned from a `-> UUID` function;
+- the partial `web/` package was brought inside the `ruff` and `mypy` scope in `tools/ci/run.sh` and
+  `pyproject.toml`, rather than sitting outside it as it did in the export.
 
 ## Prompt 6 partial state
 

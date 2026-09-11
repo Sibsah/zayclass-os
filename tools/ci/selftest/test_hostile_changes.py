@@ -4240,7 +4240,9 @@ class TestBaselineProvenance:
         would have gone green on a repository where the anchor was broken, which is a demonstration
         asserting the opposite of what it claims.
         """
-        root = _repo_with_store(tmp_path, refs={BASELINE_TAG: OID_A})
+        root = _repo_with_store(tmp_path, refs={RECOVERED_BASELINE_TAG: OID_A})
+        set_anchor(root, "Baseline-Ref", RECOVERED_BASELINE_TAG)
+        set_b06_state(root, "**Closed 2026-09-11.**")
         target = root / "docs" / "testing" / "TEST_STRATEGY.md"
         target.write_text(
             target.read_text(encoding="utf-8")

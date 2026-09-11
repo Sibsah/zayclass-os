@@ -220,7 +220,7 @@ under §5.1.
 | `B-03` | `/AGENTS.md` missing | Required by the spec's own reading order | — | **Closed.** Written |
 | `B-04` | `docs/testing/` empty | No testing strategy; QUALITY and TESTING both depend on it | — | **Closed as specification.** `../testing/TEST_STRATEGY.md`, four registers, `../testing/CI_GATES.md`. No test exists |
 | `B-05` | `docs/product/` empty | Reading-order item 3 present with no content | — | **Closed.** Approved by the founder, 2026-09-03, and retained as reading-order item 3. `../product/README.md` plus four documents |
-| `B-06` | Architecture sign-off anchor | §7 requires a named person, a decision date and a baseline anchor that resolves | `BLOCKS_FOUNDATION_IMPLEMENTATION` | **Open from recovery, 2026-09-11.** It was Closed on 2026-09-05 on the resolving historical tag `refs/tags/zayclass-pre-code-baseline-v1` (tag object `6fc7d5cd`, commit `7ae58c58`). This repository was reconstructed from an exported working-tree snapshot that did not include the original `.git` directory, so that ref cannot resolve here and is not re-created (`RECOVERY-BASELINE.md`). The 2026-09-03 architecture decision, its date and its three conditions are unchanged; the one requirement unmet is the resolving anchor. A recovered baseline is being established under §7's authorised bootstrap, with the pending field naming `refs/tags/zayclass-recovered-baseline-v1`. This row closes again only when that tag resolves and §7 promotes the field to `Baseline-Ref` |
+| `B-06` | Architecture sign-off anchor | §7 requires a named person, a decision date and a baseline anchor that resolves | `BLOCKS_FOUNDATION_IMPLEMENTATION` | **Closed 2026-09-11**, re-closed by recovery. It was Closed on 2026-09-05 on the historical tag `refs/tags/zayclass-pre-code-baseline-v1` (tag object `6fc7d5cd`, commit `7ae58c58`). This repository was reconstructed from an exported working-tree snapshot that did not include the original `.git` directory, so that ref cannot resolve here and is not re-created (`RECOVERY-BASELINE.md`). The 2026-09-03 architecture decision, its date and its three conditions are unchanged. The recovering anchor `refs/tags/zayclass-recovered-baseline-v1` (tag object `aa6bbf20`, peeling to commit `d28499ed`) now resolves, §7 names it as `Baseline-Ref`, and the pending field was observed to be refused the moment the tag existed, exactly as the 2026-09-05 sequence recorded |
 | `B-07` | CI pipeline split: `B-07A` satisfied, `B-07B` open | `tools/ci/` runs 42 checks and 243 hostile-change demonstrations; stages 3 to 5, `ARC-012` and every host-enforced control are not covered | `B-07A` does not block Prompt 3 technical foundation. `B-07B` activates in the same pull request as the artifact it inspects, and before the first business module | **Open.** `B-07A` satisfied 2026-09-03. `B-07B` remains open. Do not mark this row Closed. Remaining scope in `../testing/CI_GATES.md` §2.1 |
 | `B-08` | No test implementation | Every register row was an obligation with nothing behind it; a first, application-layer tranche now exists | `BLOCKS_PILOT` | **Narrowed.** The Prompt-4 applicable clauses are evidenced by protected, database-free tests under `tests/tenancy/`, `tests/authorization/` and `tests/security/`, and `ARC-014`/`ARC-015` report verdicts rather than `INERT`. The remaining register rows are still obligations with no test, so this row is **not Closed** and cannot close before the code each one tests exists. `../testing/APPLICABILITY.md` §4 fixes the boundary: no clause is evidenced by a test of a different clause |
 | `B-09` | Hosting capability unverified | AS-02 to AS-04 and AS-16 determine whether ADR-0003, ADR-0014 and ADR-0022 hold | `BLOCKS_PILOT` | **Open.** `../deployment/PRODUCTION-READINESS.md` §9 verdict: failed, no infrastructure provisioned |
@@ -337,7 +337,7 @@ than prose:
 
 | Anchor | Value | Established | Verified by |
 |---|---|---|---|
-| Baseline-Ref-Pending: `refs/tags/zayclass-recovered-baseline-v1` | Annotated tag over the re-verified recovered snapshot (`RECOVERY-BASELINE.md`). The historical anchor `refs/tags/zayclass-pre-code-baseline-v1` — tag object `6fc7d5cd`, peeling to commit `7ae58c58` — is quoted as history only: the original ref store did not survive the export and no ref of that name resolves here | 2026-09-11, recovered snapshot | `PRV-001` |
+| Baseline-Ref: `refs/tags/zayclass-recovered-baseline-v1` | Annotated tag over the re-verified recovered snapshot (`RECOVERY-BASELINE.md`). Tag object `aa6bbf20`, peeling to commit `d28499ed`. The historical anchor `refs/tags/zayclass-pre-code-baseline-v1` — tag object `6fc7d5cd`, peeling to commit `7ae58c58` — is quoted as history only: the original ref store did not survive the export and no ref of that name resolves here | 2026-09-11, recovered snapshot | `PRV-001` |
 | Baseline-Bootstrap-Authority: Founder, ZayClass OS, 2026-09-11 | Authorisation to establish the recovered anchor above under the bootstrap gate, recorded because a transitional state with no attribution is a bypass. It replaces the original 2026-09-05 authorisation, which is retained as history in `RECOVERY-BASELINE.md` | 2026-09-11 | `PRV-001` |
 
 Five things about those rows are deliberate, and three of them are corrections.
@@ -436,11 +436,13 @@ re-created and no object id is invented to stand in for it. `RECOVERY-BASELINE.m
 What this changes is the anchor alone, not the decision. The approval of 2026-09-03, its date, its
 conditions and the three condition rows below are untouched. The requirement that a baseline anchor
 resolve is met by a new annotated tag, `refs/tags/zayclass-recovered-baseline-v1`, established under the
-bootstrap sequence this section defines: the anchor row above is `Baseline-Ref-Pending` while the tag
-does not yet exist, `B-06` is Open on that requirement (§6), and the `Baseline-Bootstrap-Authority`
-field records who authorised it. Once the tag is created, a post-baseline administrative commit promotes
-the field to `Baseline-Ref` and `B-06` closes again. No cryptographic continuity with the historical
-baseline is claimed, and none can be from a tree that no longer holds its objects.
+bootstrap sequence this section defines. The sequence was walked in order on 2026-09-11: the anchor row
+above was `Baseline-Ref-Pending` while the tag did not yet exist, `B-06` was Open on that requirement
+(§6), and the `Baseline-Bootstrap-Authority` field records who authorised it. The tag was then created
+(tag object `aa6bbf20`, peeling to commit `d28499ed`), `PRV-001` was observed refusing the pending field
+the moment it resolved, and this post-baseline administrative commit promoted the field to
+`Baseline-Ref` and re-closed `B-06`. No cryptographic continuity with the historical baseline is
+claimed, and none can be from a tree that no longer holds its objects.
 
 ### What this approval is conditional on
 
