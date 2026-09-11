@@ -1,0 +1,21 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}{{ brand.display_name }}{% endblock %}</title>
+  <meta name="description" content="{{ brand.tagline }}">
+  <meta name="theme-color" content="{{ brand.theme_colour|default:'#0f766e' }}">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="{% static 'web/icons/icon.svg' %}">
+  <link rel="apple-touch-icon" href="{% static 'web/icons/icon.svg' %}">
+  <link rel="stylesheet" href="{% static 'web/css/app.css' %}">
+  {% block head %}{% endblock %}
+</head>
+<body class="zc-body" data-page="{{ page }}">
+  <a class="zc-skip-link" href="#zc-main">Skip to main content</a>
+  {% block body %}{% endblock %}
+  {{ bootstrap|json_script:"zc-bootstrap" }}
+  <script type="module" src="{% static 'web/js/main.js' %}"></script>
+</body>
+</html>

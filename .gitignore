@@ -105,11 +105,54 @@
 **/logs/
 
 # Environment and secrets
+#
+# `.env.*` is ignored as a family rather than by enumerating suffixes, because an enumeration is a
+# list that a new deployment target silently escapes: `.env.production` was not covered by
+# `.env.local` and `.env.*.local`. The single negation is `.env.example`, and it is a permission to
+# commit a file of placeholder names, not of values. AGENTS.md section 5 counts an expired credential
+# in a fixture as a committed secret, and SEC-SCAN scans the example file like any other.
 **/.env
-**/.env.local
-**/.env.*.local
+**/.env.*
+!**/.env.example
+
+# Private keys, certificates and key stores. Ignored by container as well as by extension, since an
+# SSH key has no extension at all.
 *.pem
 *.key
+*.p8
+*.der
+*.crt
+*.cer
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.asc
+*.gpg
+**/.ssh/
+**/id_rsa
+**/id_dsa
+**/id_ecdsa
+**/id_ed25519
+
+# Credential stores. `.netrc` is named explicitly because the toolchain rules in this environment
+# write repository credentials into it. `credentials` and `secrets` are ignored without a trailing
+# slash so each matches a file and a directory of that name: a container is the shape a credential
+# arrives in as often as a single file, and `secrets.json` being covered says nothing about
+# `secrets/database.yml`.
+**/.netrc
+**/.npmrc
+**/.pypirc
+**/.htpasswd
+**/credentials
+**/credentials.json
+**/secrets
+**/secrets.json
+**/secrets.yml
+**/secrets.yaml
+*.secret
+**/service-account*.json
+**/gha-creds-*.json
 
 # Temporary files
 *.tmp
@@ -120,6 +163,47 @@
 **/.cache/
 **/tmp/
 **/temp/
+
+# Coverage and test artifacts. The coverage floors of docs/testing/TEST_STRATEGY.md section 7 are
+# asserted against a generated report, and a committed report is a number nothing regenerated.
+**/.coverage
+**/.coverage.*
+**/htmlcov/
+**/coverage.xml
+**/coverage.json
+**/.nyc_output/
+**/.tox/
+**/.nox/
+**/.hypothesis/
+**/junit*.xml
+**/test-results/
+
+# Local databases and dumps. ADR-0003 puts every tenant's rows in one shared schema, so a local
+# database file or a pg_dump is not a development convenience once it has been through a seeding
+# script with real-looking data in it.
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.rdb
+*.dump
+*.sql.gz
+**/pgdata/
+**/postgres-data/
+**/dump.rdb
+
+# MonkeyCode session artifacts
+**/.monkeycode-tmp-files/
+**/.codingmatrix/
+
+# Untrusted uploads and parser scratch. ADR-0015 parses these in a networkless isolated worker; none
+# of them is repository content, and an exam document or a question import is the last thing that
+# should reach version control.
+**/media/
+**/uploads/
+**/upload_tmp/
+**/parser_tmp/
+**/quarantine/
 
 # Dart
 **/.dart_tool/

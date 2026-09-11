@@ -1,0 +1,1233 @@
+{
+  "note": "Canonical applicability map. See docs/testing/APPLICABILITY.md. Total over TEN/PRM/INT/SEC. Capabilities are named primitives, not packages: a package with one stub would otherwise make every obligation mapped to it due.",
+  "capabilities": {
+    "tenancy.context": {
+      "detect": "symbol",
+      "path": "platform_core/tenancy/context.py",
+      "symbols": [
+        "bind_tenant",
+        "clear_tenant",
+        "require_tenant",
+        "cache_key"
+      ]
+    },
+    "tenancy.managers": {
+      "detect": "symbol",
+      "path": "platform_core/tenancy/models.py",
+      "symbols": [
+        "TenantScopedManager",
+        "UnscopedManager"
+      ]
+    },
+    "tenancy.resolution": {
+      "detect": "symbol",
+      "path": "platform_core/tenancy/resolution.py",
+      "symbols": [
+        "resolve_tenant"
+      ]
+    },
+    "tenancy.middleware": {
+      "detect": "symbol",
+      "path": "platform_core/tenancy/middleware.py",
+      "symbols": [
+        "TenantMiddleware"
+      ]
+    },
+    "tenancy.services": {
+      "detect": "symbol",
+      "path": "platform_core/tenancy/services.py",
+      "symbols": [
+        "organization_does_not_grant_access",
+        "bind_and_scope"
+      ]
+    },
+    "identity.planes": {
+      "detect": "symbol",
+      "path": "platform_core/identity/services.py",
+      "symbols": [
+        "user_cannot_become_platform",
+        "platform_session_has_no_tenant",
+        "assert_platform_session"
+      ]
+    },
+    "identity.sessions": {
+      "detect": "symbol",
+      "path": "platform_core/identity/services.py",
+      "symbols": [
+        "assert_tenant_session"
+      ]
+    },
+    "identity.credential_change": {
+      "detect": "symbol",
+      "path": "platform_core/identity/services.py",
+      "symbols": [
+        "rotate_credential",
+        "invalidate_other_sessions"
+      ]
+    },
+    "authorization.policies": {
+      "detect": "symbol",
+      "path": "platform_core/authorization/policies.py",
+      "symbols": [
+        "evaluate_layers",
+        "Principal",
+        "Decision"
+      ]
+    },
+    "authorization.registry": {
+      "detect": "symbol",
+      "path": "platform_core/authorization/permissions.py",
+      "symbols": [
+        "TENANT_PERMISSIONS",
+        "PLATFORM_PERMISSIONS"
+      ]
+    },
+    "jobs.tenant_task": {
+      "detect": "symbol",
+      "path": "platform_core/jobs.py",
+      "symbols": [
+        "run_tenant_task"
+      ]
+    },
+    "storage.keys": {
+      "detect": "symbol",
+      "path": "platform_core/storage/keys.py",
+      "symbols": [
+        "tenant_object_key",
+        "assert_key_belongs_to_bound_tenant"
+      ]
+    },
+    "identity.grants": {
+      "detect": "file",
+      "path": "platform_core/identity/grants.py"
+    },
+    "identity.authentication": {
+      "detect": "file",
+      "path": "platform_core/identity/authentication.py"
+    },
+    "authorization.scope": {
+      "detect": "file",
+      "path": "platform_core/authorization/scope.py"
+    },
+    "authorization.object_policy": {
+      "detect": "file",
+      "path": "platform_core/authorization/object_policy.py"
+    },
+    "authorization.reason": {
+      "detect": "file",
+      "path": "platform_core/authorization/reason.py"
+    },
+    "authorization.enforcement": {
+      "detect": "file",
+      "path": "platform_core/authorization/enforcement.py"
+    },
+    "authorization.role_templates": {
+      "detect": "file",
+      "path": "platform_core/authorization/role_templates.py"
+    },
+    "jobs.authorization": {
+      "detect": "file",
+      "path": "platform_core/jobs_authorization.py"
+    },
+    "storage.signed_urls": {
+      "detect": "file",
+      "path": "platform_core/storage/signed_urls.py"
+    },
+    "storage.classes": {
+      "detect": "file",
+      "path": "platform_core/storage/classes.py"
+    },
+    "cache.redis": {
+      "detect": "file",
+      "path": "platform_core/cache/redis.py"
+    },
+    "observability.audit": {
+      "detect": "installed_app",
+      "app": "platform_core.audit"
+    },
+    "notifications": {
+      "detect": "installed_app",
+      "app": "platform_core.notifications"
+    },
+    "events.outbox": {
+      "detect": "installed_app",
+      "app": "platform_core.events"
+    },
+    "configuration": {
+      "detect": "installed_app",
+      "app": "platform_core.configuration"
+    },
+    "parsing": {
+      "detect": "package_substance",
+      "path": "platform_core/parsing"
+    },
+    "control_plane": {
+      "detect": "file",
+      "path": "control_plane/__init__.py"
+    },
+    "integrations": {
+      "detect": "package_substance",
+      "path": "integrations"
+    },
+    "api.endpoints": {
+      "detect": "package_substance",
+      "path": "api/v1/endpoints"
+    },
+    "schema.platform_core": {
+      "detect": "migration_module",
+      "path": "platform_core"
+    },
+    "schema.business": {
+      "detect": "migration_module",
+      "path": "domains"
+    },
+    "domains.organization": {
+      "detect": "domains_module",
+      "module": "organization"
+    },
+    "domains.academics": {
+      "detect": "domains_module",
+      "module": "academics"
+    },
+    "domains.enrollment": {
+      "detect": "domains_module",
+      "module": "enrollment"
+    },
+    "domains.assessment": {
+      "detect": "domains_module",
+      "module": "assessment"
+    },
+    "domains.results": {
+      "detect": "domains_module",
+      "module": "results"
+    },
+    "domains.attendance": {
+      "detect": "domains_module",
+      "module": "attendance"
+    },
+    "domains.finance": {
+      "detect": "domains_module",
+      "module": "finance"
+    },
+    "domains.communication": {
+      "detect": "domains_module",
+      "module": "communication"
+    },
+    "domains.staffquery": {
+      "detect": "domains_module",
+      "module": "staffquery"
+    },
+    "domains.learning": {
+      "detect": "domains_module",
+      "module": "learning"
+    },
+    "domains.examination": {
+      "detect": "domains_module",
+      "module": "examination"
+    },
+    "domains.questionbank": {
+      "detect": "domains_module",
+      "module": "questionbank"
+    },
+    "domains.documents": {
+      "detect": "domains_module",
+      "module": "documents"
+    },
+    "domains.calendar": {
+      "detect": "domains_module",
+      "module": "calendar"
+    },
+    "domains.admissions": {
+      "detect": "domains_module",
+      "module": "admissions"
+    },
+    "domains.consent": {
+      "detect": "domains_module",
+      "module": "consent"
+    },
+    "domains.analytics": {
+      "detect": "domains_module",
+      "module": "analytics"
+    },
+    "domains.restricted": {
+      "detect": "domains_module",
+      "module": "restricted"
+    },
+    "domains.subscriptions": {
+      "detect": "domains_module",
+      "module": "subscriptions"
+    },
+    "deployment.headers": {
+      "detect": "file",
+      "path": "config/security_headers.py"
+    }
+  },
+  "rules": [
+    {
+      "ids": [
+        "TEN-001"
+      ],
+      "when": [
+        "schema.business"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-002"
+      ],
+      "when": [
+        "schema.platform_core"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-003"
+      ],
+      "when": [
+        "tenancy.managers"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-004:TEN-008"
+      ],
+      "when": [
+        "schema.platform_core"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-009",
+        "TEN-010"
+      ],
+      "when": [
+        "tenancy.resolution"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-011"
+      ],
+      "when": [
+        "observability.audit"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "TEN-012"
+      ],
+      "when": [
+        "schema.platform_core"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-013"
+      ],
+      "when": [
+        "tenancy.context",
+        "tenancy.middleware"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-014"
+      ],
+      "when": [
+        "domains.documents"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-015"
+      ],
+      "when": [
+        "domains.organization"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "TEN-016"
+      ],
+      "when": [
+        "domains.analytics"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-017"
+      ],
+      "when": [
+        "notifications"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "TEN-018"
+      ],
+      "when": [
+        "tenancy.context"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-019"
+      ],
+      "when": [
+        "storage.keys"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "TEN-020"
+      ],
+      "when": [
+        "jobs.tenant_task"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-021"
+      ],
+      "when": [
+        "events.outbox"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "TEN-022"
+      ],
+      "when": [
+        "observability.audit"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "TEN-023"
+      ],
+      "when": [
+        "domains.documents"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "TEN-024"
+      ],
+      "when": [
+        "integrations"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "TEN-025"
+      ],
+      "when": [
+        "schema.platform_core"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-026"
+      ],
+      "when": [
+        "control_plane",
+        "tenancy.managers"
+      ],
+      "evidence": "tests/architecture"
+    },
+    {
+      "ids": [
+        "TEN-027"
+      ],
+      "when": [
+        "observability.audit"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "TEN-028"
+      ],
+      "when": [
+        "identity.planes"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-029",
+        "TEN-030"
+      ],
+      "when": [
+        "identity.grants"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "TEN-031"
+      ],
+      "when": [
+        "schema.platform_core"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-032",
+        "TEN-033"
+      ],
+      "when": [
+        "tenancy.services"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-034"
+      ],
+      "when": [
+        "domains.analytics"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "TEN-035"
+      ],
+      "when": [
+        "identity.grants"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "TEN-036"
+      ],
+      "when": [
+        "observability.audit"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "TEN-037"
+      ],
+      "when": [
+        "cache.redis"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "PRM-001"
+      ],
+      "when": [
+        "api.endpoints"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-002"
+      ],
+      "when": [
+        "authorization.policies"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-003"
+      ],
+      "when": [
+        "authorization.policies",
+        "authorization.registry"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-004",
+        "PRM-014"
+      ],
+      "when": [
+        "authorization.scope"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-005"
+      ],
+      "when": [
+        "authorization.object_policy"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-006",
+        "PRM-007"
+      ],
+      "when": [
+        "authorization.policies"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-008",
+        "PRM-015"
+      ],
+      "when": [
+        "authorization.enforcement"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-009"
+      ],
+      "when": [
+        "authorization.registry"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-010"
+      ],
+      "when": [
+        "authorization.enforcement"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-011:PRM-013"
+      ],
+      "when": [
+        "authorization.role_templates"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-016:PRM-018"
+      ],
+      "when": [
+        "api.endpoints"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-019"
+      ],
+      "when": [
+        "domains.enrollment"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-020"
+      ],
+      "when": [
+        "domains.academics"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-021"
+      ],
+      "when": [
+        "domains.assessment"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-022",
+        "PRM-023"
+      ],
+      "when": [
+        "authorization.scope"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-024"
+      ],
+      "when": [
+        "domains.results"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-025"
+      ],
+      "when": [
+        "domains.examination"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-026"
+      ],
+      "when": [
+        "domains.staffquery"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-027",
+        "PRM-028"
+      ],
+      "when": [
+        "domains.communication"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-029"
+      ],
+      "when": [
+        "domains.documents"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-030:PRM-045"
+      ],
+      "when": [
+        "domains.restricted"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-046"
+      ],
+      "when": [
+        "domains.communication"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-047"
+      ],
+      "when": [
+        "identity.planes"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-048"
+      ],
+      "when": [
+        "authorization.role_templates"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-049"
+      ],
+      "when": [
+        "identity.planes"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-050:PRM-055"
+      ],
+      "when": [
+        "identity.grants"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-056"
+      ],
+      "clauses": [
+        {
+          "label": "sensitive_permission_not_held_without_mfa",
+          "when": [
+            "authorization.policies"
+          ],
+          "evidence": "tests/authorization"
+        },
+        {
+          "label": "sensitive_permission_not_granted_without_mfa",
+          "when": [
+            "identity.grants"
+          ],
+          "evidence": "tests/authorization"
+        }
+      ]
+    },
+    {
+      "ids": [
+        "PRM-057"
+      ],
+      "when": [
+        "authorization.policies"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-058"
+      ],
+      "when": [
+        "authorization.reason"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-059"
+      ],
+      "clauses": [
+        {
+          "label": "revoked_or_expired_session_rejected",
+          "when": [
+            "identity.sessions"
+          ],
+          "evidence": "tests/authorization"
+        },
+        {
+          "label": "credential_change_invalidates_other_sessions",
+          "when": [
+            "identity.credential_change"
+          ],
+          "evidence": "tests/authorization"
+        }
+      ]
+    },
+    {
+      "ids": [
+        "PRM-060"
+      ],
+      "when": [
+        "jobs.authorization"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-061"
+      ],
+      "when": [
+        "identity.planes"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-062:PRM-065"
+      ],
+      "when": [
+        "domains.subscriptions"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-066:PRM-069"
+      ],
+      "when": [
+        "domains.organization"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-070:PRM-073"
+      ],
+      "when": [
+        "schema.platform_core"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-074"
+      ],
+      "when": [
+        "identity.grants"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "INT-001:INT-023"
+      ],
+      "when": [
+        "domains.results"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-024:INT-037"
+      ],
+      "when": [
+        "domains.finance"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-038:INT-049"
+      ],
+      "when": [
+        "observability.audit"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-050:INT-060"
+      ],
+      "when": [
+        "events.outbox"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-061:INT-079"
+      ],
+      "when": [
+        "observability.audit"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-080:INT-090"
+      ],
+      "when": [
+        "notifications"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-091:INT-106"
+      ],
+      "when": [
+        "domains.examination",
+        "domains.questionbank"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "INT-107:INT-112"
+      ],
+      "when": [
+        "schema.business"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-113:INT-117"
+      ],
+      "when": [
+        "domains.organization"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "SEC-001"
+      ],
+      "when": [
+        "schema.platform_core"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
+        "SEC-002"
+      ],
+      "when": [
+        "domains.enrollment"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "SEC-003"
+      ],
+      "when": [
+        "domains.academics"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "SEC-004"
+      ],
+      "when": [
+        "authorization.scope"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "SEC-005"
+      ],
+      "when": [
+        "domains.results"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "SEC-006",
+        "SEC-007"
+      ],
+      "when": [
+        "domains.results"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "SEC-008"
+      ],
+      "when": [
+        "domains.examination"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-009"
+      ],
+      "when": [
+        "storage.signed_urls"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-010"
+      ],
+      "when": [
+        "domains.finance"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "SEC-011"
+      ],
+      "when": [
+        "domains.staffquery"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "SEC-012"
+      ],
+      "when": [
+        "domains.communication"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "SEC-013"
+      ],
+      "when": [
+        "identity.planes"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-014:SEC-018"
+      ],
+      "when": [
+        "identity.authentication"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-019"
+      ],
+      "when": [
+        "identity.sessions"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-020"
+      ],
+      "when": [
+        "identity.authentication"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-021"
+      ],
+      "when": [
+        "authorization.policies"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-022:SEC-023"
+      ],
+      "when": [
+        "storage.classes"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-024:SEC-027"
+      ],
+      "when": [
+        "storage.signed_urls"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-028:SEC-034"
+      ],
+      "when": [
+        "storage.classes"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-035",
+        "SEC-036"
+      ],
+      "when": [
+        "parsing"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-037:SEC-039"
+      ],
+      "when": [
+        "storage.signed_urls"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-040"
+      ],
+      "when": [
+        "observability.audit"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-041"
+      ],
+      "when": [
+        "storage.classes"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-042:SEC-048"
+      ],
+      "when": [
+        "parsing"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-049:SEC-057"
+      ],
+      "when": [
+        "integrations"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-058",
+        "SEC-059"
+      ],
+      "when": [
+        "notifications"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-060"
+      ],
+      "when": [
+        "deployment.headers"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-061:SEC-064"
+      ],
+      "when": [
+        "identity.authentication"
+      ],
+      "evidence": "tests/security"
+    }
+  ]
+}

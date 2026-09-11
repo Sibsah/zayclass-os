@@ -1,0 +1,99 @@
+[project]
+name = "zayclass"
+version = "0.1.0"
+description = "ZayClass OS technical foundation. Business modules are not in this tree; see AGENTS.md."
+requires-python = ">=3.11"
+dependencies = [
+    "Django==5.2.17",
+    "django-ninja==1.7.0",
+    "psycopg[binary]==3.3.5",
+    "redis==8.1.0",
+    "celery==5.6.3",
+    "argon2-cffi==25.1.0",
+    "cryptography==50.0.1",
+    "gunicorn==26.2.0",
+]
+
+[dependency-groups]
+# Pinned exactly, per AGENTS.md section 8 and the dependency guidance: an open range in a security
+# gate's own toolchain means the gate's behaviour can change without a diff in this repository.
+#
+# CFG-002 asserts this list matches tools/ci/toolchain.py, that every pin is `==`, and that each tool
+# is actually invoked by tools/ci/run.sh. Three names live here that did not before, because stage 1 of
+# CI_GATES.md section 3 requires a type check, a dependency vulnerability scan and SAST, and naming a
+# control in a table is not running it.
+#
+# The pytest pin moved from 8.3.3 to 9.1.1 because the dependency scan reported PYSEC-2026-1845 against
+# 8.3.3 on its first run: predictable /tmp/pytest-of-{user} paths, local privilege escalation, fixed in
+# 9.0.3. That finding is the argument for the scan existing, so it is recorded rather than quietly fixed.
+ci = [
+    "pytest==9.1.1",
+    "ruff==0.6.9",
+    "mypy==1.11.2",
+    "pip-audit==2.7.3",
+]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tools/ci/selftest"]
+pythonpath = ["."]
+python_files = ["test_*.py"]
+
+# No `--reruns`, no retry plugin, and CFG-001 fails the build if one is ever added here.
+# CI_GATES.md section 5.2 gives the no-quarantine rule no exceptions, and TEST_STRATEGY.md section 8
+# gives the reason: a re-run is indistinguishable from a suppression.
+addopts = "-q --strict-markers --strict-config"
+
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle
+    "F",    # pyflakes
+    "I",    # import sorting
+    "B",    # bugbear
+    "UP",   # pyupgrade
+    "SIM",  # simplify
+    "RUF",
+    # The two families that make `ruff check` the SAST step CI_GATES.md section 3 stage 1 requires,
+    # rather than a style step. CFG-002 fails the build if either is removed from this list.
+    "S",    # flake8-bandit: bandit's rule set, so no second SAST tool is needed
+    "PGH",  # blanket `# noqa` with no rule code, which can silence any rule above invisibly
+]
+ignore = [
+    "E501",  # line length is enforced by the formatter, and prose in docstrings exceeds it
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The only security-family suppression in this repository, and it is `assert` in the test suite. A test
+# asserts; rewriting 84 assertions as `if not ...: raise` is less readable and no more secure.
+#
+# S105 and S106 used to be suppressed here too, for the credential shapes the secret-scan
+# demonstrations need. They are gone: those vectors are assembled from fragments at run time, so the
+# suppression turned out to be removable. CFG-002 holds the allowed list and fails on any addition,
+# because a suppression marker inside the gate is a worked example of how to silence it.
+"tools/ci/selftest/test_hostile_changes.py" = ["S101"]
+"tests/*.py" = ["S101"]
+
+[tool.mypy]
+# Stage 1's type check. `strict` rather than a curated subset, because the pipeline is small enough to
+# afford it and because the alternative invites a per-error negotiation later.
+#
+# The first thing it paid for is recorded in tools/ci/checks/registers.py: register rows were
+# `dict[str, object]`, every consumer cast its way out with `str(row["id"])`, and a renamed column would
+# have produced a plausible finding pointing at the wrong file instead of an error.
+#
+# CFG-002 asserts strict is on, that the two warnings below stay on, and that none of the three ways of
+# defeating strict without switching it off appear anywhere in this file.
+python_version = "3.11"
+files = ["tools", "platform_core", "config", "api", "web", "manage.py"]
+strict = true
+warn_unused_ignores = true
+warn_unreachable = true
+# A `# type: ignore` with no rule code is the typing equivalent of a blanket `# noqa`, and PGH004 only
+# covers the ruff side.
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]

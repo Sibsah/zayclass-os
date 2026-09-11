@@ -1,0 +1,12 @@
+{
+  "note": "Protected baseline for REG-004, parsed from TEST_STRATEGY.md section 7. Floors may be raised freely; lowering one requires an ADR and a deliberate update here.",
+  "floors": {
+    "platform_core/ services and policies": 95,
+    "domains/*/services/ , domains/*/policies/": 90,
+    "Results engine, money arithmetic, exam delivery": 100,
+    "api/": 80
+  },
+  "excluded": [
+    "Migrations, admin, generated code"
+  ]
+}

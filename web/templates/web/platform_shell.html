@@ -1,0 +1,84 @@
+{% extends "web/base.html" %}
+{% block title %}Control plane · {{ brand.display_name }}{% endblock %}
+{% block body %}
+<div class="zc-shell zc-shell--platform" data-shell="platform">
+  <header class="zc-appbar">
+    <div class="zc-appbar__left">
+      <span class="zc-appbar__mark" aria-hidden="true"></span>
+      <div class="zc-appbar__titles">
+        <span class="zc-appbar__product">{{ brand.short_name|default:brand.display_name }}</span>
+        <span class="zc-appbar__school">Control plane</span>
+      </div>
+    </div>
+    <div class="zc-appbar__right">
+      <span class="zc-badge zc-badge--plane" title="Security plane">Platform</span>
+      <div class="zc-menu" data-user-menu>
+        <button class="zc-button zc-button--quiet zc-menu__trigger" type="button"
+                aria-haspopup="menu" aria-expanded="false" data-user-menu-trigger>
+          <span class="zc-avatar" aria-hidden="true" data-user-initial>?</span>
+          <span class="zc-visually-hidden">Account menu for</span>
+          <span data-user-email>Loading…</span>
+        </button>
+        <div class="zc-menu__panel" role="menu" hidden data-user-menu-panel>
+          <div class="zc-menu__meta">
+            <strong data-user-email-full>Loading…</strong>
+          </div>
+          <button class="zc-menu__item" type="button" role="menuitem" data-logout>Sign out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="zc-shell__body">
+    <aside class="zc-sidebar" aria-label="Primary">
+      <nav aria-label="Control plane sections">
+        <ul class="zc-nav" data-nav>
+          <li class="zc-nav__skeleton" aria-hidden="true"></li>
+          <li class="zc-nav__skeleton" aria-hidden="true"></li>
+        </ul>
+      </nav>
+      <p class="zc-sidebar__note" data-nav-empty hidden>
+        No control-plane capabilities are assigned to your account yet.
+      </p>
+    </aside>
+
+    <main id="zc-main" class="zc-content" tabindex="-1">
+      <div id="zc-session-banner" class="zc-alert zc-alert--warning" role="status" hidden></div>
+
+      <section class="zc-page-head">
+        <p class="zc-eyebrow">Platform operations</p>
+        <h1 class="zc-page-title" data-greeting>Loading control plane…</h1>
+        <p class="zc-muted" data-school-line></p>
+      </section>
+
+      <section class="zc-card" aria-labelledby="zc-control-heading">
+        <h2 id="zc-control-heading" class="zc-card__title">Control plane</h2>
+        <p class="zc-muted">
+          Platform staff never receive unrestricted tenant privileges. Access to a school is granted
+          through a time-limited, approved support grant and is audited. No school data is shown here.
+        </p>
+        <div class="zc-placeholder" aria-hidden="true">
+          <div class="zc-skeleton zc-skeleton--line"></div>
+          <div class="zc-skeleton zc-skeleton--line"></div>
+          <div class="zc-skeleton zc-skeleton--line zc-skeleton--short"></div>
+        </div>
+      </section>
+
+      <section class="zc-card" aria-labelledby="zc-platform-capabilities-heading">
+        <h2 id="zc-platform-capabilities-heading" class="zc-card__title">Capabilities for your account</h2>
+        <p class="zc-muted">
+          These are the effective permissions the server reports for this platform session. The API
+          remains authoritative.
+        </p>
+        <ul class="zc-tags" data-permission-list></ul>
+      </section>
+    </main>
+  </div>
+
+  <noscript>
+    <p class="zc-alert zc-alert--info">
+      The control plane needs JavaScript to resolve your permissions and load your session context.
+    </p>
+  </noscript>
+</div>
+{% endblock %}

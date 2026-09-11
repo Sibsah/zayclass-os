@@ -1,0 +1,24 @@
+"""Tenant-plane API v1."""
+
+from __future__ import annotations
+
+from django.http import HttpRequest  # type: ignore[import-untyped]
+from ninja import NinjaAPI
+
+from api.v1.endpoints.auth import router as auth_router
+from config.errors import configure_api
+
+tenant_api = NinjaAPI(
+    title="Tenant API",
+    version="1.0.0",
+    urls_namespace="tenant_api_v1",
+    docs_url=None,
+    openapi_url=None,
+)
+configure_api(tenant_api)
+tenant_api.add_router("/auth", auth_router)
+
+
+@tenant_api.get("/meta", auth=None)
+def tenant_meta(request: HttpRequest) -> dict[str, str]:
+    return {"plane": "tenant", "version": "v1"}

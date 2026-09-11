@@ -1,0 +1,277 @@
+"""Shared Django settings. Environment-specific modules import this module."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured  # type: ignore[import-untyped]
+
+from config.settings.env import (
+    ConfigurationError,
+    as_bool,
+    as_list,
+    build_redis_url,
+    csv_hosts,
+    environment_name,
+    getenv,
+    redis_auth_mode,
+    require_secret,
+)
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+ENVIRONMENT = environment_name()
+
+try:
+    _k = require_secret("DJANGO_SECRET_KEY", environment=ENVIRONMENT)
+except ConfigurationError as exc:
+    raise ImproperlyConfigured(str(exc)) from exc
+SECRET_KEY = _k
+
+ALLOWED_HOSTS = as_list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.postgres",
+    "config.apps.ConfigAppConfig",
+    # Prompt 4 kernel. Tenancy, identity and authorization are wired because the tenant middleware
+    # resolves against their models and the tenant plane needs the identity/membership tables. Audit,
+    # events, notifications, branding, configuration and feature flags stay out until their own
+    # prompts: an installed app is what makes its obligations applicable (APPLICABILITY.md section 4).
+    "platform_core.tenancy.apps.TenancyConfig",
+    "platform_core.identity.apps.IdentityConfig",
+    "platform_core.authorization.apps.AuthorizationConfig",
+]
+
+MIDDLEWARE = [
+    # Outermost: converts kernel tenant errors raised by TenantMiddleware into the API envelope and
+    # guarantees the tenant/RLS context is cleared on the failure path. Kernel code cannot import this
+    # composition root (ARC-001 R7), so the mapping lives here and the binding lives in platform_core.
+    "config.tenancy.TenantErrorMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "config.middleware.RequestIdMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "config.middleware.SecurityHeadersMiddleware",
+    "config.logging.BoundLogContextMiddleware",
+    "platform_core.identity.middleware.AuthenticationMiddleware",
+    "config.tenancy.BoundTenantMiddleware",
+    "config.middleware.ApiErrorEnvelopeMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        # Application shells live in the presentation layer, which is not an installed app, so their
+        # templates are named here rather than discovered through APP_DIRS.
+        "DIRS": [BASE_DIR / "web" / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.debug",
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    }
+]
+
+# PostgreSQL is the only supported engine. SQLite is not a production or test stand-in.
+_DB_SSLMODE = getenv("POSTGRES_SSLMODE", "prefer") or "prefer"
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": getenv("POSTGRES_DB", "zayclass"),
+        "USER": getenv("POSTGRES_USER", "zayclass_app"),
+        "PASSWORD": getenv("POSTGRES_PASSWORD", ""),
+        "HOST": getenv("POSTGRES_HOST", "127.0.0.1"),
+        "PORT": getenv("POSTGRES_PORT", "5432"),
+        "OPTIONS": {
+            "sslmode": _DB_SSLMODE,
+            "connect_timeout": 5,
+        },
+        "CONN_MAX_AGE": 0,
+        "CONN_HEALTH_CHECKS": True,
+        "ATOMIC_REQUESTS": False,
+    }
+}
+
+DATABASE_ROLES = {
+    "app": getenv("POSTGRES_USER", "zayclass_app"),
+    "migrate": getenv("POSTGRES_MIGRATE_USER", "zayclass_migrate"),
+}
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 12},
+    },
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+]
+
+LANGUAGE_CODE = "en"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+LOCALE_PATHS = [BASE_DIR / "locale"]
+
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+# Presentation assets authored for the application shells. The built JavaScript bundle is generated by
+# the Vite build in `frontend/` into `web/static/web/dist/`; CSS and icons are hand-authored and need no
+# build step, so the shells remain styled even before the bundle is built.
+STATICFILES_DIRS = [BASE_DIR / "web" / "static"]
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# The platform brand layer (PRODUCT IDENTITY). One dict is the single source of the product name, so no
+# template or service hard-codes it and a rename is a configuration change (PRODUCT NAMING RULE,
+# ARC-009). School branding is tenant data and is not configured here.
+PLATFORM_BRAND = {
+    "product_name": "ZayClass OS",
+    "short_name": "ZayClass",
+    "tagline": "The Operating System for Education",
+    "legal_company_name": "",
+    "support_email": "",
+    "support_phone": "",
+    "primary_domain": "",
+    "documentation_url": "",
+    "privacy_policy_url": "",
+    "terms_url": "",
+    "theme_colour": "#0f766e",
+}
+
+SESSION_COOKIE_NAME = "sessionid"
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_HTTPONLY = True
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_TRUSTED_ORIGINS = as_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
+
+REDIS_HOST = getenv("REDIS_HOST", "127.0.0.1") or "127.0.0.1"
+REDIS_PORT = int(getenv("REDIS_PORT", "6379") or "6379")
+REDIS_DB = int(getenv("REDIS_DB", "0") or "0")
+REDIS_PASSWORD = getenv("REDIS_PASSWORD", "") or ""
+REDIS_KEY_PREFIX = getenv("REDIS_KEY_PREFIX", "app") or "app"
+REDIS_USE_TLS = as_bool("REDIS_USE_TLS", False)
+try:
+    REDIS_AUTH_MODE = redis_auth_mode(ENVIRONMENT)
+    _constructed_redis = build_redis_url(
+        host=REDIS_HOST,
+        port=REDIS_PORT,
+        db=REDIS_DB,
+        use_tls=REDIS_USE_TLS,
+        auth_mode=REDIS_AUTH_MODE,
+        environment=ENVIRONMENT,
+        **{"password": REDIS_PASSWORD},
+    )
+except ConfigurationError as exc:
+    raise ImproperlyConfigured(str(exc)) from exc
+if ENVIRONMENT in {"production", "staging"}:
+    REDIS_URL = _constructed_redis
+else:
+    REDIS_URL = getenv("REDIS_URL", _constructed_redis) or _constructed_redis
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": REDIS_URL,
+        "KEY_PREFIX": REDIS_KEY_PREFIX,
+        "TIMEOUT": 300,
+    }
+}
+
+CELERY_BROKER_URL = getenv("CELERY_BROKER_URL", REDIS_URL) or REDIS_URL
+CELERY_RESULT_BACKEND = getenv("CELERY_RESULT_BACKEND", REDIS_URL) or REDIS_URL
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_ACKS_LATE = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_TASK_DEFAULT_QUEUE = "general"
+CELERY_TASK_QUEUES = (
+    "security",
+    "critical",
+    "notifications",
+    "general",
+    "documents",
+    "reports",
+    "maintenance",
+)
+CELERY_BROKER_TRANSPORT_OPTIONS = {"visibility_timeout": 3600}
+
+STORAGE_BACKEND = getenv("STORAGE_BACKEND", "local") or "local"
+STORAGE_LOCAL_ROOT = Path(getenv("STORAGE_LOCAL_ROOT", str(BASE_DIR / "var" / "storage")) or "")
+STORAGE_SIGNING_TTL_SECONDS = int(getenv("STORAGE_SIGNING_TTL_SECONDS", "120") or "120")
+SECURE_PROXY_SSL_HEADER: tuple[str, str] | None = None
+
+HEALTH_POSTGRES_TIMEOUT_SECONDS = 2.0
+HEALTH_REDIS_TIMEOUT_SECONDS = 1.0
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {
+        "request_context": {"()": "config.logging.RequestContextFilter"},
+        "redact": {"()": "config.logging.RedactingFilter"},
+    },
+    "formatters": {
+        "json": {"()": "config.logging.JsonFormatter"},
+    },
+    "handlers": {
+        "stdout": {
+            "class": "logging.StreamHandler",
+            "stream": sys.stdout,
+            "filters": ["request_context", "redact"],
+            "formatter": "json",
+        }
+    },
+    "root": {"handlers": ["stdout"], "level": getenv("LOG_LEVEL", "INFO") or "INFO"},
+    "loggers": {
+        "django.security": {"handlers": ["stdout"], "level": "INFO", "propagate": False},
+        "django.request": {"handlers": ["stdout"], "level": "WARNING", "propagate": False},
+    },
+}
+
+SILENCED_SYSTEM_CHECKS: list[str] = []
+
+# Routes on the tenant plane that may be served without a bound tenant. The tenant middleware treats
+# every other resolved route as tenant-required, so adding a route cannot silently make it optional;
+# opting out is the explicit act of listing its view name here. See platform_core/tenancy/middleware.py
+# and ADR-0003. Metadata and health endpoints are the only public surface in the foundation.
+TENANT_OPTIONAL_ROUTE_NAMES = frozenset({"tenant_api_v1:tenant_meta", "tenant_api_v1:auth_login"})
+
+# Separate session cookies per plane, so a tenant session and a platform session cannot be presented
+# on the other plane's endpoints (04-AUTHENTICATION.md section 8: the control plane has a separate URL
+# namespace and a separate session cookie).
+AUTH_SESSION_COOKIE = "zayclass_session"
+AUTH_PLATFORM_SESSION_COOKIE = "zayclass_platform_session"
+
+if ENVIRONMENT == "production":
+    try:
+        ALLOWED_HOSTS = csv_hosts("DJANGO_ALLOWED_HOSTS", required=True)
+    except ConfigurationError as exc:
+        raise ImproperlyConfigured(str(exc)) from exc

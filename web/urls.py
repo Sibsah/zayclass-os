@@ -1,0 +1,24 @@
+"""URL routes for the application shells and the PWA foundation.
+
+These routes are not the product boundary; the API is. They render HTML frames only. Shell routes are
+served without tenant binding because they do no tenant-scoped work: the authenticated context is
+resolved by the API, where the tenant middleware and row-level security apply.
+"""
+
+from __future__ import annotations
+
+from django.urls import path  # type: ignore[import-untyped]
+
+from web import views
+
+app_name = "web"
+
+urlpatterns = [
+    path("", views.home, name="home"),
+    path("login", views.tenant_login, name="tenant-login"),
+    path("app/", views.tenant_shell, name="tenant-shell"),
+    path("platform/login", views.platform_login, name="platform-login"),
+    path("platform/", views.platform_shell, name="platform-shell"),
+    path("manifest.webmanifest", views.web_manifest, name="web-manifest"),
+    path("service-worker.js", views.service_worker, name="service-worker"),
+]

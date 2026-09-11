@@ -1,0 +1,53 @@
+{% extends "web/base.html" %}
+{% block title %}Sign in · {{ brand.display_name }}{% endblock %}
+{% block body %}
+<main id="zc-main" class="zc-auth">
+  <div class="zc-auth__panel">
+    <header class="zc-auth__brand">
+      <p class="zc-eyebrow">{{ brand.short_name }}</p>
+      {% if school %}
+        <h1 class="zc-auth__school">{{ school.name }}</h1>
+        <p class="zc-muted">Sign in to your school workspace.</p>
+      {% else %}
+        <h1 class="zc-auth__school">School sign in</h1>
+        <p class="zc-muted">Enter your school account to continue.</p>
+      {% endif %}
+    </header>
+
+    <div id="zc-auth-error" class="zc-alert zc-alert--error" role="alert" hidden></div>
+
+    <form class="zc-form" data-login-form novalidate>
+      <div class="zc-field">
+        <label class="zc-label" for="zc-email">Email address</label>
+        <input class="zc-input" id="zc-email" name="email" type="email"
+               autocomplete="username" inputmode="email" required>
+      </div>
+      <div class="zc-field">
+        <label class="zc-label" for="zc-password">Password</label>
+        <input class="zc-input" id="zc-password" name="password" type="password"
+               autocomplete="current-password" required>
+      </div>
+      <div class="zc-field">
+        <label class="zc-label" for="zc-totp">Authentication code <span class="zc-hint">(if enabled)</span></label>
+        <input class="zc-input" id="zc-totp" name="totp" type="text"
+               autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" aria-describedby="zc-totp-hint">
+        <p id="zc-totp-hint" class="zc-hint">Six-digit code from your authenticator app.</p>
+      </div>
+      <button class="zc-button zc-button--primary zc-button--block" type="submit" data-login-submit>
+        Sign in
+      </button>
+    </form>
+
+    <noscript>
+      <p class="zc-alert zc-alert--info" role="status">
+        JavaScript is required to sign in. The API is the product boundary and this page is a thin
+        shell; please enable JavaScript or use a supported client.
+      </p>
+    </noscript>
+
+    <p class="zc-auth__alt">
+      Platform operator? <a href="/platform/login">Sign in to the control plane</a>.
+    </p>
+  </div>
+</main>
+{% endblock %}

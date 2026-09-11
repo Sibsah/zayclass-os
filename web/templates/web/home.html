@@ -1,0 +1,34 @@
+{% extends "web/base.html" %}
+{% block title %}{{ brand.display_name }}{% endblock %}
+{% block body %}
+<main id="zc-main" class="zc-landing">
+  <div class="zc-landing__inner">
+    <p class="zc-eyebrow">{{ brand.short_name }}</p>
+    <h1 class="zc-display">{{ brand.display_name }}</h1>
+    {% if brand.tagline %}<p class="zc-lead">{{ brand.tagline }}</p>{% endif %}
+    {% if school %}
+      <p class="zc-muted">This address serves {{ school.name }}.</p>
+    {% endif %}
+
+    <div class="zc-landing__actions">
+      <a class="zc-button zc-button--primary" href="/login">School sign in</a>
+      <a class="zc-button zc-button--quiet" href="/platform/login">Platform sign in</a>
+    </div>
+
+    <section class="zc-card zc-landing__note" aria-labelledby="zc-foundation-heading">
+      <h2 id="zc-foundation-heading" class="zc-card__title">Foundation phase</h2>
+      <p class="zc-muted">
+        This deployment contains the security foundation only. School modules — students, results,
+        finance, messaging and the rest — are added in later phases and are not present yet. Nothing
+        on this page is sample school data.
+      </p>
+    </section>
+
+    {% if brand.support_email %}
+      <p class="zc-muted zc-landing__support">
+        Support: <a href="mailto:{{ brand.support_email }}">{{ brand.support_email }}</a>
+      </p>
+    {% endif %}
+  </div>
+</main>
+{% endblock %}
