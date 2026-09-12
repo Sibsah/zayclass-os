@@ -6,17 +6,29 @@ from django.core.exceptions import ImproperlyConfigured  # type: ignore[import-u
 
 from config.settings.base import *  # noqa: F403  # type: ignore[misc]
 from config.settings.base import ENVIRONMENT
-from config.settings.env import as_bool, getenv
+from config.settings.env import (
+    as_bool,
+    as_list,
+    with_monkeycode_preview_hosts,
+    with_monkeycode_preview_origins,
+)
 
 if ENVIRONMENT == "production":
     raise ImproperlyConfigured("development settings cannot load in production")
 
 DEBUG = as_bool("DJANGO_DEBUG", True)
-ALLOWED_HOSTS = [
-    host
-    for host in (getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1") or "").split(",")
-    if host
-]
+# The hosted MonkeyCode preview arrives on a per-session subdomain of monkeycode-ai.live. Accept the
+# preview domain narrowly, here only, so production and staging keep their explicit host lists.
+ALLOWED_HOSTS = with_monkeycode_preview_hosts(
+    as_list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"]),
+    environment=ENVIRONMENT,
+)
+# The preview terminates TLS upstream, so the browser's Origin is https while Django sees the proxied
+# request. Trust only the https preview subdomains; this is not a broad CSRF wildcard.
+CSRF_TRUSTED_ORIGINS = with_monkeycode_preview_origins(
+    as_list("DJANGO_CSRF_TRUSTED_ORIGINS", default=[]),
+    environment=ENVIRONMENT,
+)
 SESSION_COOKIE_SECURE = False
 CSRF_COOKIE_SECURE = False
 SECURE_SSL_REDIRECT = False

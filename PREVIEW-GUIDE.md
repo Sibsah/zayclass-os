@@ -61,6 +61,16 @@ Open these in a browser against `http://127.0.0.1:8000`:
 - `/manifest.webmanifest` - per-origin web app manifest.
 - `/service-worker.js` - conservative offline worker.
 
+### Hosted MonkeyCode preview
+
+When the repository is opened through the MonkeyCode online preview, the application is reached on a
+per-session hostname shaped like `8000-<workspace-id>.monkeycode-ai.live`. Development settings accept
+the preview domain and its subdomains automatically: `ALLOWED_HOSTS` gains `.monkeycode-ai.live` and
+`CSRF_TRUSTED_ORIGINS` gains `https://*.monkeycode-ai.live`. The workspace id is not pinned, so a new
+session keeps working. This is development-only - staging and production never admit the preview domain
+unless a concrete host is listed explicitly. Set `DJANGO_MONKEYCODE_PREVIEW=false` to disable the
+convenience.
+
 ## 6. Tenant host resolution locally
 
 The host header decides the tenant, in this order: an exact match on a school custom domain, then

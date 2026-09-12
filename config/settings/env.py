@@ -160,3 +160,47 @@ def proxy_ssl_header() -> tuple[str, str] | None:
     if not as_bool("DJANGO_TRUST_PROXY_SSL_HEADER", False):
         return None
     return ("HTTP_X_FORWARDED_PROTO", "https")
+
+
+# MonkeyCode online preview infrastructure. The hosted preview serves the application from a
+# per-session hostname shaped like ``8000-<workspace-id>.monkeycode-ai.live``; the workspace identifier
+# changes between sessions, so a single hostname must never be pinned. Django's leading-dot
+# ALLOWED_HOSTS form matches the preview domain *and* its subdomains while staying narrower than the
+# unqualified ``*`` wildcard. These helpers are called only by the development settings module: the
+# staging and production modules never reach them, so a real deployment rejects monkeycode-ai.live
+# unless an operator lists a concrete host in DJANGO_ALLOWED_HOSTS on purpose.
+MONKEYCODE_PREVIEW_DOMAIN = "monkeycode-ai.live"
+MONKEYCODE_PREVIEW_ALLOWED_HOST = f".{MONKEYCODE_PREVIEW_DOMAIN}"
+MONKEYCODE_PREVIEW_CSRF_ORIGIN = f"https://*.{MONKEYCODE_PREVIEW_DOMAIN}"
+_PREVIEW_ENVIRONMENTS: frozenset[str] = frozenset({"development", "test"})
+
+
+def monkeycode_preview_enabled(environment: EnvironmentName) -> bool:
+    """Preview hosts are non-production only; DJANGO_MONKEYCODE_PREVIEW=false opts a dev box out."""
+    if environment not in _PREVIEW_ENVIRONMENTS:
+        return False
+    return as_bool("DJANGO_MONKEYCODE_PREVIEW", True)
+
+
+def with_monkeycode_preview_hosts(
+    hosts: Sequence[str], *, environment: EnvironmentName
+) -> list[str]:
+    """Return ``hosts`` with the narrow preview wildcard appended in non-production environments."""
+    visible = [host.strip() for host in hosts if host and host.strip()]
+    if not monkeycode_preview_enabled(environment):
+        return visible
+    if "*" not in visible and MONKEYCODE_PREVIEW_ALLOWED_HOST not in visible:
+        visible.append(MONKEYCODE_PREVIEW_ALLOWED_HOST)
+    return visible
+
+
+def with_monkeycode_preview_origins(
+    origins: Sequence[str], *, environment: EnvironmentName
+) -> list[str]:
+    """Return ``origins`` with the https preview subdomain trusted in non-production environments."""
+    visible = [origin.strip() for origin in origins if origin and origin.strip()]
+    if not monkeycode_preview_enabled(environment):
+        return visible
+    if MONKEYCODE_PREVIEW_CSRF_ORIGIN not in visible:
+        visible.append(MONKEYCODE_PREVIEW_CSRF_ORIGIN)
+    return visible
