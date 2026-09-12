@@ -190,3 +190,55 @@ Tenant registration and onboarding reuse the canonical tenant lifecycle in
 `docs/architecture/03-TENANCY.md` section 9 (Provisioned -> Onboarding -> Active, plus the billing
 states). A duplicate registration lifecycle must not be created without an explicit product decision.
 Decided 2026-09-12.
+
+PD-041
+ZayClass supports controlled School Activation Codes associated with approved/provisioned institutional
+subscriptions. They bind subscription/payment approval to tenant activation: payment/subscription
+approval -> ZayClass operator authorization -> activation code generation -> school activation ->
+onboarding. The canonical product and domain term is "School Activation Code". They must not be modelled
+or named as authentication keys, API keys or referral keys. Relates to PD-039. Decided 2026-09-12.
+
+PD-042
+School Activation Codes are generated server-side by ZayClass only. Authorized ZayClass platform
+operators request or generate them through the approved control-plane workflow. A school cannot
+manufacture a valid code. A configurable number of codes is permitted per approved
+provisioning/subscription context. The initial product may permit up to 10 active/generated codes under
+policy, but that limit is configuration and must not be hard-coded throughout business logic.
+Decided 2026-09-12.
+
+PD-043
+School Activation Codes must be CSPRNG-generated with high entropy and remain human-typeable where
+practical. They are single-use by default, expiring, revocable, associated with the intended
+provisioning/subscription/school context where practical, rate-limited on verification, and compared
+with a safe comparison. They are stored only as a secure keyed hash/digest, never as plaintext;
+plaintext is displayed only at generation/issuance where required and is never logged. Verification must
+not reveal whether a guessed code belongs to a particular school. Possession of a code is never
+equivalent to permanent account authentication. Decided 2026-09-12.
+
+PD-044
+Redeeming a valid School Activation Code authorizes only the approved onboarding/provisioning
+transition. It does not create platform authority, unrestricted owner authority, or cross-tenant access.
+A consumed, revoked or expired code cannot be reused. Concurrent redemption must be atomic, so the same
+code can never activate two tenants. The authority created by activation is school-scoped and remains
+subject to PD-033 and the platform/tenant plane separation of ADR-0016. Decided 2026-09-12.
+
+PD-045
+Authorized ZayClass operators may see a School Activation Code's status, generated time, expiry,
+consumed/revoked state and its associated school/subscription/provisioning context. They do not require
+permanent access to the original plaintext after issuance. Full activation-code audit integration
+activates with the core audit mechanism (PD-038) and must not be described as implemented before then.
+Decided 2026-09-12.
+
+PD-046
+"Control plane" remains correct internal architecture and security terminology and the architectural
+concept is not renamed. Ordinary user-facing ZayClass interfaces must not unnecessarily display technical
+terminology such as "Control Plane"; they use professional language such as "ZayClass Administration",
+"Platform Administration" or "Administration Dashboard" according to context. Decided 2026-09-12.
+
+PD-047
+ZayClass user-facing text uses clear, professional English, initially following appropriate
+British/Nigerian conventions while remaining internationalization-ready. User-facing copy is reviewed for
+spelling, grammar, punctuation, capitalization, terminology consistency, developer jargon and
+accessibility labels. School names, subject names, class names and other tenant-defined terminology are
+never automatically rewritten. A ZayClass project dictionary may support automated spell checking later.
+Decided 2026-09-12.
