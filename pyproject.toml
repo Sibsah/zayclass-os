@@ -90,7 +90,7 @@ ignore = [
 # CFG-002 asserts strict is on, that the two warnings below stay on, and that none of the three ways of
 # defeating strict without switching it off appear anywhere in this file.
 python_version = "3.11"
-files = ["tools", "platform_core", "config", "api", "web", "manage.py"]
+files = ["tools", "platform_core", "control_plane", "config", "api", "web", "manage.py"]
 strict = true
 warn_unused_ignores = true
 warn_unreachable = true

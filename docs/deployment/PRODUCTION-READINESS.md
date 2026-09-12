@@ -53,6 +53,15 @@ Verifies AS-02. Depends on ADR-0003 and `../architecture/03-TENANCY.md`.
 | G-01.10 | Connection encryption is enforced | Non-TLS connections are refused | Disqualifying |
 | G-01.11 | Database is not reachable from the internet | External connection attempt fails at the network layer | Disqualifying |
 | G-01.12 | Deferred constraints or triggers are available | A constraint asserting that a `SECURITY_NOTIFICATION` exists for its event can be enforced within the writing transaction (ADR-0020 §3) | Disqualifying |
+| G-01.13 | Application-role privileges on every migrated table are deterministic and reproducible | A from-scratch provision runs migrations and grants with no manual step; `has_table_privilege` for the application role on every application table equals the intended set (DML on data tables, no DDL), and re-running provisioning is idempotent | Disqualifying |
+
+G-01.13 exists because the two-role design is only real if the application role can reach the tables the
+migration role creates, and only safe if its privileges are the intended set rather than whatever a
+person remembered to grant. A manual `GRANT` typed into a development database is not production
+evidence: it proves an operator once ran a statement, not that a fresh pilot environment will. Closure is
+owned by `B-09` (`BLOCKS_PILOT`), with the provisioning mechanism itself executed under `B-10`
+(`BLOCKS_PRODUCTION`). Until both, an installation must not be described as reproducing the privilege
+model.
 
 G-01.2 is the single most important check in this document. If it fails, ADR-0003's defence-in-depth
 claim collapses to application-only scoping, and the spec's requirement that isolation hold at both

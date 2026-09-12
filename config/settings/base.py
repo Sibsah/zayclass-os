@@ -45,6 +45,10 @@ INSTALLED_APPS = [
     "platform_core.tenancy.apps.TenancyConfig",
     "platform_core.identity.apps.IdentityConfig",
     "platform_core.authorization.apps.AuthorizationConfig",
+    # Prompt 7 subscription billing. A control-plane app, not a business domain: it bills a whole
+    # school and is administered by ZayClass operators (PD-049). Installing it makes the control_plane
+    # capability present and `TEN-026` due, which is why its guard test lands in the same change.
+    "control_plane.subscriptions.apps.SubscriptionsConfig",
 ]
 
 MIDDLEWARE = [

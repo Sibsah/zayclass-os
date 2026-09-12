@@ -76,6 +76,57 @@ PLATFORM_PERMISSIONS: tuple[PermissionSpec, ...] = (
         step_up_max_age=timedelta(minutes=5),
         description="Approve a support grant requested by another principal",
     ),
+    # Prompt 7 subscription billing. The three billing codenames are the control-plane half of the
+    # permission matrix section 14. `record_subscription_payment` and
+    # `verify_subscription_payment` are separate authorities (PD-052): the operator who records a
+    # claim is not, by holding that permission, the operator who may declare the money true.
+    PermissionSpec(
+        "platform.view_subscription_billing",
+        domain="platform",
+        scope_kind="none",
+        is_sensitive=True,
+        description="Read subscription, invoice and payment state; confers no tenant data",
+    ),
+    PermissionSpec(
+        "platform.record_subscription_payment",
+        domain="platform",
+        scope_kind="none",
+        is_sensitive=True,
+        requires_step_up=True,
+        step_up_max_age=timedelta(minutes=5),
+        description="Record a received payment as a claim awaiting verification",
+    ),
+    PermissionSpec(
+        "platform.verify_subscription_payment",
+        domain="platform",
+        scope_kind="none",
+        is_sensitive=True,
+        requires_step_up=True,
+        step_up_max_age=timedelta(minutes=5),
+        description="Verify a recorded payment and thereby authorise activation",
+    ),
+    # Reversal is a distinct authority from verification. It is reason-mandatory (10-AUDIT section 5),
+    # so a principal who may verify a claim is not thereby able to undo money that has been declared
+    # true. Keeping it a separate codename keeps the **[R]** marker precise: every operation under this
+    # grant carries a required reason, which is not true of ``verify_subscription_payment``.
+    PermissionSpec(
+        "platform.reverse_subscription_payment",
+        domain="platform",
+        scope_kind="none",
+        is_sensitive=True,
+        requires_step_up=True,
+        step_up_max_age=timedelta(minutes=5),
+        description="Reverse a verified payment with a required typed reason",
+    ),
+    PermissionSpec(
+        "platform.provision_tenant",
+        domain="platform",
+        scope_kind="none",
+        is_sensitive=True,
+        requires_step_up=True,
+        step_up_max_age=timedelta(minutes=5),
+        description="Issue or revoke a subscription activation code for provisioning",
+    ),
 )
 
 

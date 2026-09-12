@@ -73,8 +73,8 @@ section "Stage 1: format, lint, type check, dependency scan"
 # families inside `ruff check`, and the secret scan is SEC-SCAN in stage 2, because it is written against
 # this repository's own definition of a placeholder rather than a vendor's. CFG-002 asserts that mapping
 # still holds.
-run_step "ruff check" ruff check tools/ platform_core/ config/ api/ web/ tests/ manage.py
-run_step "ruff format --check" ruff format --check tools/ platform_core/ config/ api/ web/ tests/ manage.py
+run_step "ruff check" ruff check tools/ platform_core/ control_plane/ config/ api/ web/ tests/ manage.py
+run_step "ruff format --check" ruff format --check tools/ platform_core/ control_plane/ config/ api/ web/ tests/ manage.py
 # `--strict` is also set in pyproject.toml, and it is repeated on the command line on purpose: the flag
 # is the thing CFG-002 looks for, and a reader of this script should not have to open another file to
 # learn whether the type check is the strict one.

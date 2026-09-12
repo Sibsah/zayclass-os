@@ -359,6 +359,8 @@ A completely separate namespace, on a separate principal type, in a separate pla
 | `platform.manage_plans` **[M][U]** | Y | Y | |
 | `platform.view_subscription_billing` **[M]** | Y | Y | O |
 | `platform.record_subscription_payment` **[M][U][R]** | Y | Y | |
+| `platform.verify_subscription_payment` **[M][U]** | Y | Y | |
+| `platform.reverse_subscription_payment` **[M][U][R]** | Y | Y | |
 | `platform.send_payment_reminder` | Y | Y | Y |
 | `platform.manage_feature_flags` **[M][U][R]** | Y | Y | |
 | `platform.view_operational_health` | Y | Y | Y |
@@ -384,6 +386,16 @@ The constraints that make this list safe:
    (`../architecture/11-SUBSCRIPTIONS.md` §7).
 5. A tenant user, however privileged, cannot obtain any permission in this table. That is the
    mandatory test in PLATFORM SECURITY TEST.
+6. The `[R]` typed-reason marker is required capture, not bookkeeping, and it is not deferred with the
+   audit kernel. `platform_core.audit` is deliberately not installed yet (APPLICABILITY.md section 4),
+   so the reason is stored durably on the row it concerns - `saas_payment.recording_reason` for
+   `platform.record_subscription_payment`, and `saas_payment.reversal_reason` for
+   `platform.reverse_subscription_payment`, which 10-AUDIT.md section 5 names as reason-mandatory. A
+   blank reason is refused in the service and by a database check constraint. When the append-only audit
+   ledger is installed, these actions must also write their reason to it; until then this document does
+   not claim a central audit record exists. `platform.verify_subscription_payment` is not `[R]`: a plain
+   verification carries an optional note in `saas_payment.verification_note`, and rejection (also under
+   that authority) requires one in the same column as deliberate friction.
 
 Organization owner, for school groups, is a tenant role and not a platform role. Access to each
 member school is granted per school and is not inherited from group ownership (ADR-0004).

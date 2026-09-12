@@ -396,6 +396,25 @@ on termination; Active → Cancelled when the school cancels.
 
 `PLAN.pricing_model`: `per_student`, `fixed`, `enterprise`.
 
+`SAAS_INVOICE.status` is now defined (PD-051): `draft`, `issued`, `partially_paid`, `paid`,
+`overdue`, `void`. The legal transitions are `draft → issued`, `issued → partially_paid → paid`,
+`issued|partially_paid → overdue`, and any unpaid state `→ void`. `paid` and `partially_paid` are
+derived from the authoritative verified-payment allocation; a client never assigns them, and `void`
+preserves the row and its history.
+
+`SAAS_PAYMENT.status` (PD-048, PD-052): `recorded` is a claim awaiting verification; `verified` is
+the only state that counts as money and permits activation or an activation code; `rejected` and
+`reversed` are terminal displayed states. Recording and verification are separate permissions, so
+the operator who records a claim is not, by that act alone, able to declare the money true. Reversal
+is a third permission, distinct from verification, so declaring money true does not also grant the
+power to undo it. Recording and reversal are reason-mandatory (`[R]`); the append-only audit kernel
+is not installed yet, so the required reason is stored on the payment row (`recording_reason`,
+`reversal_reason`) and must be forwarded to the ledger when it exists
+(`../security/PERMISSION-MATRIX.md` §14 note 6).
+
+`SUBSCRIPTION_ACTIVATION_CODE.status`: `issued`, `redeemed`, `revoked`, `expired`. Redemption is
+single-use and atomic, and every failure answers with one generic invalid-code error.
+
 Two open decisions attach here: C-05, what counts as a billable active student, and C-06, whether a
 suspended school retains published-result read and self-export. C-06 matters to guardians, not only to the
 school.
@@ -459,7 +478,7 @@ Recording these here so they are found before implementation rather than during 
 | `ATTEMPT.state` enum values undefined | `examination` module |
 | `IMPORT_BATCH.status` and `IMPORTED_QUESTION_DRAFT.review_state` values undefined | `questionbank` module |
 | `APPROVAL_STEP` columns undefined; generic approval model unspecified | `finance` expense approval |
-| `SUPPORT_TICKET.status` and `SAAS_INVOICE.status` values undefined | `control_plane` |
+| `SUPPORT_TICKET.status` values undefined | `control_plane` support module |
 | No attendance table in the ERD | `attendance` module |
 | Result amendment approver authority | C-15, blocks the amendment workflow |
 | Promotion confirmation authority | C-14, blocks automatic promotion |

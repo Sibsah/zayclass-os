@@ -242,3 +242,77 @@ spelling, grammar, punctuation, capitalization, terminology consistency, develop
 accessibility labels. School names, subject names, class names and other tenant-defined terminology are
 never automatically rewritten. A ZayClass project dictionary may support automated spell checking later.
 Decided 2026-09-12.
+
+PD-048
+For Prompt 7, institutional subscription payments are settled by ZayClass operator verification, not by
+requiring an online Paystack/Flutterwave checkout now. No existing accepted requirement makes an online
+payment provider mandatory at this point, and `docs/architecture/11-SUBSCRIPTIONS.md` section 6 already
+supports manual payment recording (bank transfer, cash) as a sensitive, step-up protected, audited action
+with a required reference. The chosen flow is:
+
+institutional payment recorded -> authorized ZayClass operator reviews and verifies -> payment becomes
+VERIFIED -> subscription activation/extension becomes permitted -> School Activation Code generation
+becomes permitted (PD-041 to PD-045).
+
+The verification capability is a platform-plane authority only. A school or tenant can never mark its own
+payment VERIFIED; a tenant user, however privileged, cannot obtain the platform verification permission.
+Verifier identity and timestamp are recorded. The recorded amount, currency and reference must match the
+intended institutional subscription. Verification is idempotent and concurrency-safe: a replayed or
+concurrent verification cannot credit, activate or extend a subscription twice. Verification must not
+silently alter historical pricing snapshots; issued invoices retain price at transaction time. Reversing or
+correcting a verification is a controlled state transition, never a destructive delete. Activation codes
+cannot be generated from an unverified payment when payment is required. Client-supplied
+`paid=true`/`verified=true` fields are ignored or rejected; browser or client "success" is never payment
+truth.
+
+The payment layer is built behind a `PaymentProvider` port so that Paystack, Flutterwave, bank
+reconciliation and enterprise/manual settlement can be added later without a school-specific fork
+(PD-026, ADR-0003). Manual operator verification is the first implementation of that port; no provider
+vendor name may appear in core logic.
+
+This decision does not implement Prompt 7. `SAAS_INVOICE.status` values remain undefined (B-15,
+`docs/product/WORKFLOWS.md` section 14), the per-student metering basis remains undecided (C-05, B-14), the
+`SAAS_PAYMENT` entity fields for verification are not specified in `docs/database/ERD.md` section 10, and
+`docs/security/PERMISSION-MATRIX.md` section 14 defines `platform.record_subscription_payment` but no
+separate verification codename. Each must be answered and the B-07B same-pull-request obligation satisfied
+before the module is built. Parent/student school-fee payments are out of scope and must not be
+implemented. Decided 2026-09-12.
+
+PD-049
+The subscription module is built at its canonical control-plane location (`control_plane/subscriptions`),
+as required by `docs/architecture/11-SUBSCRIPTIONS.md` section 2 and `docs/database/ERD.md` section 10. It
+is a platform-scoped control-plane module, not a tenant-owned business domain, and it is not moved into
+`domains/` to activate `B-07B`. Architecture is not amended to satisfy a CI precondition. Because the
+first-business-domain trigger of `B-07B` (`ARC-012`, Stages 3 to 5, precondition `no-business-schema`)
+keys on a tenant-owned business resource registry and depends on a migration under `domains/`, that
+trigger does not apply to control-plane subscriptions: those unrelated tenant-business controls remain
+honestly unactivated. Control-plane subscription-specific obligations are still activated according to
+their real capability. Decided 2026-09-12.
+
+PD-050
+Prompt 7 defers student metering. It knows the licensed student quantity; it does not yet know an
+authoritative actual active-student quantity, because no Student/Enrollment domain exists. Actual usage is
+represented as unavailable/unknown, never as a fake zero. The approved future usage-provider boundary is
+the seam through which Student/Enrollment will later supply authoritative counts; Prompt 7 exposes that
+boundary and does not implement it. No maximum, average or end-of-period metering/true-up rule is chosen
+now; that requires a later founder decision once Student/Enrollment exists and commercial policy is
+validated. For `per_student` pricing the subscription charge uses the agreed licensed quantity
+(`licensed_quantity x unit_price_minor`), which is seat/licence pricing and not measured actual
+enrollment billing. Decided 2026-09-12.
+
+PD-051
+`SAAS_INVOICE.status` takes the values `DRAFT`, `ISSUED`, `PARTIALLY_PAID`, `PAID`, `OVERDUE` and `VOID`,
+with explicit valid transitions, resolving B-15 for this module. Clients cannot arbitrarily assign status;
+`PAID` and `PARTIALLY_PAID` are derived from authoritative payment allocation and outstanding balance
+rather than trusted client input. `VOID` preserves history and does not destructively delete an issued
+financial record. Decided 2026-09-12.
+
+PD-052
+Recording and verifying a platform subscription payment are distinct platform authorities. The existing
+`platform.record_subscription_payment` is kept and `platform.verify_subscription_payment` is added, so a
+recorder without the verify permission cannot verify a payment and a verifier may verify an existing
+eligible record according to policy. A tenant or school principal can never record or verify a ZayClass
+subscription payment. Payment flow: record -> verify -> subscription activation/extension permitted ->
+School Activation Code generation permitted where payment is required. Unverified payment can neither
+activate/extend a subscription nor authorize activation-code issuance, and concurrent verification is
+idempotent and cannot double-credit or double-extend. Decided 2026-09-12.

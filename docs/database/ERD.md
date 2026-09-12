@@ -925,14 +925,20 @@ erDiagram
     SUBSCRIPTION ||--o{ SUBSCRIPTION_PERIOD : "billed over"
     SUBSCRIPTION ||--o{ SAAS_INVOICE : "invoiced"
     SAAS_INVOICE ||--o{ SAAS_PAYMENT : "settled by"
+    SUBSCRIPTION ||--o{ SAAS_PAYMENT : "receives"
+    SUBSCRIPTION ||--o{ SUBSCRIPTION_ACTIVATION_CODE : "authorises provisioning"
+    SCHOOL ||--o{ SUBSCRIPTION_ACTIVATION_CODE : "intended for"
     SUBSCRIPTION ||--o{ USAGE_SNAPSHOT : "metered by"
     SUBSCRIPTION ||--o{ REMINDER_LOG : "reminded via"
     PLAN {
         uuid id PK
         string name
+        string code
         string pricing_model "per_student fixed enterprise"
         int unit_price_minor
         string currency
+        int billing_period_days
+        bool is_active
     }
     PLAN_ENTITLEMENT {
         uuid id PK
@@ -945,18 +951,62 @@ erDiagram
         uuid school_id FK
         uuid plan_id FK
         string status "trial active past_due grace suspended cancelled"
+        int licensed_quantity "licence count, not metered usage"
+        bool requires_prepayment
         date starts_on
         date ends_on
         int grace_days
     }
+    SUBSCRIPTION_PERIOD {
+        uuid id PK
+        uuid subscription_id FK
+        int sequence
+        date starts_on
+        date ends_on
+        int licensed_quantity
+        int unit_price_minor
+        string currency
+    }
     SAAS_INVOICE {
         uuid id PK
         uuid subscription_id FK
+        string number
         int amount_minor
+        int amount_paid_minor
         string currency
         int price_at_transaction_minor
-        string status
+        string status "draft issued partially_paid paid overdue void"
         date due_on
+        timestamp paid_at
+    }
+    SAAS_PAYMENT {
+        uuid id PK
+        uuid subscription_id FK
+        uuid invoice_id FK "nullable until allocation"
+        int amount_minor
+        string currency
+        string method "bank_transfer cash cheque other"
+        string reference
+        string recording_reason "**[R]** required when recording"
+        string status "recorded verified rejected reversed"
+        uuid recorded_by FK "PLATFORM_PRINCIPAL"
+        timestamp recorded_at
+        uuid verified_by FK "PLATFORM_PRINCIPAL, nullable"
+        timestamp verified_at
+        string reversal_reason "**[R]** required when reversed"
+        timestamp reversed_at
+    }
+    SUBSCRIPTION_ACTIVATION_CODE {
+        uuid id PK
+        uuid subscription_id FK
+        uuid school_id FK "the intended school"
+        string code_hash "keyed digest; plaintext never stored"
+        string status "issued redeemed revoked expired"
+        uuid issued_by FK "PLATFORM_PRINCIPAL"
+        timestamp issued_at
+        timestamp expires_at
+        timestamp redeemed_at
+        timestamp revoked_at
     }
     USAGE_SNAPSHOT {
         uuid id PK
@@ -972,6 +1022,41 @@ Entirely separate from `domains/finance`. "Do not mix school SaaS subscription m
 parent school-fee money" (SUBSCRIPTIONS, PD-021). `SAAS_INVOICE.price_at_transaction_minor`
 preserves the price charged at the time, satisfying "Historical invoices preserve price at
 transaction time".
+
+### 10.1 Payment verification (PD-048, PD-052)
+
+A `SAAS_PAYMENT` row is a *claim* while its status is `recorded`. It becomes money only when a
+platform principal holding `platform.verify_subscription_payment` - an authority distinct from
+`platform.record_subscription_payment` - sets it to `verified` and stamps `verified_by` and
+`verified_at`. Reversal is a third authority, `platform.reverse_subscription_payment`, so a principal
+who may verify is not thereby able to undo money. `rejected` and `reversed` are terminal displayed
+states; the row is never deleted (ADR-0017). `(subscription_id, reference)` is unique, so one bank
+reference cannot be posted to a subscription twice. `SAAS_INVOICE.amount_paid_minor` and its status
+are derived from the sum of the subscription's `verified` payments, never assigned by a client
+(PD-051).
+
+Recording and reversal are reason-mandatory (`[R]`). Because the append-only audit kernel is not
+installed yet (`../testing/APPLICABILITY.md` §4), the required reason is stored durably on the row it
+concerns - `recording_reason` when recording and `reversal_reason` when reversing, both refused blank
+by a database check constraint - and must be written to the audit ledger when it is installed. This is
+not a claim that a central audit record exists today; it is the human reason being captured now rather
+than deferred (`../security/PERMISSION-MATRIX.md` §14 note 6).
+
+### 10.2 Activation codes (PD-048)
+
+A `SUBSCRIPTION_ACTIVATION_CODE` is a single-use provisioning credential. The plaintext is generated
+from a CSPRNG, returned once at issuance and stored only as a keyed HMAC-SHA256 digest in
+`code_hash`; possession of the database is not possession of a redeemable code. It carries an
+intended `school_id`, so an intercepted code is not a wildcard. Redemption is conditional and
+atomic, so the same code cannot be redeemed twice. A code grants no platform authority and is not an
+authentication credential (SUBSCRIPTIONS section 9).
+
+### 10.3 Not yet built
+
+`USAGE_SNAPSHOT` and `REMINDER_LOG` remain in the target model but have no table in this tree.
+Metering is deferred (PD-050), so the platform reports the licensed quantity it knows and no active
+usage at all; it never reports a fabricated zero. Reminder delivery is likewise unimplemented and
+attests nothing.
 
 ## 11. Control plane: support access
 

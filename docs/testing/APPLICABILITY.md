@@ -102,9 +102,15 @@ across sequential tasks, and object-storage keys cannot collide between tenants 
 alone is not authorization. `platform_core/identity/authentication.py` now exists and
 `identity.services` exposes the credential-change symbols, so `SEC-014:SEC-018`, `SEC-020`,
 `SEC-061:SEC-064` and `PRM-059.credential_change_invalidates_other_sessions` are APPLICABLE and
-evidenced. Audit, events, branding, configuration, feature flags, notifications, grants, signed URLs,
-role templates and the control plane are not installed or have no substance; their rows stay
-SPECIFIED.
+evidenced. Audit, events, branding, configuration, feature flags, notifications, grants, signed URLs
+and role templates are not installed or have no substance, so their rows stay SPECIFIED.
+
+The control plane is no longer wholly absent. Prompt 7 lands control-plane subscription billing under
+`control_plane/subscriptions`, installed as `control_plane.subscriptions.apps.SubscriptionsConfig`.
+That makes the `control_plane` capability present and `TEN-026` APPLICABLE; its guard test lives in
+`tests/architecture/test_all_tenants_reachability.py`. The control-plane subscription obligations are
+activated from that real capability, not from a phase label. Support access remains a separate
+capability with no service, and its rows stay SPECIFIED (section 6).
 
 `ARC-014` reports a verdict over the protected tree: every applicable clause must be declared by a
 live, non-skipped test, and `ARC-015` refuses an orphan test in a protected directory. Most evidence is
@@ -138,7 +144,12 @@ capability has substance, `APP-001` makes its clauses due and `ARC-014` demands 
 | `authorization.role_templates` | no `platform_core/authorization/role_templates.py` | the first role-template mutation service | `PRM-011:PRM-013` |
 | `storage.signed_urls`, `storage.classes` | no modules | the first signed-URL issuance or storage-class classification | `SEC-009`, `SEC-022:SEC-027`, `SEC-028:SEC-034`, `SEC-037:SEC-039`, `SEC-041` |
 | `jobs.authorization` | no `platform_core/jobs_authorization.py` | the first task that re-checks authorization | `PRM-060` |
-| `control_plane` | no `control_plane/__init__.py` | the first platform-support operation | `TEN-026` |
+| `control_plane` support access | `control_plane/` now has substance through subscription billing, but no support-grant service exists | the first support-grant operation | the support-access rows listed under `identity.grants` |
+
+`TEN-026` is no longer deferred: the `control_plane` capability is present, and the reachability guard
+is evidenced. The subscription billing module's own authorization, money-integrity and code-single-use
+obligations are PROMPT-7 additions with tests in `tests/authorization/test_subscription_billing.py`;
+where they overlap a named register row, the row's evidence is that test.
 
 **Support access is not implemented and carries no tenant access path.** ADR-0016 permits platform
 support to act on tenant data only through an explicit, reason-required, time-limited, MFA-protected,

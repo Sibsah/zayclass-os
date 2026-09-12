@@ -108,6 +108,22 @@ Trials are time-limited and entitlement-limited, and trial expiry does not delet
   this market, and it is a sensitive, step-up protected, audited action with a required
   reference.
 
+PD-048 makes manual operator verification the first implementation of the provider port. A recorded
+payment is a *claim*: it is not money and it activates nothing. A second platform operator holding
+`platform.verify_subscription_payment` — an authority distinct from
+`platform.record_subscription_payment` (PD-052) — marks it verified, stamping verifier identity and
+time. Verification is idempotent and concurrency-safe: re-verifying an already-verified payment
+returns it unchanged and extends nothing. Reversal and correction are controlled state transitions
+that preserve the row (ADR-0017), never deletes; reversal is a third authority,
+`platform.reverse_subscription_payment`, so a principal who may verify is not thereby able to undo
+money that was declared true. A client-supplied `paid=true` or `verified=true` field has no code
+path: it is ignored, and the only path from claim to money is the verifier's row. Only the
+append-only half of "audited action" is deferred with the audit kernel: `platform_core.audit` is not
+installed yet (`../testing/APPLICABILITY.md` §4). The required human reason is captured now and stored
+on the payment row — `recording_reason` for recording and `reversal_reason` for reversal, which
+10-AUDIT §5 names reason-mandatory — and must be forwarded to the ledger when it is installed; the
+`[R]` marker is not dropped while the kernel is absent (`../security/PERMISSION-MATRIX.md` §14 note 6).
+
 ## 7. Suspension: what it may and may not do
 
 This is the highest-risk area in the subscription domain, because a billing mechanism is being
