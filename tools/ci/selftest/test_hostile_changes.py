@@ -223,6 +223,7 @@ def build_synthetic(
     tests: dict[str, str],
     migrations: bool = False,
     business_migrations: bool = False,
+    domain_packages: tuple[str, ...] = (),
     endpoints: bool = False,
 ) -> Path:
     """A minimal repository with three register rows and a controllable test tree.
@@ -308,9 +309,13 @@ def build_synthetic(
         directory.mkdir(parents=True, exist_ok=True)
         (directory / "0001_initial.py").write_text("", encoding="utf-8")
     if business_migrations:
-        directory = root / "domains" / "synthetic" / "migrations"
+        directory = root / "domains" / "organization" / "migrations"
         directory.mkdir(parents=True, exist_ok=True)
         (directory / "0001_initial.py").write_text("", encoding="utf-8")
+    for domain in domain_packages:
+        directory = root / "domains" / domain
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "__init__.py").write_text("", encoding="utf-8")
     if endpoints:
         directory = root / "api" / "v1" / "endpoints"
         directory.mkdir(parents=True, exist_ok=True)
@@ -923,15 +928,23 @@ class TestRlsToggleControl:
 
 
 class TestTenantParameterization:
-    """`ARC-012`: the tenant pair covers every resource in the registry."""
+    """`ARC-012`: the tenant pair covers every resource of every live domain.
 
-    def test_an_uncovered_resource_fails_arc_012(self, tmp_path: Path) -> None:
+    Thirteen demonstrations, one per bounded semantic of the D2 amendment: a live domain that omits
+    resources, a live domain with an empty registry row, a deleted row for a live domain, an absent
+    future domain that owes nothing, a live module with no migration, a first migration with no
+    same-change evidence, a live prerequisite that cannot stay inert, an unknown live domain, a
+    persistent model omitted from the row, a model the row does cover, an explicit global exemption,
+    and an abstract model base that is not a persistence candidate.
+    """
+
+    def test_a_live_domain_with_omitted_resources_fails(self, tmp_path: Path) -> None:
         source = (
-            '"""TEN-001 cross-tenant read returns not-found."""\n\n\n'
+            '"""TEN-001 cross-tenant read returns not-found for School."""\n\n\n'
             "def test_boundary():\n    assert True\n"
         )
         root = build_synthetic(
-            tmp_path / "unparameterized",
+            tmp_path / "omitted",
             tests={"tests/tenancy/test_boundary.py": source},
             business_migrations=True,
         )
@@ -939,17 +952,258 @@ class TestTenantParameterization:
         result = run_check(architecture.TenantParameterizationCheck(), root)
 
         assert result.status is Status.FAILED
-        assert "absent from the" in result.findings[0].render()
+        assert "campus" in " ".join(f.render() for f in result.findings)
 
-    def test_naming_every_registry_resource_passes_arc_012(self, tmp_path: Path) -> None:
-        source = (
-            '"""TEN-001, TEN-002 parameterized over School, campus, Student, guardian."""\n\n\n'
-            "def test_boundary():\n    assert True\n"
-        )
+    def test_a_live_domain_with_an_empty_registry_row_fails(self, tmp_path: Path) -> None:
+        source = '"""TEN-001, TEN-002 over School, campus."""\n\n\ndef test_x():\n    assert True\n'
         root = build_synthetic(
-            tmp_path / "parameterized",
+            tmp_path / "empty",
             tests={"tests/tenancy/test_boundary.py": source},
             business_migrations=True,
+        )
+        register = root / "docs" / "testing" / "TENANT_ISOLATION_TEST_REGISTER.md"
+        register.write_text(
+            register.read_text(encoding="utf-8").replace(
+                "| organization | School, campus |", "| organization |  |"
+            ),
+            encoding="utf-8",
+        )
+
+        result = run_check(architecture.TenantParameterizationCheck(), root)
+
+        assert result.status is Status.FAILED
+        assert "declares no resources" in " ".join(f.render() for f in result.findings)
+
+    def test_deleting_a_live_domains_row_fails(self, tmp_path: Path) -> None:
+        source = '"""TEN-001, TEN-002 over School, campus."""\n\n\ndef test_x():\n    assert True\n'
+        root = build_synthetic(
+            tmp_path / "deleted-row",
+            tests={"tests/tenancy/test_boundary.py": source},
+            business_migrations=True,
+        )
+        register = root / "docs" / "testing" / "TENANT_ISOLATION_TEST_REGISTER.md"
+        register.write_text(
+            "\n".join(
+                line
+                for line in register.read_text(encoding="utf-8").splitlines()
+                if not line.startswith("| organization |")
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+        result = run_check(architecture.TenantParameterizationCheck(), root)
+
+        assert result.status is Status.FAILED
+        assert "absent from the section 8 registry" in " ".join(f.render() for f in result.findings)
+
+    def test_an_absent_future_domain_owes_no_fabricated_evidence(self, tmp_path: Path) -> None:
+        """`enrollment` is in the registry but has no module and no migration, so it is not due.
+
+        The parameterization names only the live domain's resources. Demanding `Student` and
+        `guardian` for a module nobody has opened is the all-or-nothing over-reach the amendment
+        removes, and it is not a weakening: the day `enrollment` appears, its row becomes due in full.
+        """
+        source = '"""TEN-001, TEN-002 over School, campus."""\n\n\ndef test_x():\n    assert True\n'
+        root = build_synthetic(
+            tmp_path / "future-absent",
+            tests={"tests/tenancy/test_boundary.py": source},
+            business_migrations=True,
+        )
+
+        result = run_check(architecture.TenantParameterizationCheck(), root)
+
+        assert result.status is Status.PASSED, [f.render() for f in result.findings]
+
+    def test_a_live_domain_without_a_migration_still_activates(self, tmp_path: Path) -> None:
+        """A module with no migration must produce a verdict, not INERT.
+
+        The activation gap the amendment closes: keying on a migration alone would let a present
+        module keep `ARC-012` inert until a later commit chose to write one, and the resource registry
+        would go unenforced in the interim.
+        """
+        source = '"""TEN-001 over School."""\n\n\ndef test_x():\n    assert True\n'
+        root = build_synthetic(
+            tmp_path / "module-only",
+            tests={"tests/tenancy/test_boundary.py": source},
+            domain_packages=("organization",),
+        )
+
+        result = run_check(architecture.TenantParameterizationCheck(), root)
+
+        assert result.status is Status.FAILED
+        assert result.precondition is None
+        assert "campus" in " ".join(f.render() for f in result.findings)
+
+    def test_a_first_migration_without_same_change_evidence_fails(self, tmp_path: Path) -> None:
+        """The first business migration owes its evidence in the change that writes it."""
+        source = '"""Unrelated to the tenant registry."""\n\n\ndef test_x():\n    assert True\n'
+        root = build_synthetic(
+            tmp_path / "migration-no-evidence",
+            tests={"tests/tenancy/test_unrelated.py": source},
+            business_migrations=True,
+        )
+
+        result = run_check(architecture.TenantParameterizationCheck(), root)
+
+        assert result.status is Status.FAILED
+        rendered = " ".join(f.render() for f in result.findings)
+        assert "School" in rendered
+        assert "campus" in rendered
+
+    def test_a_live_prerequisite_cannot_stay_inert(self, repo_copy: Path) -> None:
+        """A present domain makes `no-business-schema` hold, so an INERT result must fail `PRE-001`."""
+        domain = repo_copy / "domains" / "organization"
+        domain.mkdir(parents=True)
+        (domain / "__init__.py").write_text("", encoding="utf-8")
+
+        assert Precondition.NO_BUSINESS_SCHEMA.satisfied(Context(repo_copy)) is True
+
+        result = run_check(
+            preconditions.InertPreconditionCheck(
+                [
+                    CheckResult(
+                        "ARC-012",
+                        Status.INERT,
+                        "synthetic inert result",
+                        precondition=Precondition.NO_BUSINESS_SCHEMA,
+                    )
+                ]
+            ),
+            repo_copy,
+        )
+
+        assert result.status is Status.FAILED
+        assert "no longer holds" in result.findings[0].render()
+
+    def test_a_catch_all_registry_row_is_not_an_empty_row(self, tmp_path: Path) -> None:
+        """`analytics` declares "Every read model"; that is a catch-all, not an empty mapping.
+
+        A domain whose resource set spans every read model cannot be name-matched, so it is skipped
+        rather than treated as undeclared - the distinction that keeps the empty-row finding about a
+        genuinely blank cell.
+        """
+        source = '"""TEN-001, TEN-002 over School, campus."""\n\n\ndef test_x():\n    assert True\n'
+        root = build_synthetic(
+            tmp_path / "catch-all",
+            tests={"tests/tenancy/test_boundary.py": source},
+            business_migrations=True,
+            domain_packages=("analytics",),
+        )
+        register = root / "docs" / "testing" / "TENANT_ISOLATION_TEST_REGISTER.md"
+        register.write_text(
+            register.read_text(encoding="utf-8") + "| analytics | Every read model |\n",
+            encoding="utf-8",
+        )
+
+        result = run_check(architecture.TenantParameterizationCheck(), root)
+
+        assert result.status is Status.PASSED, [f.render() for f in result.findings]
+
+    def test_an_unknown_live_domain_fails(self, tmp_path: Path) -> None:
+        """A domain the registry does not name is a finding, not something to ignore."""
+        source = '"""TEN-001, TEN-002 over School, campus."""\n\n\ndef test_x():\n    assert True\n'
+        root = build_synthetic(
+            tmp_path / "unknown",
+            tests={"tests/tenancy/test_boundary.py": source},
+            domain_packages=("unknownthing",),
+        )
+
+        result = run_check(architecture.TenantParameterizationCheck(), root)
+
+        assert result.status is Status.FAILED
+        rendered = " ".join(f.render() for f in result.findings)
+        assert "unknownthing" in rendered
+        assert "absent from the section 8 registry" in rendered
+
+    def test_a_persistent_model_omitted_from_the_row_fails(self, tmp_path: Path) -> None:
+        """The resource-omission defect this repair closes.
+
+        A live domain's row can be complete for every resource a human remembered and still miss the
+        model the filesystem holds. The registry is a declaration and cannot prove its own
+        completeness, so the check enumerates the model classes under `domains/` and fails closed on
+        one that neither a resource nor an exemption accounts for.
+        """
+        source = '"""TEN-001, TEN-002 over School, campus."""\n\n\ndef test_x():\n    assert True\n'
+        root = build_synthetic(
+            tmp_path / "model-omitted",
+            tests={"tests/tenancy/test_boundary.py": source},
+            business_migrations=True,
+        )
+        (root / "domains" / "organization" / "models.py").write_text(
+            "from django.db import models\n\n\nclass SafeguardingNote(models.Model):\n    pass\n",
+            encoding="utf-8",
+        )
+
+        result = run_check(architecture.TenantParameterizationCheck(), root)
+
+        assert result.status is Status.FAILED
+        rendered = " ".join(f.render() for f in result.findings)
+        assert "SafeguardingNote" in rendered
+        assert "neither tenant-owned" in rendered
+
+    def test_a_model_named_by_a_declared_resource_is_covered(self, tmp_path: Path) -> None:
+        """The clean half: discovery must not manufacture a finding where the row already accounts."""
+        source = '"""TEN-001, TEN-002 over School, campus."""\n\n\ndef test_x():\n    assert True\n'
+        root = build_synthetic(
+            tmp_path / "model-covered",
+            tests={"tests/tenancy/test_boundary.py": source},
+            business_migrations=True,
+        )
+        (root / "domains" / "organization" / "models.py").write_text(
+            "from django.db import models\n\n\nclass School(models.Model):\n    pass\n",
+            encoding="utf-8",
+        )
+
+        result = run_check(architecture.TenantParameterizationCheck(), root)
+
+        assert result.status is Status.PASSED, [f.render() for f in result.findings]
+
+    def test_an_explicit_global_exemption_is_not_a_tenant_requirement(self, tmp_path: Path) -> None:
+        """A non-tenant model is exempt only because the register says so, and says why.
+
+        Silence is never an exemption - that is what makes the omission finding work - so this proves
+        the documented escape hatch is honoured rather than inferred from the model's name.
+        """
+        source = '"""TEN-001, TEN-002 over School, campus."""\n\n\ndef test_x():\n    assert True\n'
+        root = build_synthetic(
+            tmp_path / "model-exempt",
+            tests={"tests/tenancy/test_boundary.py": source},
+            business_migrations=True,
+        )
+        (root / "domains" / "organization" / "models.py").write_text(
+            "from django.db import models\n\n\nclass Country(models.Model):\n    pass\n",
+            encoding="utf-8",
+        )
+        register = root / "docs" / "testing" / "TENANT_ISOLATION_TEST_REGISTER.md"
+        register.write_text(
+            register.read_text(encoding="utf-8")
+            + "\n### 8.1 Non-tenant and global models\n\n"
+            + "| Domain | Model | Why it is not tenant-owned |\n|---|---|---|\n"
+            + "| organization | Country | Reference data shared by every tenant |\n",
+            encoding="utf-8",
+        )
+
+        result = run_check(architecture.TenantParameterizationCheck(), root)
+
+        assert result.status is Status.PASSED, [f.render() for f in result.findings]
+
+    def test_an_abstract_model_base_is_not_a_persistence_candidate(self, tmp_path: Path) -> None:
+        """An abstract base has no table and owes no pair; a bounded parse must not demand one."""
+        source = '"""TEN-001, TEN-002 over School, campus."""\n\n\ndef test_x():\n    assert True\n'
+        root = build_synthetic(
+            tmp_path / "model-abstract",
+            tests={"tests/tenancy/test_boundary.py": source},
+            business_migrations=True,
+        )
+        (root / "domains" / "organization" / "models.py").write_text(
+            "from django.db import models\n\n\n"
+            "class BaseThing(models.Model):\n"
+            "    class Meta:\n"
+            "        abstract = True\n\n\n"
+            "class School(BaseThing):\n"
+            "    pass\n",
+            encoding="utf-8",
         )
 
         result = run_check(architecture.TenantParameterizationCheck(), root)
@@ -2993,6 +3247,41 @@ class TestInertBecomesLive:
         assert "1 inert checks" in result.summary
 
 
+class _SyntheticSuiteCheck(Check):
+    """A stage 3 business-suite check, injected only to drive the stage-activation semantics.
+
+    The repository has no business-suite check, which is why stages 3 to 5 are legitimately deferred.
+    Proving that the deferral ends once the matching artifact exists requires one, so this stands in
+    for the first real suite control. It is never registered in `pipeline.py` and only appears inside
+    the one demonstration that monkeypatches it in.
+    """
+
+    check_id = "UNT-900"
+    title = "synthetic business-suite check"
+    stage = 3
+    implements = ("UNT-001",)
+    inert_preconditions: tuple[Precondition, ...] = ()
+
+    def would_be_inert(self, ctx: Context) -> bool:
+        return False
+
+    def run(self, ctx: Context) -> CheckResult:
+        return self.ok("synthetic business-suite check")
+
+
+class _SyntheticTenantSuiteCheck(_SyntheticSuiteCheck):
+    """A stage 4 business-suite check, the other direction of the independence proof.
+
+    Its existence occupies stage 4 and must not make stage 3 due: with a migration present but no
+    domain package, stage 4's row is the only one whose prerequisite holds.
+    """
+
+    check_id = "TEN-900"
+    title = "synthetic tenant-suite check"
+    stage = 4
+    implements = ("TEN-900",)
+
+
 class TestObligationAccounting:
     """`PRE-004`: the registry of what is still owed, and it was the undemonstrated check.
 
@@ -3270,25 +3559,108 @@ class TestObligationAccounting:
         assert "ARC-012 is deferred with no prerequisite" in rendered
         assert "is an exemption" in rendered
 
-    def test_a_deferred_stage_whose_prerequisite_holds_fails_pre_004(self, repo_copy: Path) -> None:
-        """Stages 3 to 5 carry no register id, so the per-obligation loop cannot see them.
+    def test_a_domain_package_activates_only_stage_three(self, repo_copy: Path) -> None:
+        """The three stages are independent in one direction: stage 3 never drags 4 or 5 due.
 
-        They were the second row §2.1 recorded as Unenforced, and they are the reason this check reads
-        the Required stage column as well as the Obligation column. They defer on `no-business-schema`,
-        so the platform-core migrations the kernel needs do not bring them due; the first
-        business-domain migration under `domains/` does, and makes three merge-gating stages due at
-        once. A stage in the §3 ordering that enforces nothing is a gate in name.
+        A domain package satisfies the stage 3 prerequisite and only that. This is the activation
+        surface the first business module touches, and it must not demand the isolation suite before a
+        schema exists or the integrity suite before a service does.
         """
-        migrations = repo_copy / "domains" / "organization" / "migrations"
-        migrations.mkdir(parents=True)
-        (migrations / "0001_initial.py").write_text("", encoding="utf-8")
+        domain = repo_copy / "domains" / "organization"
+        domain.mkdir(parents=True)
+        (domain / "__init__.py").write_text("", encoding="utf-8")
+
+        ctx = Context(repo_copy)
+        assert Precondition.NO_BUSINESS_UNIT_SUITE.satisfied(ctx) is True
+        assert Precondition.NO_BUSINESS_TENANT_SUITE.satisfied(ctx) is False
+        assert Precondition.NO_BUSINESS_INTEGRITY_SUITE.satisfied(ctx) is False
+        assert Precondition.NO_BUSINESS_SCHEMA.satisfied(ctx) is True
+
+        real_checks = pipeline.pipeline_checks()
+        monkeypatch = pytest.MonkeyPatch()
+        try:
+            monkeypatch.setattr(
+                pipeline, "pipeline_checks", lambda: [*real_checks, _SyntheticSuiteCheck()]
+            )
+            result = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
+        finally:
+            monkeypatch.undo()
+
+        rendered = " ".join(f.render() for f in result.findings)
+        assert "stage 3 is deferred" not in rendered
+        assert "stage 4 is deferred" not in rendered
+        assert "stage 5 is deferred" not in rendered
+
+    def test_a_business_migration_activates_only_stage_four(self, repo_copy: Path) -> None:
+        """The second direction: a migration makes stage 4 due without waking stage 3 or stage 5.
+
+        A migration-only domain is the case the old grouped prerequisite got wrong: it must not be
+        masked by a missing stage 3, and it must not drag stage 5 due before a service exists.
+        """
+        directory = repo_copy / "domains" / "organization" / "migrations"
+        directory.mkdir(parents=True)
+        (directory / "0001_initial.py").write_text("", encoding="utf-8")
+
+        ctx = Context(repo_copy)
+        assert Precondition.NO_BUSINESS_UNIT_SUITE.satisfied(ctx) is False
+        assert Precondition.NO_BUSINESS_TENANT_SUITE.satisfied(ctx) is True
+        assert Precondition.NO_BUSINESS_INTEGRITY_SUITE.satisfied(ctx) is False
 
         result = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
 
         assert result.status is Status.FAILED
         rendered = " ".join(f.render() for f in result.findings)
-        assert "stage 3 is deferred on 'no-business-schema', which now holds" in rendered
+        assert "stage 4 is deferred on 'no-business-tenant-suite', which now holds" in rendered
         assert "a gate in name" in rendered
+        assert "stage 3 is deferred" not in rendered
+        assert "stage 5 is deferred" not in rendered
+
+    def test_a_service_module_activates_only_stage_five(self, repo_copy: Path) -> None:
+        """The third direction: a service makes stage 5 due without waking stages 3 or 4."""
+        domain = repo_copy / "domains" / "organization"
+        domain.mkdir(parents=True)
+        (domain / "services.py").write_text("", encoding="utf-8")
+
+        ctx = Context(repo_copy)
+        assert Precondition.NO_BUSINESS_UNIT_SUITE.satisfied(ctx) is False
+        assert Precondition.NO_BUSINESS_TENANT_SUITE.satisfied(ctx) is False
+        assert Precondition.NO_BUSINESS_INTEGRITY_SUITE.satisfied(ctx) is True
+
+        result = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
+
+        assert result.status is Status.FAILED
+        rendered = " ".join(f.render() for f in result.findings)
+        assert "stage 5 is deferred on 'no-business-integrity-suite', which now holds" in rendered
+        assert "stage 3 is deferred" not in rendered
+        assert "stage 4 is deferred" not in rendered
+
+    def test_a_stage_four_check_does_not_make_stage_three_due(self, repo_copy: Path) -> None:
+        """An implemented later stage must not activate an earlier one that has no artifact.
+
+        The old grouped prerequisite made any one implemented suite check force the other two due.
+        Here a stage 4 check occupies stage 4 over a migration, and stage 3's prerequisite is still
+        absent, so stage 3 must not become a finding.
+        """
+        directory = repo_copy / "domains" / "organization" / "migrations"
+        directory.mkdir(parents=True)
+        (directory / "0001_initial.py").write_text("", encoding="utf-8")
+
+        real_checks = pipeline.pipeline_checks()
+        monkeypatch = pytest.MonkeyPatch()
+        try:
+            monkeypatch.setattr(
+                pipeline,
+                "pipeline_checks",
+                lambda: [*real_checks, _SyntheticTenantSuiteCheck()],
+            )
+            result = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
+        finally:
+            monkeypatch.undo()
+
+        rendered = " ".join(f.render() for f in result.findings)
+        assert "stage 4 is deferred" not in rendered
+        assert "stage 3 is deferred" not in rendered
+        assert "stage 5 is deferred" not in rendered
 
     @pytest.mark.parametrize(
         ("columns", "expected"),

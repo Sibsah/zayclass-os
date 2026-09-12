@@ -120,8 +120,18 @@ the real migration-built schema as the runtime application role inside a rolled-
 the database enforces the property rather than a mock. A clause that proves middleware behaviour still
 proves nothing about PostgreSQL row-level security. `ARC-011` runs over the migration-built schema and
 the two tests permitted to touch the RLS toggle. `ARC-013` now runs over the endpoint set crossed with
-the role templates. `ARC-012` stays INERT until a business migration exists, because a parameterization
-over an empty registry proves nothing.
+the role templates. `ARC-012` reports `INERT` only while no business domain is present, by module
+under `domains/` or by migration; once one is present it resolves that domain's complete section 8 row
+against the `TEN-001`/`TEN-002` parameterization and enumerates the persistent models under
+`domains/<domain>/` so the row cannot prove its own completeness. A model the row does not name and the
+section 8.1 non-tenant table does not exempt is a finding, so an omitted tenant-owned model fails
+closed. Scoping is per objectively present domain, so a domain that does not exist owes no fabricated
+evidence and a domain that does owes all of its own in the change that introduces it. A present domain
+missing from the registry, or carrying an empty row, fails rather than passing over an empty set.
+
+Stages 3, 4 and 5 do not share a prerequisite. Stage 3 activates on a business domain package, stage 4
+on a business migration and stage 5 on a business service module, so each comes due on its own artifact
+and none masks another.
 
 The RLS policy for `role` is split by command: a tenant reads a system-supplied tenant role template
 (`school_id IS NULL`) but cannot create, retag or delete one. `ARC-017` and `ARC-018` remain live over

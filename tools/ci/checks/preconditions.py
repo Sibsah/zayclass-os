@@ -410,8 +410,9 @@ class DeferralRow:
     """One row of the `CI_GATES.md` section 2.1 registry.
 
     `obligations` is the row's first column expanded: "`ARC-001` to `ARC-013`" is thirteen obligations
-    and "Stages 3, 4 and 5" is none, because a stage is not a register id. `stages` holds what the
-    Required stage column names, which is how a row about stages 3 to 5 is still checkable.
+    and a stage row ("Stage 3 — unit and integration suites") is none, because a stage is not a register
+    id. `stages` holds what the Required stage column names, which is how the stage rows stay checkable.
+    Each stage has its own row and its own prerequisite so the three activate independently.
     """
 
     obligations: tuple[str, ...]
@@ -859,12 +860,14 @@ class ObligationCompletenessCheck(Check):
         return findings
 
     def _judge_stages(self, ctx: Context, path: Path, rows: list[DeferralRow]) -> list[Finding]:
-        """A deferred *stage* is due once its prerequisite holds, exactly as an obligation is.
+        """A deferred *stage* is due once its own prerequisite holds, exactly as an obligation is.
 
-        Stages 3 to 5 are the reason this is separate. They carry no register id - they are whole
+        The stage rows are the reason this is separate. They carry no register id - they are whole
         suites, not obligations - so the loop above cannot see them, and they were the second row
-        section 2.1 recorded as Unenforced. The test is the same: the prerequisite is absent, or a
-        check occupies the stage.
+        section 2.1 recorded as Unenforced. Each stage now has a row with a distinct prerequisite
+        keyed to a distinct artifact (a package, a migration, a service), so stage 3 coming due cannot
+        activate or mask stage 4 or stage 5. The test is the same as for an obligation: the
+        prerequisite holds and no check occupies that stage.
         """
         from ..pipeline import pipeline_checks
 

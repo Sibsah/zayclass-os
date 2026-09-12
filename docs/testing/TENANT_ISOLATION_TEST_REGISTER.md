@@ -122,6 +122,14 @@ is how one compromised group account becomes twelve compromised schools.
 are parameterized over the full resource registry, and `ARC-012` asserts the parameterization is
 complete rather than a curated subset that happens to cover the resources someone remembered.
 
+The `Domain` column is the mapping `ARC-012` reads: it names the package under `domains/<domain>/`, and
+a domain is objectively present when that package exists (`domains/<domain>/__init__.py`) or when a
+migration for it exists under `domains/<domain>/migrations/`. The check is scoped per present domain, so
+a row whose domain is not present is a future obligation that owes no evidence yet, and one whose domain
+*is* present owes its complete resource list in the change that makes it present. A present domain that
+no row here names — or that carries an empty row — is a finding, because a resource this table does not
+list is a resource the parameterized pair will not cover.
+
 | Domain | Resources requiring the parameterized pair |
 |---|---|
 | organization | School, campus, session, term, department, class, arm, staff, role assignment |
@@ -146,6 +154,19 @@ complete rather than a curated subset that happens to cover the resources someon
 The restricted row carries an extra condition: cross-tenant isolation must hold *and* the intra-tenant
 restricted-category controls must hold. `PRM-030` onward covers the second, and neither substitutes for
 the other.
+
+### 8.1 Non-tenant and global models
+
+`ARC-012` enumerates the persistent model classes under each live `domains/<domain>/` and requires each
+one to be accounted for. The table above is where a tenant-owned model is accounted for; this table is
+where a genuinely non-tenant model is. An entry here is an assertion that the model holds no tenant data
+and is shared across tenants, with the reason recorded, so that a reader can disagree with it. Silence is
+never an exemption: a model that neither the resource table nor this table names is a finding, because a
+model this register cannot classify is treated as tenant-owned until a human states otherwise. "Every
+read model" in the `analytics` row is the one wildcard, and it covers every model in that domain.
+
+| Domain | Model | Why it is not tenant-owned |
+|---|---|---|
 
 ## 9. What this register does not cover
 

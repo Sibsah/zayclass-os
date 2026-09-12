@@ -316,3 +316,29 @@ subscription payment. Payment flow: record -> verify -> subscription activation/
 School Activation Code generation permitted where payment is required. Unverified payment can neither
 activate/extend a subscription nor authorize activation-code issuance, and concurrent verification is
 idempotent and cannot double-credit or double-extend. Decided 2026-09-12.
+
+PD-053
+Tenant-isolation CI applicability is scoped per objectively present business domain. `ARC-012` keeps its
+relation to `TEN-001`/`TEN-002` and to ADR-0003 two-layer isolation, and the application and database
+layers remain independently enforced; this decision does not weaken tenant isolation. A business domain
+is present when a package exists under `domains/<domain>/` or a migration exists under
+`domains/<domain>/migrations/`, read from the repository rather than declared by hand. A domain that is
+not present owes no fabricated evidence; a domain that is present owes its complete applicable resource
+set in the same change that makes it present. A live domain may not evade that obligation by omitting
+itself from the section 8 registry, by declaring an empty resource mapping, or by deleting a registry
+row, and an unknown live domain is a finding. A live domain's declared resource set is not its own
+completeness proof: `ARC-012` enumerates the persistent model classes under `domains/<domain>/`, and a
+model that neither a section 8 resource nor an explicit, justified section 8.1 non-tenant exemption
+accounts for is a finding, so a tenant-owned model omitted from the row fails closed rather than passing
+invisible. The classification is explicit rather than inferred, and it distinguishes a model reached
+only through a parent from a genuinely global one by requiring the latter to be written down.
+`no-business-schema` now means "no business domain is present, by module or by migration", so a module
+with no migration still activates `ARC-012` rather than leaving it inert; the absent migration remains a
+schema-gate finding and is not an exemption. The stages 3 to 5 deferral is keyed on three separate
+prerequisites, one real artifact each: stage 3 on a business domain package, stage 4 on a business
+migration, stage 5 on a business service module. No stage's arrival activates or masks another, so the
+first business migration does not demand stage 3's suite and a service does not demand a schema; when a
+stage's prerequisite holds and no check occupies that stage, `PRE-004` fails it. `PRE-001` and `PRE-004`
+remain fail-closed. This refines PD-049's mechanism and preserves its conclusion: control-plane
+subscriptions are not a tenant-owned business domain and do not activate these obligations. Decided
+2026-09-12.

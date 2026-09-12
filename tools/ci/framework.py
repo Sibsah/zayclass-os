@@ -25,6 +25,7 @@ it gets a failure naming the check that went quiet.
 from __future__ import annotations
 
 import enum
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -67,6 +68,9 @@ class Precondition(enum.Enum):
     NO_DOMAIN_PACKAGE = "no-domain-package"
     NO_MIGRATIONS = "no-migrations"
     NO_BUSINESS_SCHEMA = "no-business-schema"
+    NO_BUSINESS_UNIT_SUITE = "no-business-unit-suite"
+    NO_BUSINESS_TENANT_SUITE = "no-business-tenant-suite"
+    NO_BUSINESS_INTEGRITY_SUITE = "no-business-integrity-suite"
     NO_ENDPOINTS = "no-endpoints"
 
     def satisfied(self, ctx: Context) -> bool:
@@ -95,9 +99,32 @@ class Precondition(enum.Enum):
             # The business-domain schema, distinct from the platform-core schema the identity/tenancy
             # primitives build. `ARC-012`'s resource registry is the business model set, so it cannot
             # come due while only `platform_core/` has migrations: a check over a registry no module
-            # has implemented is the `INT-109` problem in another costume. The signal is a migration
-            # under `domains/`, which is where a business module's schema lives.
-            return bool(ctx.business_migration_files())
+            # has implemented is the `INT-109` problem in another costume. Activation is keyed off
+            # *objective* business-domain presence, not off a migration alone: a domain module that
+            # exists with zero migrations has still begun to implement the business model set, and
+            # `ARC-012` must not stay inert on the technicality that its schema has not landed yet.
+            # A missing migration is a finding the schema gates own; it is not an exemption from the
+            # resource registry.
+            return ctx.business_domain_present()
+        if self is Precondition.NO_BUSINESS_UNIT_SUITE:
+            # Stage 3: the `UNT` and `ITG` suites. A stage 3 suite tests business behaviour, and the
+            # artifact that produces business behaviour is a domain module, so the stage comes due when
+            # a domain package exists. It is deliberately independent of the schema and the API: a
+            # module with no migration is exactly the case stage 3 exists to test.
+            return ctx.business_module_present()
+        if self is Precondition.NO_BUSINESS_TENANT_SUITE:
+            # Stage 4: the `TEN` then `PRM` suites. Isolation and authorization are asserted against a
+            # built schema, so this stage comes due when a business migration exists - not when a
+            # module merely exists, and not when a later stage exists. A migration-only domain (the
+            # package's `__init__.py` not yet committed) makes this stage due while stage 3 is not,
+            # which is what keeps the three stages independent.
+            return ctx.business_migration_present()
+        if self is Precondition.NO_BUSINESS_INTEGRITY_SUITE:
+            # Stage 5: the `INT` then `SEC` suites. Integrity and security are properties of operations,
+            # and a business domain's operations live in its services. The stage comes due when a
+            # domain service module exists, independent of the package marker and of migrations, so a
+            # domain that adds services without either does not silently skip stage 5.
+            return ctx.business_service_present()
         if self is Precondition.NO_ENDPOINTS:
             # The tenant API's endpoint package. `api/v1/` exists with only its `/meta` router, which
             # is a liveness surface and not a business endpoint; the package named here is where the
@@ -414,6 +441,158 @@ class Context:
         section 4 rejects in favour of named primitives; the schema is now split the same way.
         """
         return self.migration_modules_under(self.root / "domains")
+
+    def business_domain_names(self) -> list[str]:
+        """The names of objectively present business-domain packages under `domains/`.
+
+        The objective signal `ARC-012` scopes itself with. A package is `domains/<name>/__init__.py`;
+        an empty `domains/` or a bare `domains/<name>/` directory is not a module someone wrote. The
+        name is what `TENANT_ISOLATION_TEST_REGISTER.md` section 8 labels a registry row, so a present
+        package that no row names is itself a finding rather than something to ignore.
+
+        Objective means filesystem, not a hand-maintained list: the founder's binding semantic is
+        that applicability is cross-checked against repository evidence, so a domain cannot evade the
+        resource registry by declining to list itself. `platform_core/` is excluded because its
+        primitives are the platform's own tenancy machinery, not a tenant-owned business domain.
+        """
+        root = self.root / "domains"
+        if not root.is_dir():
+            return []
+        return sorted(
+            child.name
+            for child in root.iterdir()
+            if child.is_dir()
+            and child.name not in self._EXCLUDED_DIRS
+            and (child / "__init__.py").is_file()
+        )
+
+    def business_domain_present(self) -> bool:
+        """True once a business domain is present by module or by migration.
+
+        Broader on purpose than `business_migration_files()`. A domain package that exists without a
+        migration has still begun to implement the business model set `ARC-012` polices, and a check
+        that only woke on the migration would let that module's resources stay unparameterised until a
+        later commit chose to write one - the activation gap. The schema gates still require the
+        migration; this precondition decides only whether `ARC-012` is due, and a present package with
+        no migration is a finding the schema gates raise, not an exemption from the resource registry.
+        """
+        return bool(self.business_domain_names()) or bool(self.business_migration_files())
+
+    def business_module_present(self) -> bool:
+        """True once a business domain package marker exists: `domains/<name>/__init__.py`.
+
+        The stage 3 prerequisite. Narrower than `business_domain_present()` on purpose: a package that
+        exists is a domain someone is writing behaviour in, whereas a migration-only directory is not
+        yet a package. Keeping the two signals separate is what lets stage 3 and stage 4 activate
+        independently.
+        """
+        return bool(self.business_domain_names())
+
+    def business_migration_present(self) -> bool:
+        """True once a business migration exists under `domains/`.
+
+        The stage 4 prerequisite, and the schema the isolation and authorization suites assert against.
+        Separate from `business_module_present()` so a migration-only domain makes stage 4 due without
+        dragging stage 3 due.
+        """
+        return bool(self.business_migration_files())
+
+    def business_service_present(self) -> bool:
+        """True once a business domain exposes a service module.
+
+        The stage 5 prerequisite. Services are where a domain's operations live, so integrity and
+        security have something to assert against exactly when one exists. A service module is
+        `domains/<name>/services.py` or a non-`__init__` module under `domains/<name>/services/`;
+        independent of the package marker and of migrations.
+        """
+        root = self.root / "domains"
+        if not root.is_dir():
+            return False
+        for domain in root.iterdir():
+            if not domain.is_dir() or domain.name in self._EXCLUDED_DIRS:
+                continue
+            if (domain / "services.py").is_file():
+                return True
+            services = domain / "services"
+            if services.is_dir() and any(
+                path.suffix == ".py" and path.name != "__init__.py"
+                for path in services.rglob("*.py")
+            ):
+                return True
+        return False
+
+    _TOP_LEVEL_CLASS = re.compile(r"^class\s+([A-Za-z_]\w*)\s*(?:\(([^)]*)\))?\s*:")
+    _ABSTRACT_TRUE = re.compile(r"^\s*abstract\s*=\s*True\b", re.MULTILINE)
+
+    @staticmethod
+    def _persistent_models_in(source: str) -> list[str]:
+        """Concrete model class names in one `models` module, by bounded top-level parsing.
+
+        An objective, deliberately shallow reading: a module in the `models` package is where
+        persistence lives, so every top-level class in it is a candidate, and a class body carrying
+        `abstract = True` is not (an abstract base has no table and owes no cross-tenant pair of its
+        own). This is intentionally over-inclusive rather than clever: matching on a base class name
+        would miss a model whose base is an imported mixin, and a missed model is an invisible
+        resource. A helper class a domain puts in `models.py` is instead classified explicitly in the
+        register. No import graph, no metaclass resolution and no field introspection - those are the
+        unbounded analyses the repair scope excludes, and they are unnecessary because `ARC-012` fails
+        closed on anything it cannot classify rather than guessing.
+        """
+        lines = source.splitlines()
+        names: list[str] = []
+        index = 0
+        while index < len(lines):
+            match = Context._TOP_LEVEL_CLASS.match(lines[index])
+            if not match:
+                index += 1
+                continue
+            start = index
+            index += 1
+            while index < len(lines):
+                line = lines[index]
+                if line.strip() and not line[0].isspace():
+                    break
+                index += 1
+            body = "\n".join(lines[start:index])
+            if not Context._ABSTRACT_TRUE.search(body):
+                names.append(match.group(1))
+        return names
+
+    def business_model_classes(self) -> dict[str, list[str]]:
+        """Concrete model classes per objectively present business domain, from source.
+
+        The independent completeness signal `ARC-012` was missing: the section 8 registry is a manual
+        declaration, and a declaration cannot prove its own completeness. This enumerates the actual
+        persistence candidates under `domains/<domain>/models.py` and `domains/<domain>/models/*.py`,
+        so a model a row fails to mention is a finding rather than an invisible resource. It is
+        separate from `business_domain_names()` on purpose: a domain directory can hold a model before
+        an `__init__.py` is committed, and that model is no less an obligation.
+        """
+        root = self.root / "domains"
+        if not root.is_dir():
+            return {}
+        found: dict[str, list[str]] = {}
+        for domain in sorted(root.iterdir()):
+            if not domain.is_dir() or domain.name in self._EXCLUDED_DIRS:
+                continue
+            modules: list[Path] = []
+            single = domain / "models.py"
+            if single.is_file():
+                modules.append(single)
+            package = domain / "models"
+            if package.is_dir():
+                modules.extend(
+                    path for path in sorted(package.rglob("*.py")) if path.name != "__init__.py"
+                )
+            names: list[str] = []
+            for module in modules:
+                try:
+                    names.extend(self._persistent_models_in(self.text(module)))
+                except UnicodeDecodeError:
+                    continue
+            if names:
+                found[domain.name] = sorted(set(names))
+        return found
 
     def migration_modules_under(self, root: Path) -> list[Path]:
         if not root.is_dir():

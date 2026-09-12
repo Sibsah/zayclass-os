@@ -855,29 +855,101 @@ class RlsToggleControlCheck(_RegisteredTestCheck):
 
 
 class TenantParameterizationCheck(_RegisteredTestCheck):
-    """ARC-012: the tenant-isolation parameterization covers the complete resource registry.
+    """ARC-012: the tenant-isolation parameterization covers every live domain's resource registry.
 
-    ADR-0003 requires the cross-tenant pair for every resource, and
-    `TENANT_ISOLATION_TEST_REGISTER.md` section 8 gives the registry. A curated subset is the quiet
-    weakening `CI_GATES.md` section 3.1 warns about: deleting a parameter makes the suite faster, not
-    red. This check resolves every registry resource against the tests declaring `TEN-001` or `TEN-002`.
+    ADR-0003 requires the cross-tenant pair for every tenant-owned resource, and
+    `TENANT_ISOLATION_TEST_REGISTER.md` section 8 gives the registry, one row per business domain. A
+    curated subset is the quiet weakening `CI_GATES.md` section 3.1 warns about: deleting a parameter
+    makes the suite faster, not red.
+
+    The obligation is scoped per objectively present domain. The total obligation it replaces was
+    incoherent in the only two ways an obligation can be: while no business domain existed it named
+    resources no module implemented, and once one domain existed it demanded parameterization for
+    domains that did not. The founder's binding semantics fix both without weakening the control:
+    a domain that is not present needs no evidence, and a domain that *is* present owes its complete
+    applicable resource set in the same change that makes it present. Applicability is read from the
+    filesystem, not from a declaration, so a domain cannot evade the registry by leaving itself out,
+    and a present module with no registered resources fails rather than passing over an empty set.
+
+    A declared resource set cannot prove its own completeness, so the check also enumerates the
+    persistent model classes under `domains/<domain>/` and requires each to be accounted for by a
+    declared resource or by an explicit non-tenant exemption in section 8.1. A model accounted for by
+    neither fails closed; that is what stops a new tenant-owned model omitted from the row from
+    passing invisibly.
     """
 
     check_id = "ARC-012"
-    title = "Tenant parameterization covers the resource registry"
+    title = "Tenant parameterization covers every live domain's registry row"
     stage = 2
     register_ids = ("ARC-012", "TEN-001", "TEN-002")
     implements = ("ARC-012",)
     spec_ref = "ADR-0003; TENANT_ISOLATION_TEST_REGISTER.md section 8"
     inert_preconditions = (Precondition.NO_BUSINESS_SCHEMA, Precondition.NO_TESTS)
 
-    _RESOURCE_CELL = re.compile(r"^\|\s*([a-z_]+)\s*\|\s*([^|]+?)\s*\|\s*$")
+    _RESOURCE_CELL = re.compile(r"^\|\s*([a-z_]+)\s*\|\s*([^|]*?)\s*\|\s*$")
+    _EXEMPT_CELL = re.compile(r"^\|\s*([a-z_]+)\s*\|\s*([A-Za-z_]\w*)\s*\|\s*([^|]+?)\s*\|\s*$")
+    _CATCH_ALL = "every read model"
+    _CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+    _TOKEN_SPLIT = re.compile(r"[^a-z0-9]+")
 
-    def _resources(self, ctx: Context) -> list[str]:
+    @classmethod
+    def _tokens(cls, text: str) -> set[str]:
+        return {
+            token
+            for token in cls._TOKEN_SPLIT.split(cls._CAMEL_BOUNDARY.sub(" ", text).lower())
+            if token
+        }
+
+    @classmethod
+    def _matches_resource(cls, model: str, resources: list[str]) -> bool:
+        """True when a model class is named by a declared resource, by bounded token comparison.
+
+        A model is covered when a resource's every token appears in the model's own tokens -
+        `FeeStructure` against "Fee structure", `ClassArm` against "arm", `InvoiceLine` against
+        "invoice line". This is a name check, not an ORM trace, so it is deliberately shallow; the
+        safety property lives in the caller, which fails closed on a model no resource and no
+        exemption accounts for rather than trusting the comparison to find every tenant relationship.
+        """
+        if any(resource.strip().lower() == cls._CATCH_ALL for resource in resources):
+            return True
+        model_tokens = cls._tokens(model)
+        return any(
+            tokens and tokens <= model_tokens
+            for tokens in (cls._tokens(resource) for resource in resources)
+        )
+
+    def _exempt_models(self, ctx: Context) -> dict[str, set[str]]:
+        """The explicit non-tenant/global exemptions, domain -> model class names.
+
+        Read from the "Non-tenant and global models" subsection of section 8. A global model is exempt
+        only because a human wrote down, in the register, that it is not tenant-owned and why; silence
+        is never an exemption, which is what makes the omission of a tenant-owned model a finding.
+        """
         path = ctx.root / "docs" / "testing" / "TENANT_ISOLATION_TEST_REGISTER.md"
         if not path.is_file():
-            return []
-        found: list[str] = []
+            return {}
+        found: dict[str, set[str]] = {}
+        inside = False
+        for line in ctx.lines(path):
+            if line.startswith("### 8.1"):
+                inside = True
+                continue
+            if inside and (line.startswith("## ") or line.startswith("### ")):
+                break
+            if not inside:
+                continue
+            match = self._EXEMPT_CELL.match(line)
+            if not match or match.group(1) in {"Domain", "---"}:
+                continue
+            found.setdefault(match.group(1), set()).add(match.group(2))
+        return found
+
+    def _domains(self, ctx: Context) -> dict[str, list[str]]:
+        """The section 8 registry as domain name -> declared resources, in document order."""
+        path = ctx.root / "docs" / "testing" / "TENANT_ISOLATION_TEST_REGISTER.md"
+        if not path.is_file():
+            return {}
+        found: dict[str, list[str]] = {}
         inside = False
         for line in ctx.lines(path):
             if line.startswith("## 8."):
@@ -890,22 +962,43 @@ class TenantParameterizationCheck(_RegisteredTestCheck):
             match = self._RESOURCE_CELL.match(line)
             if not match or match.group(1) in {"Domain", "---"}:
                 continue
-            for resource in match.group(2).split(","):
-                name = resource.strip().replace("`", "")
-                if name and name.lower() != "every read model":
-                    found.append(name)
+            # The catch-all "Every read model" is kept so an `analytics` row is not mistaken for an
+            # empty one; the matching loop skips it because a set spanning every read model cannot be
+            # name-matched against a test declaration.
+            resources = [
+                name
+                for resource in match.group(2).split(",")
+                if (name := resource.strip().replace("`", ""))
+            ]
+            found[match.group(1)] = resources
         return found
 
+    def _live_domains(self, ctx: Context) -> list[str]:
+        """Objectively present business domains, by package under `domains/` or by migration path.
+
+        Derived from the filesystem so it cannot be talked down. The migration path is read as well as
+        the package because a Django app can carry migrations before its `__init__.py` is committed,
+        and that is still a domain someone started implementing.
+        """
+        live = set(ctx.business_domain_names())
+        for migration in ctx.business_migration_files():
+            parts = migration.relative_to(ctx.root).parts
+            if len(parts) >= 2:
+                live.add(parts[1])
+        return sorted(live)
+
     def run(self, ctx: Context) -> CheckResult:
-        if not ctx.business_migration_files():
+        if not ctx.business_domain_present():
             return self.inert(
-                "no business-domain migration exists, so the resource registry section 8 names - "
-                "every entry a business model - has nothing to parameterize. The precondition is the "
-                "business schema, not any migration: the platform-core primitives landing does not "
-                "make the business registry due, and a check over models no module implements is a "
-                "gate that can only fail",
+                "no business domain is present, by module under domains/ or by migration, so the "
+                "resource registry section 8 names - every entry a business model - has nothing to "
+                "parameterize. The precondition is business-domain presence, not any migration, and "
+                "not a declaration: the platform-core primitives landing does not make the business "
+                "registry due, and a check over models no module implements is a gate that can only "
+                "fail",
                 precondition=Precondition.NO_BUSINESS_SCHEMA,
-                detail="no migration module under domains/; the resources are business tables",
+                detail="no domain package and no migration under domains/; the resources are "
+                "business tables",
             )
         if not ctx.test_dirs():
             return self.inert(
@@ -913,36 +1006,100 @@ class TenantParameterizationCheck(_RegisteredTestCheck):
                 precondition=Precondition.NO_TESTS,
                 detail="no tests/ subdirectory exists; B-08 open",
             )
-        resources = self._resources(ctx)
-        if not resources:
+        registry = self._domains(ctx)
+        if not registry:
             return self.fail(
                 "resource registry unreadable",
                 [
                     Finding(
-                        "TENANT_ISOLATION_TEST_REGISTER.md section 8 yielded no resources, so the "
-                        "parameterization cannot be checked for completeness",
+                        "TENANT_ISOLATION_TEST_REGISTER.md section 8 yielded no domains, so every "
+                        "live domain would be unmapped and the parameterization cannot be checked",
                         "docs/testing/TENANT_ISOLATION_TEST_REGISTER.md",
                     )
                 ],
             )
-        bodies = [
+
+        live = self._live_domains(ctx)
+        findings: list[Finding] = []
+        required: dict[str, list[str]] = {}
+        for domain in live:
+            if domain not in registry:
+                findings.append(
+                    Finding(
+                        f"business domain {domain!r} is present in the repository but absent from "
+                        "the section 8 registry; a live domain cannot exempt itself by omission, and "
+                        "a resource this check cannot see is a resource nobody parameterizes",
+                        "docs/testing/TENANT_ISOLATION_TEST_REGISTER.md",
+                    )
+                )
+                continue
+            resources = registry[domain]
+            if not resources:
+                findings.append(
+                    Finding(
+                        f"business domain {domain!r} is present but its section 8 row declares no "
+                        "resources; a live module with an empty mapping is a declaration of zero "
+                        "obligations the filesystem contradicts",
+                        "docs/testing/TENANT_ISOLATION_TEST_REGISTER.md",
+                    )
+                )
+                continue
+            required[domain] = resources
+
+        # The registry cannot be its own completeness proof. Enumerate the persistence candidates the
+        # filesystem actually holds and require each to be accounted for - by a declared resource, or
+        # by an explicit, justified global exemption. A model accounted for by neither is a finding:
+        # it fails closed, so a tenant-owned model omitted from the row cannot pass by being invisible.
+        exempt = self._exempt_models(ctx)
+        for domain, models in ctx.business_model_classes().items():
+            if domain not in required:
+                continue
+            for model in models:
+                if self._matches_resource(model, required[domain]):
+                    continue
+                if model in exempt.get(domain, set()):
+                    continue
+                findings.append(
+                    Finding(
+                        f"persistent model {model!r} in live domain {domain!r} is classified as "
+                        "neither tenant-owned (no section 8 resource names it) nor non-tenant (no "
+                        "section 8.1 exemption records it). An unclassified model is a tenant "
+                        "resource until stated otherwise, and a resource this check cannot see is "
+                        "one nobody parameterizes",
+                        "docs/testing/TENANT_ISOLATION_TEST_REGISTER.md",
+                    )
+                )
+
+        joined = "\n".join(
             source
             for source in self._test_sources(ctx).values()
             if self._ids_in(source) & {"TEN-001", "TEN-002"}
-        ]
-        joined = "\n".join(bodies)
-        findings = [
-            Finding(
-                f"resource {resource!r} is in the register's registry and absent from the "
-                "TEN-001/TEN-002 parameterization; a curated subset is how a gap survives",
-                "docs/testing/TENANT_ISOLATION_TEST_REGISTER.md",
-            )
-            for resource in resources
-            if resource and resource.lower() not in joined.lower()
-        ]
+        ).lower()
+        for domain in sorted(required):
+            for resource in required[domain]:
+                if resource.lower() == "every read model":
+                    continue
+                if resource.lower() not in joined:
+                    findings.append(
+                        Finding(
+                            f"resource {resource!r} of live domain {domain!r} is in the register's "
+                            "registry and absent from the TEN-001/TEN-002 parameterization; a "
+                            "curated subset is how a gap survives",
+                            "docs/testing/TENANT_ISOLATION_TEST_REGISTER.md",
+                        )
+                    )
         if findings:
-            return self.fail(f"{len(findings)} uncovered resources", findings)
-        return self.ok(f"{len(resources)} registry resources covered by TEN-001/TEN-002")
+            return self.fail(f"{len(findings)} unparameterized obligations", findings)
+        covered = sum(
+            1
+            for items in required.values()
+            for resource in items
+            if resource.lower() != "every read model"
+        )
+        return self.ok(
+            f"{covered} registry resources across {len(required)} live domain(s) covered by "
+            "TEN-001/TEN-002"
+        )
 
 
 class AuthorizationMatrixCheck(_RegisteredTestCheck):
