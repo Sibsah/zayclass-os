@@ -132,3 +132,61 @@ Authentication security events must integrate with the centralized append-only a
 Roadmap dependency: CORE AUDIT must be implemented before production/pilot use of security-sensitive business operations, even if the historical prompt pack numbers full audit later.
 
 Admin-assisted MFA recovery remains deferred to its approved later trigger. 6C-S remains accepted. Decided 2026-09-11, resolving the 6C-A activation conflict.
+
+PD-039
+ZayClass is sold to the school/organization, not to parents or individual students. Parents and
+individual students do not purchase the ZayClass SaaS subscription. This reaffirms PD-021: the platform's
+SaaS billing is completely separate from a school's collection of tuition and fees from parents, and the
+two must never be mixed.
+
+Per-student pricing is a licensing calculation, not a per-parent charge. The licensed student quantity
+multiplied by the unit price for the billing period determines the school's institutional subscription
+amount (for example, 600 licensed students x NGN 1,000 = NGN 600,000). The school may settle that amount
+as one institutional or bulk payment. The ZayClass platform operator verifies and records the school's
+subscription payment through the approved finance/control-plane workflow.
+
+Prompt 7 subscription architecture must cover: subscription plan; school/organization customer; billing
+period; per-student unit price where applicable; licensed student quantity; calculated subscription
+amount; amount paid and outstanding; payment verification; subscription start and end; renewal; grace
+period; subscription status; enabled modules and entitlements.
+
+Usage. When the Student/Enrollment module exists, the authoritative active-student count must be derived
+automatically from authoritative enrollment records. A school must not be able to edit its actual usage
+count directly. The platform dashboard must eventually show licensed student quantity, actual active
+students, overage/under-license status and subscription/payment status. Prompt 7 must not create fake
+Student records to implement usage; it must expose a usage-provider/interface/event boundary through
+which Student Enrollment supplies the authoritative active-student count.
+
+Overage. Exceeding the licensed quantity must not automatically disable the entire school. Commercial
+handling is configurable: within license -> warning threshold -> overage -> grace -> additional
+invoice/license adjustment -> controlled restriction under future policy. The final suspension policy is
+not invented here and requires a separate founder decision.
+
+Expiry. Subscription expiry must never delete or corrupt school or student historical data. The exact
+read/write restrictions after expiry require a separate product decision.
+
+Pricing flexibility. The initial commercial model may be per-student. The architecture must also permit
+future flat school subscription, per-student, enterprise/organization contract, and negotiated/custom
+pricing without separate codebases (PD-026).
+
+Platform visibility. The ZayClass operator must eventually be able to see school, plan, licensed
+quantity, actual usage when students exist, amount due, amount paid, outstanding amount, number of
+periods purchased, subscription start/end, renewal date, status and enabled modules. Billing visibility
+does not confer unrestricted access to school private data (PD-022).
+
+Prompt 7 must not begin until the B-07B gate permits it. Prompt 6 does not implement this decision.
+Decided 2026-09-12.
+
+PD-040
+The repository prompt numbering is authoritative and is not renamed from chat: Prompt 7 is Subscriptions
+and Prompt 8 is School Onboarding/Branding. A "Register Your School" request does not renumber them.
+
+School self-service registration is a future approved product direction, not an implemented capability.
+When it is built it must not automatically create an active tenant. The target flow is: Register/Request
+Your School -> contact verification -> approval/trial/provisioning policy -> tenant provisioning ->
+verified owner -> Prompt-8 onboarding. It is not implemented during the current phase.
+
+Tenant registration and onboarding reuse the canonical tenant lifecycle in
+`docs/architecture/03-TENANCY.md` section 9 (Provisioned -> Onboarding -> Active, plus the billing
+states). A duplicate registration lifecycle must not be created without an explicit product decision.
+Decided 2026-09-12.

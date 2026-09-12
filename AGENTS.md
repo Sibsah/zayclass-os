@@ -67,8 +67,8 @@ From SOURCE OF TRUTH. Read in this order; do not skip because a filename looks i
 | 12 | Migrations | Six exist under `platform_core/` (tenancy, identity, authorization), including the RLS migration. `ARC-017` and `ARC-018` report verdicts |
 | 13 | Existing tests | Foundation tests under `tests/`, including the protected `tests/tenancy/`, `tests/authorization/` and `tests/security/` trees. `ARC-014` and `ARC-015` report verdicts; most register rows remain untested (`B-08` narrowed) |
 
-`docs/PRODUCT_DECISIONS.md` sits outside the numbered order and holds PD-001 to PD-037 — founder-level
-decisions. An ADR that contradicts a PD is wrong.
+`docs/PRODUCT_DECISIONS.md` sits outside the numbered order and holds the founder-level decisions
+(PD-001 onward). An ADR that contradicts a PD is wrong.
 
 ## 4. Session start
 
