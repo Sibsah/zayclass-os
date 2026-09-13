@@ -54,7 +54,7 @@ Four things are worth knowing before reading further:
 - The CI pipeline is partially implemented. `B-07` stays Open. `B-07A` is satisfied and does not block
   Prompt 3 technical foundation; `B-07B` gates business-module work and same-PR artifact inspection.
   tools/ci/run.sh runs 42 checks over the documents, registers, ADR obligations and protected tests — 41
-  report a verdict, 1 reports INERT — and 257 hostile-change demonstrations assert that the controls refuse
+  report a verdict, 1 reports INERT — and 265 hostile-change demonstrations assert that the controls refuse
   the changes they exist to refuse. Every check is demonstrated, including `ARC-017` and `ARC-018`, which
   report verdicts over the migration-built schema. What is not covered: the test stages (stages 3, 4 and
   5), the one registered-suite check that remains inert (`ARC-012`), and every host-enforced

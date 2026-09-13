@@ -58,9 +58,11 @@ import re
 import shutil
 import textwrap
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
+from tools.ci import applicability as applicability_engine
 from tools.ci import pipeline
 from tools.ci.checks import (
     applicability,
@@ -1590,6 +1592,363 @@ class TestApplicabilityMap:
 
         assert result.status is Status.PASSED, [f.render() for f in result.findings]
         assert "register rows mapped" in result.summary
+
+
+class TestD2ApplicabilityCorrection:
+    """The D2 correction: capability-keyed triggers, clause splits and incrementally activated rows.
+
+    A defect was found in the canonical map after D2 landed. Thirteen rows were keyed to
+    `domains.organization`, or to the deliberately broad `schema.business` capability, although their
+    register text names capabilities that do not exist yet. Creating the first business domain would
+    therefore have demanded Results, Finance, Audit, Staff, Search, subscription-lifecycle and
+    disaster-recovery evidence from the Organization slice. The correction re-keys or splits each row
+    onto the capability its register text actually names.
+
+    These demonstrations attack the properties that make the correction worth having, rather than
+    re-asserting the map it produced:
+
+        Organization activation. A present organization domain must not drag the whole future V1 domain
+        set due. Only the rows that name Organization, or the schema that is actually implemented, may
+        follow - and the implemented schema here means the schema-integrity rows, not every domain that
+        will ever exist.
+
+        Incremental schema integrity. `INT-108` and `INT-109` become due with the first business
+        migration and expand as the implemented schema grows. They are not gated on the full future
+        domain set, so an unimplemented module cannot defer integrity checking of schema that exists,
+        and an implemented schema cannot escape its owing evidence.
+
+        Reference-data ownership. `INT-112` becomes due when a shared-reference resource exists, not
+        when three foundation domains happen to have been implemented.
+
+        Objective activation. An obligation keyed to a capability that does not exist must stay
+        specified, then become due the moment the real artifact appears - no human flag in between.
+
+        Control-plane subscription obligations. They follow the subscription lifecycle, webhook,
+        entitlement, kill-switch and suspension-export artifacts, not the bare `control_plane`
+        package, whose `__init__.py` already exists, and not a domain-shaped `domains/subscriptions`
+        package that no module tree declares.
+
+        Clause splits. Each half of a split row triggers independently, and a due half cannot be
+        discharged against a document while its sibling is still legitimately deferred.
+
+    Every demonstration reads the canonical map through the same engine the pipeline uses, so it cannot
+    disagree with the build about what is applicable.
+    """
+
+    ORG_ACTIVATION: ClassVar[set[str]] = {"domains.organization", "schema.business"}
+    ORG_APPLICABLE: ClassVar[set[str]] = {
+        "TEN-001",
+        "TEN-038",
+        "PRM-067",
+        "PRM-069",
+        "PRM-075",
+        "PRM-076",
+        "PRM-077",
+        "INT-108",
+        "INT-109",
+        "INT-111",
+        "SEC-065",
+    }
+    FUTURE_DOMAIN_KEYED: ClassVar[set[str]] = {
+        "TEN-015",
+        "PRM-066",
+        "PRM-068",
+        "INT-107",
+        "INT-110",
+        "INT-112",
+        "INT-113",
+        "INT-114",
+        "INT-115",
+        "INT-116",
+        "INT-117",
+    }
+
+    def test_organization_activation_leaves_future_domain_obligations_deferred(
+        self, repo_copy: Path
+    ) -> None:
+        loaded = applicability_engine.load_map(Context(repo_copy))
+        present = applicability_engine.present_capabilities(Context(repo_copy), loaded)
+        base = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, present)
+        }
+        with_org = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, present | self.ORG_ACTIVATION)
+        }
+        activated = with_org - base
+
+        assert activated == self.ORG_APPLICABLE
+        assert activated.isdisjoint(self.FUTURE_DOMAIN_KEYED)
+
+    def test_a_future_obligation_becomes_due_when_its_real_capability_appears(
+        self, repo_copy: Path
+    ) -> None:
+        ctx = Context(repo_copy)
+        loaded = applicability_engine.load_map(ctx)
+        before = applicability_engine.present_capabilities(ctx, loaded)
+        assert "search.permission_aware" not in before
+        assert "people.staff_profile" not in before
+        before_due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, before)
+        }
+        assert {"TEN-015", "PRM-066", "PRM-068"}.isdisjoint(before_due)
+
+        search = repo_copy / "platform_core" / "search"
+        search.mkdir(parents=True, exist_ok=True)
+        (search / "query.py").write_text("def search():\n    ...\n", encoding="utf-8")
+        enrollment = repo_copy / "domains" / "enrollment"
+        enrollment.mkdir(parents=True, exist_ok=True)
+        (enrollment / "models.py").write_text("class StaffProfile:\n    pass\n", encoding="utf-8")
+
+        after = applicability_engine.present_capabilities(ctx, loaded)
+        assert "search.permission_aware" in after
+        assert "people.staff_profile" in after
+        due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, after)
+        }
+        assert {"TEN-015", "PRM-066", "PRM-068"} <= due
+
+    def test_subscription_obligations_follow_the_control_plane_artifact(
+        self, repo_copy: Path
+    ) -> None:
+        ctx = Context(repo_copy)
+        loaded = applicability_engine.load_map(ctx)
+        before = applicability_engine.present_capabilities(ctx, loaded)
+        assert "control_plane" in before
+        assert "control_plane.subscriptions.lifecycle" not in before
+        assert "control_plane.subscriptions.webhooks" not in before
+        before_due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, before)
+        }
+        assert {"INT-113", "INT-114", "INT-115", "INT-116"}.isdisjoint(before_due)
+
+        subscriptions = repo_copy / "control_plane" / "subscriptions"
+        subscriptions.mkdir(parents=True, exist_ok=True)
+        (subscriptions / "lifecycle.py").write_text(
+            "def transition():\n    ...\n", encoding="utf-8"
+        )
+
+        with_lifecycle = applicability_engine.present_capabilities(ctx, loaded)
+        assert "control_plane.subscriptions.lifecycle" in with_lifecycle
+        assert "control_plane.subscriptions.webhooks" not in with_lifecycle
+        lifecycle_due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, with_lifecycle)
+        }
+        assert {"INT-113", "INT-114", "INT-115"} <= lifecycle_due
+        assert "INT-116" not in lifecycle_due
+
+        (subscriptions / "webhooks.py").write_text("def receive():\n    ...\n", encoding="utf-8")
+        with_webhooks = applicability_engine.present_capabilities(ctx, loaded)
+        webhook_due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, with_webhooks)
+        }
+        assert "INT-116" in webhook_due
+
+    def test_entitlement_obligations_follow_the_control_plane_subscription_artifacts(
+        self, repo_copy: Path
+    ) -> None:
+        """`PRM-062`..`PRM-065` follow the entitlement, kill-switch and export artifacts.
+
+        They were keyed to a `domains.subscriptions` capability that detects a `domains/subscriptions/`
+        package. No module tree declares such a package: subscriptions are control-plane
+        (`01-MODULE-BOUNDARIES.md` section 6). The bare `control_plane` package exists and must not make
+        them due, a stray `domains/subscriptions/` package must not make them due, and each row must
+        become due only on the artifact that implements the property its register text names.
+        """
+        ctx = Context(repo_copy)
+        loaded = applicability_engine.load_map(ctx)
+        before = applicability_engine.present_capabilities(ctx, loaded)
+        assert "control_plane" in before
+        assert "domains.subscriptions" not in loaded.capabilities
+        assert {
+            "control_plane.subscriptions.entitlements",
+            "control_plane.subscriptions.kill_switch",
+            "control_plane.subscriptions.suspension_export",
+        }.isdisjoint(before)
+        before_due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, before)
+        }
+        assert {"PRM-062", "PRM-063", "PRM-064", "PRM-065"}.isdisjoint(before_due)
+
+        subscriptions = repo_copy / "domains" / "subscriptions"
+        subscriptions.mkdir(parents=True, exist_ok=True)
+        (subscriptions / "models.py").write_text("class Plan:\n    pass\n", encoding="utf-8")
+        wrong_layer = applicability_engine.present_capabilities(ctx, loaded)
+        wrong_layer_due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, wrong_layer)
+        }
+        assert {"PRM-062", "PRM-063", "PRM-064", "PRM-065"}.isdisjoint(wrong_layer_due)
+
+        control_plane = repo_copy / "control_plane" / "subscriptions"
+        control_plane.mkdir(parents=True, exist_ok=True)
+        (control_plane / "entitlements.py").write_text(
+            "def resolve_module_entitlement():\n    ...\n", encoding="utf-8"
+        )
+        with_entitlements = applicability_engine.present_capabilities(ctx, loaded)
+        assert "control_plane.subscriptions.entitlements" in with_entitlements
+        assert "control_plane.subscriptions.kill_switch" not in with_entitlements
+        entitlements_due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, with_entitlements)
+        }
+        assert {"PRM-062", "PRM-063"} <= entitlements_due
+        assert {"PRM-064", "PRM-065"}.isdisjoint(entitlements_due)
+
+        (control_plane / "kill_switch.py").write_text(
+            "def kill_switch_override():\n    ...\n", encoding="utf-8"
+        )
+        with_kill_switch = applicability_engine.present_capabilities(ctx, loaded)
+        kill_switch_due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, with_kill_switch)
+        }
+        assert "PRM-064" in kill_switch_due
+        assert "PRM-065" not in kill_switch_due
+
+        (control_plane / "suspension_export.py").write_text(
+            "def request_school_export():\n    ...\n", encoding="utf-8"
+        )
+        with_export = applicability_engine.present_capabilities(ctx, loaded)
+        export_due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, with_export)
+        }
+        assert "PRM-065" in export_due
+
+    def test_a_split_clause_cannot_drop_one_half(self, repo_copy: Path) -> None:
+        baseline = repo_copy / "tools" / "ci" / "baseline" / "applicability.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+
+        loaded = applicability_engine.load_map(Context(repo_copy))
+        present = applicability_engine.present_capabilities(Context(repo_copy), loaded)
+        academic = applicability_engine.applicable_clauses(
+            "INT-110", loaded, present | {"domains.academics"}
+        )
+        assert [clause.label for clause in academic] == ["academic_model_migration_safety"]
+
+        for rule in data["rules"]:
+            if rule["ids"] == ["INT-110"]:
+                for clause in rule["clauses"]:
+                    if clause["label"] == "academic_model_migration_safety":
+                        clause["evidence"] = "docs/testing/APPLICABILITY.md"
+        baseline.write_text(json.dumps(data), encoding="utf-8")
+        academics = repo_copy / "domains" / "academics"
+        academics.mkdir(parents=True, exist_ok=True)
+        (academics / "models.py").write_text("class AcademicYear:\n    pass\n", encoding="utf-8")
+
+        result = run_check(applicability.ApplicabilityMapCheck(), repo_copy)
+
+        assert result.status is Status.FAILED
+        joined = " ".join(f.render() for f in result.findings)
+        assert "INT-110.academic_model_migration_safety is applicable but its evidence" in joined
+        assert "financial_model_migration_safety" not in joined
+
+    def test_an_applicable_obligation_cannot_remain_deferred(self, repo_copy: Path) -> None:
+        baseline = repo_copy / "tools" / "ci" / "baseline" / "applicability.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        for rule in data["rules"]:
+            if rule["ids"] == ["INT-116"]:
+                rule["evidence"] = "docs/testing/APPLICABILITY.md"
+        baseline.write_text(json.dumps(data), encoding="utf-8")
+        subscriptions = repo_copy / "control_plane" / "subscriptions"
+        subscriptions.mkdir(parents=True, exist_ok=True)
+        (subscriptions / "webhooks.py").write_text("def receive():\n    ...\n", encoding="utf-8")
+
+        result = run_check(applicability.ApplicabilityMapCheck(), repo_copy)
+
+        assert result.status is Status.FAILED
+        joined = " ".join(f.render() for f in result.findings)
+        assert "INT-116 is applicable but its evidence" in joined
+        assert "INT-113" not in joined
+
+    def test_schema_integrity_is_incremental_and_not_gated_on_future_domains(
+        self, repo_copy: Path
+    ) -> None:
+        """One business migration must owe its own schema-integrity evidence, not wait on every domain."""
+        ctx = Context(repo_copy)
+        loaded = applicability_engine.load_map(ctx)
+        before = applicability_engine.present_capabilities(ctx, loaded)
+        assert "schema.business" not in before
+        before_due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, before)
+        }
+        assert {"INT-108", "INT-109"}.isdisjoint(before_due)
+
+        migrations = repo_copy / "domains" / "organization" / "migrations"
+        migrations.mkdir(parents=True, exist_ok=True)
+        (migrations / "0001_initial.py").write_text("", encoding="utf-8")
+
+        after = applicability_engine.present_capabilities(ctx, loaded)
+        assert "schema.business" in after
+        due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, after)
+        }
+        assert {"INT-108", "INT-109"} <= due
+
+        # The trigger is the implemented schema alone: no conjunction over the future domain set.
+        assert loaded.rules["INT-108"].when == ("schema.business",)
+        assert loaded.rules["INT-109"].when == ("schema.business",)
+        assert "domains.academics" not in after
+        assert "domains.finance" not in after
+
+    def test_shared_reference_ownership_waits_for_the_shared_reference_resource(
+        self, repo_copy: Path
+    ) -> None:
+        """`INT-112` is due when a shared-reference model exists, not when three domains do."""
+        ctx = Context(repo_copy)
+        loaded = applicability_engine.load_map(ctx)
+        organization = repo_copy / "domains" / "organization"
+        (organization / "migrations").mkdir(parents=True, exist_ok=True)
+        (organization / "migrations" / "0001_initial.py").write_text("", encoding="utf-8")
+        models = organization / "models.py"
+        models.write_text("class Organization:\n    pass\n", encoding="utf-8")
+
+        before = applicability_engine.present_capabilities(ctx, loaded)
+        assert "domains.organization" in before
+        assert "reference_data.school" not in before
+        before_due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, before)
+        }
+        assert "INT-112" not in before_due
+
+        models.write_text(
+            "class Organization:\n    pass\n\n\nclass School:\n    pass\n", encoding="utf-8"
+        )
+
+        after = applicability_engine.present_capabilities(ctx, loaded)
+        assert "reference_data.school" in after
+        due = {
+            rid
+            for rid in loaded.rules
+            if applicability_engine.applicable_clauses(rid, loaded, after)
+        }
+        assert "INT-112" in due
 
 
 class TestUnclaimedAdrObligation:

@@ -253,13 +253,51 @@
       "detect": "domains_module",
       "module": "restricted"
     },
-    "domains.subscriptions": {
-      "detect": "domains_module",
-      "module": "subscriptions"
-    },
     "deployment.headers": {
       "detect": "file",
       "path": "config/security_headers.py"
+    },
+    "control_plane.subscriptions.lifecycle": {
+      "detect": "file",
+      "path": "control_plane/subscriptions/lifecycle.py"
+    },
+    "control_plane.subscriptions.webhooks": {
+      "detect": "file",
+      "path": "control_plane/subscriptions/webhooks.py"
+    },
+    "control_plane.subscriptions.entitlements": {
+      "detect": "file",
+      "path": "control_plane/subscriptions/entitlements.py"
+    },
+    "control_plane.subscriptions.kill_switch": {
+      "detect": "file",
+      "path": "control_plane/subscriptions/kill_switch.py"
+    },
+    "control_plane.subscriptions.suspension_export": {
+      "detect": "file",
+      "path": "control_plane/subscriptions/suspension_export.py"
+    },
+    "deployment.dr": {
+      "detect": "file",
+      "path": "docs/deployment/runbooks/database-point-in-time-restore.md"
+    },
+    "search.permission_aware": {
+      "detect": "package_substance",
+      "path": "platform_core/search"
+    },
+    "people.staff_profile": {
+      "detect": "symbol",
+      "path": "domains/enrollment/models.py",
+      "symbols": [
+        "StaffProfile"
+      ]
+    },
+    "reference_data.school": {
+      "detect": "symbol",
+      "path": "domains/organization/models.py",
+      "symbols": [
+        "School"
+      ]
     }
   },
   "rules": [
@@ -351,7 +389,7 @@
         "TEN-015"
       ],
       "when": [
-        "domains.organization"
+        "search.permission_aware"
       ],
       "evidence": "tests/authorization"
     },
@@ -867,16 +905,62 @@
     },
     {
       "ids": [
-        "PRM-062:PRM-065"
+        "PRM-062",
+        "PRM-063"
       ],
       "when": [
-        "domains.subscriptions"
+        "control_plane.subscriptions.entitlements"
       ],
       "evidence": "tests/authorization"
     },
     {
       "ids": [
-        "PRM-066:PRM-069"
+        "PRM-064"
+      ],
+      "when": [
+        "control_plane.subscriptions.kill_switch"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-065"
+      ],
+      "when": [
+        "control_plane.subscriptions.suspension_export"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-066"
+      ],
+      "when": [
+        "people.staff_profile"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-067"
+      ],
+      "when": [
+        "domains.organization"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-068"
+      ],
+      "when": [
+        "people.staff_profile"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-069"
       ],
       "when": [
         "domains.organization"
@@ -978,7 +1062,35 @@
     },
     {
       "ids": [
-        "INT-107:INT-112"
+        "INT-107"
+      ],
+      "clauses": [
+        {
+          "label": "results_and_scores_fk_protect",
+          "when": [
+            "domains.results"
+          ],
+          "evidence": "tests/integrity"
+        },
+        {
+          "label": "invoices_and_payments_fk_protect",
+          "when": [
+            "domains.finance"
+          ],
+          "evidence": "tests/integrity"
+        },
+        {
+          "label": "audit_event_fk_protect",
+          "when": [
+            "observability.audit"
+          ],
+          "evidence": "tests/integrity"
+        }
+      ]
+    },
+    {
+      "ids": [
+        "INT-108"
       ],
       "when": [
         "schema.business"
@@ -987,12 +1099,110 @@
     },
     {
       "ids": [
-        "INT-113:INT-117"
+        "INT-109"
       ],
       "when": [
-        "domains.organization"
+        "schema.business"
       ],
       "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-110"
+      ],
+      "clauses": [
+        {
+          "label": "academic_model_migration_safety",
+          "when": [
+            "domains.academics"
+          ],
+          "evidence": "tests/integrity"
+        },
+        {
+          "label": "financial_model_migration_safety",
+          "when": [
+            "domains.finance"
+          ],
+          "evidence": "tests/integrity"
+        }
+      ]
+    },
+    {
+      "ids": [
+        "INT-111"
+      ],
+      "when": [
+        "schema.business"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-112"
+      ],
+      "when": [
+        "reference_data.school"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-113"
+      ],
+      "when": [
+        "control_plane.subscriptions.lifecycle"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-114"
+      ],
+      "when": [
+        "control_plane.subscriptions.lifecycle"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-115"
+      ],
+      "when": [
+        "control_plane.subscriptions.lifecycle"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-116"
+      ],
+      "when": [
+        "control_plane.subscriptions.webhooks"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-117"
+      ],
+      "clauses": [
+        {
+          "label": "dr_preserves_published_result",
+          "when": [
+            "deployment.dr",
+            "domains.results"
+          ],
+          "evidence": "tests/integrity"
+        },
+        {
+          "label": "dr_preserves_financial_record",
+          "when": [
+            "deployment.dr",
+            "domains.finance"
+          ],
+          "evidence": "tests/integrity"
+        }
+      ]
     },
     {
       "ids": [

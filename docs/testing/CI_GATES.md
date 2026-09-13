@@ -27,7 +27,7 @@ protection breaks the workflow everyone depends on.
 ## 2. Status
 
 Partially implemented, 2026-09-03. `tools/ci/` is a running pipeline: `tools/ci/run.sh` executes it,
-42 checks report, and 257 hostile-change demonstrations in `tools/ci/selftest/` assert that the
+42 checks report, and 265 hostile-change demonstrations in `tools/ci/selftest/` assert that the
 document-and-register controls refuse the changes §9 says they must refuse.
 
 That is a narrower claim than "the gates work", so the boundary is drawn here rather than left to a

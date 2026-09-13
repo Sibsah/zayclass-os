@@ -86,7 +86,8 @@ declares. Adding a detector is a reviewable change to `tools/ci/applicability.py
 | `installed_app` | `config/settings/base.py` lists the app in `INSTALLED_APPS` |
 | `file` | The path exists as a file |
 | `domains_module` | `domains/<name>/` has package substance |
-| `schema` | A Django migration module exists |
+| `migration_module` | A Django migration module exists under the named root (`platform_core` or `domains`) |
+| `symbol` | Every named symbol is defined at the top level of the named module |
 
 Draft packages that are only an `__init__.py` do not activate capabilities. Wiring an app into
 `INSTALLED_APPS` is what activates `installed_app` capabilities. That is how audit, events and
@@ -108,9 +109,12 @@ and role templates are not installed or have no substance, so their rows stay SP
 The control plane is no longer wholly absent. Prompt 7 lands control-plane subscription billing under
 `control_plane/subscriptions`, installed as `control_plane.subscriptions.apps.SubscriptionsConfig`.
 That makes the `control_plane` capability present and `TEN-026` APPLICABLE; its guard test lives in
-`tests/architecture/test_all_tenants_reachability.py`. The control-plane subscription obligations are
-activated from that real capability, not from a phase label. Support access remains a separate
-capability with no service, and its rows stay SPECIFIED (section 6).
+`tests/architecture/test_all_tenants_reachability.py`. What the bare `control_plane` capability
+activates is `TEN-026` alone. The subscription *lifecycle* and *webhook* obligations are not keyed to
+it, because the directory exists while those operations do not: `INT-113` to `INT-115` wait on
+`control_plane.subscriptions.lifecycle` and `INT-116` on `control_plane.subscriptions.webhooks`, each a
+distinct artifact (section 6). Support access remains a separate capability with no service, and its
+rows stay SPECIFIED (section 6).
 
 `ARC-014` reports a verdict over the protected tree: every applicable clause must be declared by a
 live, non-skipped test, and `ARC-015` refuses an orphan test in a protected directory. Most evidence is
@@ -140,6 +144,82 @@ the migration-built schema.
 Applicable is not the same as schema-proven, and the map decides applicability from what the code
 implements, not from what a test finds convenient to cover.
 
+### 5.1 D2 applicability correction
+
+On 2026-09-13 a defect in the canonical map was corrected. Thirteen rows were keyed to
+`domains.organization`, or to the broad `schema.business` capability, although their register text
+names capabilities that do not exist yet. Creating the first business domain would therefore have
+demanded Results, Finance, Audit, Staff, Search, subscription-lifecycle and disaster-recovery evidence
+from the Organization slice. The correction re-keys or splits each row onto the capability its register
+text actually names, and adds the missing capabilities to section 6. `schema.business` is retained only
+where the row genuinely concerns the implemented business schema itself (`INT-108`, `INT-109`).
+
+No register row was edited, removed or weakened. Each row keeps its id and its authoritative source
+citation. Where one compound row covers independently activated capabilities, it was split into
+labelled clauses under section 2.1 and the label list is the canonical map. Each resulting clause
+preserves the original requirement in full.
+
+| Original row | Resulting mapping | Capability | Preservation |
+|---|---|---|---|
+| `TEN-015` | single row | `search.permission_aware` | unchanged |
+| `PRM-066` | single row | `people.staff_profile` | unchanged |
+| `PRM-068` | single row | `people.staff_profile` | unchanged |
+| `INT-107` | `results_and_scores_fk_protect`, `invoices_and_payments_fk_protect`, `audit_event_fk_protect` | `domains.results`, `domains.finance`, `observability.audit` | results, scores, invoices, payments and audit all covered |
+| `INT-108` | single row | `schema.business` | unchanged |
+| `INT-109` | single row | `schema.business` | unchanged |
+| `INT-110` | `academic_model_migration_safety`, `financial_model_migration_safety` | `domains.academics`, `domains.finance` | academic and financial models both covered |
+| `INT-112` | single row | `reference_data.school` | unchanged |
+| `INT-113` | single row | `control_plane.subscriptions.lifecycle` | unchanged |
+| `INT-114` | single row | `control_plane.subscriptions.lifecycle` | unchanged |
+| `INT-115` | single row | `control_plane.subscriptions.lifecycle` | unchanged |
+| `INT-116` | single row | `control_plane.subscriptions.webhooks` | unchanged |
+| `INT-117` | `dr_preserves_published_result`, `dr_preserves_financial_record` | `deployment.dr` with `domains.results` / `domains.finance` | published results and financial records both covered |
+| `PRM-062`, `PRM-063` | one rule, two ids | `control_plane.subscriptions.entitlements` | both remain fully covered |
+| `PRM-064` | single row | `control_plane.subscriptions.kill_switch` | unchanged |
+| `PRM-065` | single row | `control_plane.subscriptions.suspension_export` | unchanged |
+
+`PRM-067` and `PRM-069` stay on `domains.organization`, and `TEN-001`, `TEN-038`, `PRM-075` to
+`PRM-077`, `INT-111` and `SEC-065` are unchanged. Those are the rows genuinely due once an Organization
+domain exists, and the same change that introduces the domain owes their evidence.
+
+`INT-108` and `INT-109` are keyed to `schema.business`, the first migration module under `domains/`,
+replacing the earlier conjunction over every declared domain. That is the incremental semantic the ERD
+requires: the moment any business schema is implemented, the applicable portion of the committed
+ERD/constraint contract is testable and its integrity evidence becomes due. A later domain expands the
+evidence the same clauses cover; an unimplemented ERD section owes nothing, and no future domain is
+required for the rows to fire.
+
+`INT-112` is keyed to `reference_data.school`, a `symbol` capability, replacing the earlier
+three-foundation-domain conjunction. The shared-reference ownership obligation becomes due when a
+shared-reference model exists. `School` is the tenant-root shared reference (`../database/ERD.md` §1,
+`01-MODULE-BOUNDARIES.md` §12), the first such resource any implementation declares. Once due, the
+ownership duty covers every shared-reference model the implemented schema declares; it is not gated on
+an arbitrary collection of domains.
+
+`PRM-062` to `PRM-065` were keyed to a pre-existing `domains.subscriptions` capability, which detects a
+`domains/subscriptions/` package. No module tree declares such a package: the subscription module is
+`control_plane/subscriptions` (`01-MODULE-BOUNDARIES.md` §6). That mapping would have deferred the four
+rows permanently, and it was a latent build failure besides: a stray `domains/subscriptions/` package
+would have made the capability present with no clause referencing it, which `APP-001` refuses. The
+capability is removed and the rows are re-keyed to the control-plane artifacts that will implement each
+named property (`11-SUBSCRIPTIONS.md` §7, §8): `PRM-062` and `PRM-063` to
+`control_plane.subscriptions.entitlements`, `PRM-064` to `control_plane.subscriptions.kill_switch`, and
+`PRM-065` to `control_plane.subscriptions.suspension_export`. All three artifacts are absent, so the four
+rows stay SPECIFIED; the bare `control_plane` package, which does exist, does not make them due, and
+neither does a `domains/subscriptions/` package.
+
+The correction is held by eight hostile demonstrations in
+`tools/ci/selftest/test_hostile_changes.py` (`TestD2ApplicabilityCorrection`): an Organization
+activation cannot drag a future-domain obligation due; schema-integrity evidence becomes due with the
+first business migration and is not gated on the full future domain set; shared-reference ownership
+waits for a shared-reference resource rather than an arbitrary set of domains; a future obligation
+becomes due exactly when the real artifact its capability detects appears; subscription-lifecycle and
+webhook obligations follow their own control-plane artifacts rather than the bare `control_plane`
+package; the entitlement, kill-switch and suspension-export obligations follow their own control-plane
+artifacts rather than a domain-shaped `domains/subscriptions` package; a split clause cannot be
+discharged against a document while its sibling is still legitimately deferred; and an applicable clause
+cannot be parked on a document at all.
+
 ## 6. Deferred capabilities and their activation triggers
 
 Applicability is derived, so an absent capability is also a record of what becomes due when the
@@ -154,6 +234,16 @@ capability has substance, `APP-001` makes its clauses due and `ARC-014` demands 
 | `authorization.role_templates` | no `platform_core/authorization/role_templates.py` | the first role-template mutation service | `PRM-011:PRM-013` |
 | `storage.signed_urls`, `storage.classes` | no modules | the first signed-URL issuance or storage-class classification | `SEC-009`, `SEC-022:SEC-027`, `SEC-028:SEC-034`, `SEC-037:SEC-039`, `SEC-041` |
 | `jobs.authorization` | no `platform_core/jobs_authorization.py` | the first task that re-checks authorization | `PRM-060` |
+| `control_plane.subscriptions.lifecycle` | no `control_plane/subscriptions/lifecycle.py` | the first suspend, grace-expiry or trial-expiry operation (`11-SUBSCRIPTIONS.md` §5) | `INT-113`, `INT-114`, `INT-115` |
+| `control_plane.subscriptions.webhooks` | no `control_plane/subscriptions/webhooks.py` | the first signed subscription-provider webhook (`11-SUBSCRIPTIONS.md` §6) | `INT-116` |
+| `control_plane.subscriptions.entitlements` | no `control_plane/subscriptions/entitlements.py` | the first per-school module enable/disable and entitlement resolution (`11-SUBSCRIPTIONS.md` §8) | `PRM-062`, `PRM-063` |
+| `control_plane.subscriptions.kill_switch` | no `control_plane/subscriptions/kill_switch.py` | the platform-wide kill switch, the first step of entitlement resolution (`11-SUBSCRIPTIONS.md` §8) | `PRM-064` |
+| `control_plane.subscriptions.suspension_export` | no `control_plane/subscriptions/suspension_export.py` | the suspension-safe data-export request path (`11-SUBSCRIPTIONS.md` §7) | `PRM-065` |
+| `deployment.dr` | no `docs/deployment/runbooks/database-point-in-time-restore.md` | the database point-in-time restore runbook, a mandated pre-launch deliverable (`BACKUP-AND-DR.md` §10) | `INT-117.dr_preserves_published_result`, `INT-117.dr_preserves_financial_record` |
+| `search.permission_aware` | no `platform_core/search/` package | the first permission-aware search implementation (SEARCH) | `TEN-015` |
+| `people.staff_profile` | no `StaffProfile` defined in `domains/enrollment/models.py` | the `StaffProfile` model (`../database/ERD.md` §3) | `PRM-066`, `PRM-068` |
+| `schema.business` | no migration module under `domains/` | the first business migration; the applicable portion of the ERD/constraint contract becomes testable and expands with each implemented domain (`../database/ERD.md` §15/§16) | `TEN-001`, `INT-108`, `INT-109`, `INT-111` |
+| `reference_data.school` | no `School` defined in `domains/organization/models.py` | the shared-reference `School` model, the tenant root (`../database/ERD.md` §1, `01-MODULE-BOUNDARIES.md` §12) | `INT-112` |
 | `control_plane` support access | `control_plane/` now has substance through subscription billing, but no support-grant service exists | the first support-grant operation | the support-access rows listed under `identity.grants` |
 
 `TEN-026` is no longer deferred: the `control_plane` capability is present, and the reachability guard
@@ -164,8 +254,8 @@ where they overlap a named register row, the row's evidence is that test.
 **Support access is not implemented and carries no tenant access path.** ADR-0016 permits platform
 support to act on tenant data only through an explicit, reason-required, time-limited, MFA-protected,
 audited and visibly-indicated grant. No such grant entity, service or endpoint exists in Prompt 4, and
-the `control_plane` capability is absent, so its authorization, RLS and audit obligations stay
-SPECIFIED. When support functionality becomes operational, this map requires that the support grant
+the support-grant service within `control_plane` is absent, so its authorization, RLS and audit
+obligations stay SPECIFIED. When support functionality becomes operational, this map requires that the support grant
 does **not** inherit tenant standing: it is represented as an explicit control-plane record, the tenant
 action binds the RLS tenant context deliberately for the duration of the grant rather than deriving
 authority from the platform session, and every access is audited. That activation is an obligation of
