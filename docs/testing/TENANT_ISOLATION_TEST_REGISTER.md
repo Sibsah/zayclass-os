@@ -111,6 +111,7 @@ failure is unbounded: it crosses every tenant at once.
 | TEN-035 | Granting group access to a school produces an audit record visible to that school | ADR-0004 | ITG | Merge |
 | TEN-036 | A tenant cannot read another tenant's or the platform's audit events | `../architecture/10-AUDIT.md` §10, ADR-0007 | TEN | Merge |
 | TEN-037 | Redis holds no authorization decision and no database secret; a flushed or hostile Redis fails closed — re-authentication required, no grant inferred — and cache keys remain tenant-prefixed | `../architecture/03-TENANCY.md` §11, `../security/ASSUME-BREACH.md` §6, A-55, TEN-018 | TEN | Merge |
+| TEN-038 | A pending owner invitation, and the `SCHOOL_MEMBERSHIP` it activates, are bound to exactly one school. An invitation for one school cannot activate membership or authority in another, and a cross-tenant invitation reference is refused rather than resolved | ADR-0023 §3, `../architecture/03-TENANCY.md` §9 | TEN | Merge |
 
 `TEN-031` and `TEN-032` together encode the decision that group structure is not an access path
 (ADR-0004). It is counter-intuitive to an owner and it is the correct default: inheritance by hierarchy

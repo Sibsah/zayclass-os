@@ -42,11 +42,20 @@ erDiagram
     SCHOOL {
         uuid id PK
         uuid organization_id FK "nullable"
-        string name
+        string name "canonical official and display name"
         string slug UK
         string status
         string timezone
         string default_currency
+        string official_email
+        string official_phone
+        string official_website
+        string address_line_1
+        string address_line_2 "nullable"
+        string address_locality "city or town"
+        string address_region "state, province or region; nullable where not applicable"
+        string address_postal_code "nullable"
+        string address_country_code "ISO 3166-1 alpha-2"
     }
     CAMPUS {
         uuid id PK
@@ -69,6 +78,58 @@ erDiagram
         datetime effective_from
     }
 ```
+
+### School identity and contact versus school branding
+
+`MASTER_PRODUCT_SPEC.md` (SCHOOL BRANDING) lists the school's name, logo, motto, brand colours,
+address, phone, email, website and authorised signatures in one group. That grouping is about what a
+school owns and may configure, not about how the data is persisted, and the two concerns are separated
+here so the model does not inherit the list's shape by accident.
+
+- **Institutional identity and contact** live on `SCHOOL`: the canonical school name (`SCHOOL.name`,
+  which is both the official name and the ordinary display name), the official email, the official
+  phone, the official website, and the school's official school-level address. These are the school's
+  institutional contact data, not a person's, and not a credential.
+- **Branding and presentation assets** are `SCHOOL_BRAND`: the logo, motto and primary colour. Branding
+  does not carry the institutional contact fields, and contact fields are not moved into `SCHOOL_BRAND`
+  for convenience. `SCHOOL_BRAND` is the presentation layer that onboarding configures; `SCHOOL` is the
+  record the platform and other tenants' services identify the school by.
+
+There is one persisted school name. `SCHOOL.name` is the canonical official and display name, and no
+separate legal-name or trading-name field is defined, because no repository requirement establishes two
+independently meaningful names. If a later requirement does — for example a registered legal name that
+differs from the name a school trades under — it is added by its own recorded decision rather than
+anticipated as a second field now. `SCHOOL.slug` is not a name: it is the unique tenant-resolution
+identifier used for host/subdomain resolution (`platform_core/tenancy/resolution.py`), derived from the
+name when the school is created; changing the name does not silently change tenant resolution.
+
+Contact semantics that the model must preserve:
+
+- The official email is institutional contact data. It is not a login identity, not a `USER` account,
+  and not, by itself, an address that any authentication or password-recovery flow may trust.
+- The official phone is institutional contact data. It is not automatically an authentication or MFA
+  number, and no flow may derive an authentication factor from it without its own recorded decision.
+- The official website is stored normalised and validated when it is implemented; it is never treated as
+  a trusted redirect target.
+
+Address representation is deliberately compact and international-friendly for V1: address line(s),
+locality, an administrative region and a postal code that are optional where they do not apply, and an
+ISO 3166-1 alpha-2 country code. No Nigeria-specific field (state or local-government area) is globally
+mandatory, because the first market is Nigerian but the schema is not a Nigerian schema
+(INTERNATIONALIZATION; AS-01). This is not a general-purpose address subsystem, and none should be built
+until a requirement demands one. The `SCHOOL` address is the school's official institutional contact
+address; a `CAMPUS` may later carry its own contact details without changing the meaning of the school's
+address, and no campus contact model is built prematurely.
+
+These fields are tenant-scoped data: `SCHOOL` is the tenant root, so the fields above are isolated by the
+same tenant boundary as the rest of the row. They are ordinary institutional contact data rather than
+sensitive personal data, but classification for any artifact derived from them — notably authorised
+signatures and their scans, which are a document, storage and configuration concern under ADR-0014 and
+ADR-0022 rather than columns on `SCHOOL` — is assigned per class when that artifact is implemented.
+Authorised signatures and officials are not forced into the school's identity columns.
+
+This is the contract Prompt 8 (school onboarding and branding) must persist. Most of these columns do
+not exist yet, and this document does not claim otherwise.
 
 ```mermaid
 erDiagram

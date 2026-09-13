@@ -73,6 +73,7 @@ resolve to tests that exist and are not skipped.
 | SEC-062 | SMS OTP is refused as a primary MFA factor; password reset does not disable MFA; privileged MFA recovery is administrator-assisted, identity-verified and audited | `../architecture/04-AUTHENTICATION.md` §3, §8, A-52, A-53, `../security/ASSUME-BREACH.md` §8 | SEC | Release |
 | SEC-063 | WebAuthn / passkey schema is present in V1 on `USER_CREDENTIAL` / `MFA_FACTOR`; the factor may remain V2 | `../architecture/04-AUTHENTICATION.md` §3, `../security/ASSUME-BREACH.md` §8 | SEC | Release |
 | SEC-064 | Password reset, OTP / TOTP verify, invitation, public verification, messaging, exam delivery and export/search each have independent rate limits; exhausting one surface does not disable another | `../architecture/04-AUTHENTICATION.md` §7, A-54, `../security/ASSUME-BREACH.md` §9 | SEC | Release |
+| SEC-065 | An owner-invitation token is stored only as a keyed digest, is single-use, expiring and revocable, and refuses replay, wrong-recipient and post-revocation use with a non-disclosing response; issuance, acceptance, refusal and revocation produce security events | ADR-0023 §3, ADR-0020, `../architecture/04-AUTHENTICATION.md` §10 | SEC | Release |
 
 `SEC-015` includes timing deliberately. A uniform response body with a measurably different response time
 is still an enumeration oracle, and it is the version that survives code review.

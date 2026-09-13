@@ -1,9 +1,11 @@
 # Architecture Decision Records
 
-Status: **All twenty-two ADRs are Accepted.** ADR-0001 to ADR-0015 were Accepted on 2026-09-03 at
+Status: **All twenty-three ADRs are Accepted.** ADR-0001 to ADR-0015 were Accepted on 2026-09-03 at
 Architecture Phase sign-off (`../architecture/14-ACCEPTANCE-CRITERIA.md` §7). ADR-0016 to ADR-0022 were
 already Accepted, because they implement recorded product decisions PD-031 to PD-037 and did not depend on
-the phase gate.
+the phase gate. ADR-0023 is **Accepted** as explicit founder sign-off (2026-09-12) on the initial-owner
+provisioning and invitation trust-bootstrap decision for Prompt 8; it reaffirms ADR-0013 and ADR-0016 and
+amends neither.
 
 Accepted means binding: an implementation that contradicts one of these is wrong, and the remedy is a new
 superseding ADR rather than a divergent module. What sign-off did *not* do is make anything operational.
@@ -45,6 +47,7 @@ The spec requires this artifact: "Produce ADRs" (DEVELOPMENT RULE, item 3).
 | ADR-0020 | Transactional security notification with honest delivery state | Accepted (PD-036) |
 | ADR-0021 | Retention holds block erasure and destruction | Accepted (PD-035) |
 | ADR-0022 | Storage classification and per-class protection | Accepted (PD-037) |
+| ADR-0023 | Initial school owner provisioning and invitation trust bootstrap | Accepted (founder sign-off 2026-09-12) |
 
 ADR-0016 is Accepted, and the contradiction it once carried against `../database/ERD.md` is closed. The
 ADR required a separate platform principal type; the ERD had implemented a boolean discriminator, which

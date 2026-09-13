@@ -1603,10 +1603,10 @@ class TestUnclaimedAdrObligation:
         before = run_check(obligations.AdrVerificationCoverageCheck(), repo_copy)
         assert before.status is Status.PASSED, before.findings
 
-        (repo_copy / "docs" / "decisions" / "ADR-0023-new-decision.md").write_text(
+        (repo_copy / "docs" / "decisions" / "ADR-9001-new-decision.md").write_text(
             textwrap.dedent(
                 """\
-                # ADR-0023: A decision nobody wrote a register row for
+                # ADR-9001: A decision nobody wrote a register row for
 
                 Status: Accepted
 
@@ -1630,7 +1630,7 @@ class TestUnclaimedAdrObligation:
         after = run_check(obligations.AdrVerificationCoverageCheck(), repo_copy)
 
         assert after.status is Status.FAILED
-        assert "ADR-0023" in after.findings[0].render()
+        assert "ADR-9001" in after.findings[0].render()
         assert "no register row cites it" in after.findings[0].render()
 
     def test_adr_with_no_verification_section_also_fails(self, repo_copy: Path) -> None:
@@ -1640,8 +1640,8 @@ class TestUnclaimedAdrObligation:
         fifth must not inherit the exemption, because "this ADR has no verification bullets" would
         then pass as "this ADR is covered".
         """
-        (repo_copy / "docs" / "decisions" / "ADR-0024-silent.md").write_text(
-            "# ADR-0024: No verification section\n\nStatus: Accepted\n\n## Decision\n\nQuietly.\n",
+        (repo_copy / "docs" / "decisions" / "ADR-9002-silent.md").write_text(
+            "# ADR-9002: No verification section\n\nStatus: Accepted\n\n## Decision\n\nQuietly.\n",
             encoding="utf-8",
         )
 

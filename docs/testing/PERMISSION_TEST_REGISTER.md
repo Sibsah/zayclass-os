@@ -213,6 +213,24 @@ Two static counterparts are in `SECURITY_TEST_REGISTER.md` §8: `ARC-017` and `A
 properties against the migration graph at merge time, which catches the regression before a behavioural
 test has to.
 
+### 7.3 Initial owner bootstrap and provisioning
+
+ADR-0023 separates four trust events — control-plane provisioning, intended-owner authentication and
+invitation verification, tenant membership/authority establishment, and activation-code
+redemption/onboarding — and states that no event substitutes for another. These rows carry the
+authorization half. The tenant-boundary half is `TEN-038`, and the invitation-credential half is
+`SEC-065`.
+
+| ID | Obligation | Source | Category | Gate |
+|---|---|---|---|---|
+| PRM-075 | Owner authority is established only through an active `SCHOOL_MEMBERSHIP` and a `ROLE_ASSIGNMENT` carrying registered permission codenames. No `is_owner`/`is_admin` flag, Django `is_staff`/`is_superuser`, role-name comparison, activation-code possession, or platform permission confers tenant owner authority | ADR-0023 §4, ADR-0013 | PRM | Merge |
+| PRM-076 | Provisioning a school, and any pending owner invitation it creates, does not by itself create usable owner authority. Owner authority becomes exercisable only after the intended recipient authenticates and satisfies the invitation/identity-verification flow, and a `SupportAccessGrant` cannot create a school's first owner | ADR-0023 §2, §3, PD-040 | PRM | Merge |
+| PRM-077 | Redeeming a School Activation Code is authorization-neutral: it neither proves human identity nor creates `SCHOOL_MEMBERSHIP`, owner authority, `ROLE_ASSIGNMENT`, or platform standing, and a consumed, expired or revoked code cannot be redeemed again | ADR-0023 §5, PD-043, PD-044 | PRM | Merge |
+
+`PRM-075` and `PRM-076` are distinct: the first forbids a parallel authority representation, the second
+forbids provisioning from standing in for the human verification step. Implementing only one leaves the
+other reachable, and the reachable one is whichever the first implementation happened to skip.
+
 ## 8. Authentication-adjacent authorization
 
 Session and credential properties that gate authorization decisions. The full authentication register is

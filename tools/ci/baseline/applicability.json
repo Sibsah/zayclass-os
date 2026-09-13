@@ -540,6 +540,15 @@
     },
     {
       "ids": [
+        "TEN-038"
+      ],
+      "when": [
+        "domains.organization"
+      ],
+      "evidence": "tests/tenancy"
+    },
+    {
+      "ids": [
         "PRM-001"
       ],
       "when": [
@@ -894,6 +903,17 @@
     },
     {
       "ids": [
+        "PRM-075",
+        "PRM-076",
+        "PRM-077"
+      ],
+      "when": [
+        "domains.organization"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
         "INT-001:INT-023"
       ],
       "when": [
@@ -1226,6 +1246,15 @@
       ],
       "when": [
         "identity.authentication"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-065"
+      ],
+      "when": [
+        "domains.organization"
       ],
       "evidence": "tests/security"
     }

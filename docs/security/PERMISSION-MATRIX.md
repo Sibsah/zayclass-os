@@ -56,6 +56,42 @@ Branding note: a school may configure its own branding, and may not alter platfo
 attribution (PRODUCT IDENTITY). There is deliberately no permission for that; it is not a
 grantable capability.
 
+### 2.1 Prompt 8 canonical permissions, and the registry obligation they carry
+
+This subsection is the authoritative declaration of which `organization.*` permissions Prompt 8 (school
+onboarding and branding) requires, what each one means, where it belongs in the canonical permission
+architecture, and what is still missing. It is a documentation decision recorded 2026-09-12, not an
+implementation: **the runtime registry `platform_core/authorization/permissions.py` does not yet contain
+these codenames**, and this document must not be read as saying it does. Registering them — with the
+scope, sensitivity and step-up metadata declared here — and adding the tests that enforce them are
+explicit obligations of the Prompt 8A implementation/remediation pass. Until that code exists, these
+rows are *specified and unregistered*, and no check or reviewer may describe them as covered.
+
+The canonical set for Prompt 8 is:
+
+| Codename | Domain | Scope kind | Sensitivity | Meaning |
+|---|---|---|---|---|
+| `organization.view_school_profile` | organization | none | ordinary | Read the school's institutional identity, contact and branding as configured |
+| `organization.configure_school` | organization | none | `[M][U]` | Create or change the school's institutional identity and official contact data (`SCHOOL`: name, display name, official email, official phone, official website, official address) |
+| `organization.manage_branding` | organization | none | `[M][U]` | Create or change presentation branding (`SCHOOL_BRAND`: logo, motto, colours) |
+| `organization.complete_onboarding` | organization | none | `[M][U]` | Complete the onboarding workflow and transition the school out of its onboarding state |
+| `organization.manage_campus` | organization | campus | `[M][U]` | Create or mutate campuses; listed here for completeness of the §2 set, not required by Prompt 8 |
+
+Where these belong. Every codename above is a **tenant** permission in the `organization` domain,
+declared in that domain's `permissions.py` and resolved through the registry and policy layer like any
+other tenant permission (ADR-0013). None of them is a `platform.*` permission and none may appear in a
+platform role template. Provisioning itself remains a control-plane action: the already-registered
+`platform.provision_tenant` allows a `PLATFORM_PRINCIPAL` to create the school, and it confers no tenant
+data access and no owner authority (`../architecture/05-AUTHORIZATION.md` §9). Establishing the school's
+first owner is a separate trust event with its own decision (ADR-0023), and no permission in this table
+grants owner authority by itself.
+
+Relationship to §15. This subsection does not weaken §15's rule that the registry is the source of truth
+and this document is generated from and diffed against it. It records the gap that rule is meant to
+close: the codenames above are the canonical declarations the registry must match once Prompt 8 is
+implemented. The matrix's test rows (`PRM-010`, `PRM-011`) and the drift-prevention rows in §15 stay
+unsatisfied for these codenames until the Prompt 8A pass registers them.
+
 ## 3. Identity, roles and access administration
 
 | Permission | Scope | OWN | DIR | PRI | VP | ADM | HOD | TCH | BUR | HR | NAS | CON | PAR | STU |
