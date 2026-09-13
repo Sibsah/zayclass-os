@@ -133,9 +133,9 @@ list is a resource the parameterized pair will not cover.
 
 | Domain | Resources requiring the parameterized pair |
 |---|---|
-| organization | School, campus, session, term, department, class, arm, staff, role assignment |
-| academics | Subject, class-subject, teaching assignment, grading scale, assessment scheme |
-| enrollment | Student, enrollment, guardian, guardian relationship, promotion record |
+| organization | School, campus, SchoolBrand |
+| academics | session, term, department, class, arm, Subject, class-subject, teaching assignment, grading scale, assessment scheme |
+| enrollment | Student, enrollment, guardian, guardian relationship, promotion record, staff |
 | assessment | Assessment, score, score batch |
 | results | Result, result version, publication, amendment, broadsheet |
 | attendance | Attendance record, correction |
@@ -151,6 +151,17 @@ list is a resource the parameterized pair will not cover.
 | consent | Consent record |
 | analytics | Every read model |
 | restricted | Safeguarding concern, health record, restricted attachment, access grant |
+
+The `organization` row lists only that domain's resources. The academic-structure entities `session`,
+`term`, `department`, `class` and `arm` belong to `academics`
+(`../architecture/01-MODULE-BOUNDARIES.md` §5; `../database/ERD.md` §2), and the staff employment
+record (`staff`) belongs to `enrollment` (`../database/ERD.md` §3; `APPLICABILITY.md` §6). Listing
+them under their owning domain defers each obligation until that domain is present; it does not remove
+it. `role assignment` is not a business-domain resource at all: `ROLE_ASSIGNMENT` is a
+`platform_core/authorization` table, tenant-scoped by the membership-subquery RLS policy
+(`platform_core/tenancy/migrations/0002_row_level_security.py`), and its cross-tenant write obligation
+is `TEN-002` activated by the platform-core schema, exercised by `tests/tenancy/test_rls_postgres.py`.
+This registry lists business-domain resources only.
 
 The restricted row carries an extra condition: cross-tenant isolation must hold *and* the intra-tenant
 restricted-category controls must hold. `PRM-030` onward covers the second, and neither substitutes for
@@ -168,6 +179,7 @@ read model" in the `analytics` row is the one wildcard, and it covers every mode
 
 | Domain | Model | Why it is not tenant-owned |
 |---|---|---|
+| organization | Organization | The school group above `SCHOOL`. `../database/ERD.md` §1 defines no `school_id` on `ORGANIZATION`, and ADR-0004 makes group membership no access path to any school's data |
 
 ## 9. What this register does not cover
 
