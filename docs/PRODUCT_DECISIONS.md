@@ -342,3 +342,55 @@ stage's prerequisite holds and no check occupies that stage, `PRE-004` fails it.
 remain fail-closed. This refines PD-049's mechanism and preserves its conclusion: control-plane
 subscriptions are not a tenant-owned business domain and do not activate these obligations. Decided
 2026-09-12.
+
+PD-054
+ZayClass School Activation Codes are human-entered codes generated only by appropriately authorized
+ZayClass control-plane operators, for approved/provisioned institutional subscription contexts. The code
+is 20 significant random characters from the existing unambiguous CSPRNG alphabet (no `I`, `O`, `0` or
+`1`), displayed in five groups of four with four presentational hyphen separators: the canonical
+human-facing style is `XXXX-XXXX-XXXX-XXXX-XXXX`, which is 24 displayed glyphs but only 20 code
+characters. The separators are not code characters and are stripped by the existing normalisation.
+Entropy is 100 bits (20 x log2(32)). Generation remains CSPRNG-backed; the plaintext is displayed once at
+issuance and stored only as a keyed digest, exactly as established. A code may visually resemble a
+product/activation ID but must not be sequential, predictable, derived from school identity or
+subscription identifiers, or treated as an API/authentication key, and an operator cannot choose or
+compose the code manually. All PD-043 and PD-044 properties are preserved: CSPRNG generation, single use,
+expiry, revocation, atomic redemption, generic failure behaviour, and intended-school binding. Possession
+of a code proves no human identity and creates no SchoolMembership, owner authority, RoleAssignment, or
+platform/tenant standing (ADR-0023). Decided 2026-09-13.
+
+PD-055
+ZayClass institutional subscriptions may carry a purchased/approved student-capacity entitlement. The
+control plane records the school's licensed number of students (for example 1,000), and the school does
+not pay ZayClass again each time an individual student is registered; the charge is the agreed licensed
+quantity, not metered per-registration billing (PD-050). The entitlement is a commercial quantity held in
+the subscription/provisioning context. It is not tenant authorization, not a replacement for School
+scoping, not a reason to weaken row-level security, and not a student record; it does not authorise the
+Students domain, and no student record exists in Prompt 8. Appropriately authorized ZayClass
+control-plane operators may later increase or correct the licensed capacity so the school can register
+additional students. `Subscription.licensed_quantity` is the authoritative CURRENT effective capacity
+that future runtime enforcement reads directly; runtime consumers must not be required to sum the
+complete adjustment history to discover current capacity. `SUBSCRIPTION_CAPACITY_ADJUSTMENT` is immutable
+historical evidence explaining every supported change to that value, sufficient to explain or reconstruct
+the authorized changes. A supported capacity-changing operation must atomically lock/validate the
+subscription, create the immutable adjustment record, update `licensed_quantity` to the resulting
+effective value, and preserve the actor, timestamp, mandatory reason and provisioning/purchase context as
+applicable. A purchased capacity addition/extension (for example 1,000 + 300 -> 1,300, recorded as a
+delta) and a correction of an erroneous entitlement (for example 1,500 -> 1,400, recorded as a
+restatement with a mandatory reason) are distinct and must not be silently reinterpreted as each other; a
+correction is never recorded as a purchase. Actual consumption, enforcement and metering are deferred to
+the future Student/Enrollment implementation (PD-050); until then actual usage is unknown and must never
+be reported as a fabricated zero. A future reduction below actual active usage must never delete,
+deactivate, reassign or corrupt existing students; Student/Enrollment enforcement should prevent
+additional capacity-consuming registrations until the entitlement/usage is resolved. Decided 2026-09-13.
+
+PD-056
+Prompt 8 school branding exposes exactly two principal school colours for now: a primary colour and a
+secondary colour, stored independently as tenant values on `SCHOOL_BRAND`. Onboarding accepts each colour
+as RGB components (R, G and B integers limited to 0-255) with an immediate visible swatch, and the server
+validates them and normalises them losslessly to a canonical six-digit hexadecimal `#rrggbb` for
+persistence, CSS, reports and the PWA. School branding is tenant data and must not modify platform or
+legal branding. Exact school colours must not force inaccessible foreground/text combinations: rendering
+chooses or warns about an accessible foreground treatment and must not silently mutate the school's
+stored colours merely to achieve contrast. This is not a general tenant design-token or theme system.
+Decided 2026-09-13.

@@ -72,7 +72,7 @@ The canonical set for Prompt 8 is:
 | Codename | Domain | Scope kind | Sensitivity | Meaning |
 |---|---|---|---|---|
 | `organization.view_school_profile` | organization | none | ordinary | Read the school's institutional identity, contact and branding as configured |
-| `organization.configure_school` | organization | none | `[M][U]` | Create or change the school's institutional identity and official contact data (`SCHOOL`: name, display name, official email, official phone, official website, official address) |
+| `organization.configure_school` | organization | none | `[M][U]` | Create or change the school's institutional identity and official contact data (`SCHOOL`: name, which is the single canonical official and display name, official email, official phone, official website, official address) |
 | `organization.manage_branding` | organization | none | `[M][U]` | Create or change presentation branding (`SCHOOL_BRAND`: logo, motto, colours) |
 | `organization.complete_onboarding` | organization | none | `[M][U]` | Complete the onboarding workflow and transition the school out of its onboarding state |
 | `organization.manage_campus` | organization | campus | `[M][U]` | Create or mutate campuses; listed here for completeness of the §2 set, not required by Prompt 8 |
@@ -393,6 +393,7 @@ A completely separate namespace, on a separate principal type, in a separate pla
 | `platform.purge_tenant_data` **[M][U][R]** | Y | | |
 | `platform.manage_domains` **[M][U]** | Y | Y | |
 | `platform.manage_plans` **[M][U]** | Y | Y | |
+| `platform.adjust_subscription_entitlement` **[M][U][R]** | Y | Y | |
 | `platform.view_subscription_billing` **[M]** | Y | Y | O |
 | `platform.record_subscription_payment` **[M][U][R]** | Y | Y | |
 | `platform.verify_subscription_payment` **[M][U]** | Y | Y | |
@@ -432,6 +433,13 @@ The constraints that make this list safe:
    not claim a central audit record exists. `platform.verify_subscription_payment` is not `[R]`: a plain
    verification carries an optional note in `saas_payment.verification_note`, and rejection (also under
    that authority) requires one in the same column as deliberate friction.
+7. `platform.adjust_subscription_entitlement` is specified here but is **not yet in the runtime registry**
+   `platform_core/authorization/permissions.py`. Registering it (with this scope, sensitivity and step-up
+   metadata) and adding its tests are obligations of the implementation pass. It is the only authority
+   that changes a school's licensed student capacity (PD-055) and is distinct from `platform.manage_plans`
+   (global plan definitions), `platform.manage_feature_flags` (per-school module entitlement overrides)
+   and the payment authorities. Ordinary support standing must not hold it; it is reason-mandatory
+   because it changes a commercial entitlement that gates a school's ability to register students.
 
 Organization owner, for school groups, is a tenant role and not a platform role. Access to each
 member school is granted per school and is not inherited from group ownership (ADR-0004).

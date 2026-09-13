@@ -41,6 +41,7 @@ graph LR
     S --> U["UsageSnapshot"]
     S --> R["ReminderLog"]
     S --> EO["EntitlementOverride"]
+    S --> CA["SubscriptionCapacityAdjustment (PD-055)"]
 ```
 
 | Pricing model | Basis |
@@ -54,6 +55,17 @@ Entitlements are the bridge to feature flags: a plan grants module keys with opt
 feature, a beta — without inventing a bespoke plan per customer, which is what
 "Future modules and providers should not require school-specific backend code forks" (PD-026)
 demands.
+
+Student capacity is a separate commercial entitlement (PD-055). The licensed quantity a subscription
+records is the capacity the school purchased or was approved for, not metered usage, and the school is
+not charged per registration. Capacity changes are append-only and reason-mandatory under
+`platform.adjust_subscription_entitlement` (`../security/PERMISSION-MATRIX.md` §14): an
+addition/extension is recorded as a delta and a correction of an erroneous entitlement is recorded as a
+restatement, and the two are never silently interchanged. `Subscription.licensed_quantity` is the
+authoritative current effective capacity that runtime enforcement reads directly; the immutable
+adjustment rows explain that value rather than requiring a consumer to sum the history. `UsageSnapshot`
+remains the deferred seam through which Student/Enrollment will later supply an authoritative count
+(PD-050).
 
 ## 4. Metering
 

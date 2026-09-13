@@ -68,7 +68,8 @@ erDiagram
         uuid school_id FK
         string logo_key
         string motto
-        string primary_colour
+        string primary_colour "canonical #rrggbb"
+        string secondary_colour "canonical #rrggbb"
     }
     SCHOOL_CONFIGURATION_VERSION {
         uuid id PK
@@ -90,10 +91,11 @@ here so the model does not inherit the list's shape by accident.
   which is both the official name and the ordinary display name), the official email, the official
   phone, the official website, and the school's official school-level address. These are the school's
   institutional contact data, not a person's, and not a credential.
-- **Branding and presentation assets** are `SCHOOL_BRAND`: the logo, motto and primary colour. Branding
-  does not carry the institutional contact fields, and contact fields are not moved into `SCHOOL_BRAND`
-  for convenience. `SCHOOL_BRAND` is the presentation layer that onboarding configures; `SCHOOL` is the
-  record the platform and other tenants' services identify the school by.
+- **Branding and presentation assets** are `SCHOOL_BRAND`: the logo, motto, and the primary and
+  secondary colours. Branding does not carry the institutional contact fields, and contact fields are
+  not moved into `SCHOOL_BRAND` for convenience. `SCHOOL_BRAND` is the presentation layer that
+  onboarding configures; `SCHOOL` is the record the platform and other tenants' services identify the
+  school by.
 
 There is one persisted school name. `SCHOOL.name` is the canonical official and display name, and no
 separate legal-name or trading-name field is defined, because no repository requirement establishes two
@@ -111,6 +113,18 @@ Contact semantics that the model must preserve:
   number, and no flow may derive an authentication factor from it without its own recorded decision.
 - The official website is stored normalised and validated when it is implemented; it is never treated as
   a trusted redirect target.
+
+Colour representation and accessibility (PD-056):
+
+- `SCHOOL_BRAND.primary_colour` and `SCHOOL_BRAND.secondary_colour` are independent tenant values, and
+  exactly two principal colours exist for V1. The stored form is a canonical six-digit hexadecimal
+  `#rrggbb`. The onboarding surface accepts RGB components (integers limited to 0-255) with an immediate
+  visible swatch, and the server validates the components and normalises them losslessly to the canonical
+  form. Arbitrary tenant CSS is never stored or executed.
+- Exact school colours must not force inaccessible foreground/text combinations. Rendering chooses or
+  warns about an accessible foreground treatment according to the project's accessibility requirements;
+  it must not silently mutate the school's stored colours to achieve contrast. This is not a theme
+  engine.
 
 Address representation is deliberately compact and international-friendly for V1: address line(s),
 locality, an administrative region and a postal code that are optional where they do not apply, and an
@@ -989,6 +1003,7 @@ erDiagram
     SUBSCRIPTION ||--o{ SAAS_PAYMENT : "receives"
     SUBSCRIPTION ||--o{ SUBSCRIPTION_ACTIVATION_CODE : "authorises provisioning"
     SCHOOL ||--o{ SUBSCRIPTION_ACTIVATION_CODE : "intended for"
+    SUBSCRIPTION ||--o{ SUBSCRIPTION_CAPACITY_ADJUSTMENT : "capacity changed by"
     SUBSCRIPTION ||--o{ USAGE_SNAPSHOT : "metered by"
     SUBSCRIPTION ||--o{ REMINDER_LOG : "reminded via"
     PLAN {
@@ -1069,6 +1084,18 @@ erDiagram
         timestamp redeemed_at
         timestamp revoked_at
     }
+    SUBSCRIPTION_CAPACITY_ADJUSTMENT {
+        uuid id PK
+        uuid subscription_id FK
+        string kind "addition correction"
+        int previous_quantity
+        int delta "signed; additions/extensions only"
+        int corrected_quantity "nullable; corrections only"
+        uuid actor_id FK "PLATFORM_PRINCIPAL"
+        timestamp changed_at
+        string reason "**[R]** required"
+        uuid provisioning_context_id FK "nullable"
+    }
     USAGE_SNAPSHOT {
         uuid id PK
         uuid subscription_id FK
@@ -1114,10 +1141,38 @@ authentication credential (SUBSCRIPTIONS section 9).
 
 ### 10.3 Not yet built
 
-`USAGE_SNAPSHOT` and `REMINDER_LOG` remain in the target model but have no table in this tree.
-Metering is deferred (PD-050), so the platform reports the licensed quantity it knows and no active
-usage at all; it never reports a fabricated zero. Reminder delivery is likewise unimplemented and
-attests nothing.
+`USAGE_SNAPSHOT`, `REMINDER_LOG` and `SUBSCRIPTION_CAPACITY_ADJUSTMENT` remain in the target model but
+have no table in this tree. Metering is deferred (PD-050), so the platform reports the licensed quantity
+it knows and no active usage at all; it never reports a fabricated zero. Reminder delivery is likewise
+unimplemented and attests nothing.
+
+### 10.4 Student-capacity entitlement (PD-055)
+
+`SUBSCRIPTION.licensed_quantity` is the school's effective licensed student capacity: a commercial
+entitlement recorded in the provisioning/subscription context, not tenant authorization and not a
+student record. A school buys capacity once (for example 1,000) and is not charged per registration;
+`SUBSCRIPTION_PERIOD.licensed_quantity` snapshots the quantity for each billed term. Capacity may later
+be increased or corrected by an operator holding `platform.adjust_subscription_entitlement`
+(`../security/PERMISSION-MATRIX.md` §14), a sensitive, step-up, reason-mandatory action.
+
+The authoritative record is append-only and immutable: each change preserves the previous effective
+capacity, the added delta or the corrected capacity, the actor, the timestamp, the required reason and
+the associated provisioning context. `SUBSCRIPTION.licensed_quantity` is the authoritative current
+effective value that future runtime enforcement reads directly; the adjustment rows are historical
+evidence explaining the value, and a consumer must not be required to sum the complete history to
+discover current capacity. A supported change atomically locks/validates the subscription, creates the
+immutable adjustment row, and updates `licensed_quantity` to the resulting effective value; it is never
+an unaudited overwrite. An addition/extension and a correction of an erroneous entitlement are distinct
+kinds and are not silently converted into each other, and a correction (for example 1,500 -> 1,400) is
+never recorded as a purchase. When the append-only audit kernel is installed, every change is also
+written to it; until then the reason is stored on the adjustment row, exactly as the `SAAS_PAYMENT`
+reasons are (section 10.1).
+
+Consumption and enforcement are not implemented. Prompt 8 records the entitlement only; the platform
+reports the licensed quantity it knows and never a fabricated usage figure (PD-050). Once
+Student/Enrollment exists, a reduction below current usage must not delete, deactivate, reassign or
+corrupt existing students: the safe behaviour is to block further capacity-consuming registrations while
+preserving existing records and requiring an entitlement resolution (PD-055).
 
 ## 11. Control plane: support access
 
