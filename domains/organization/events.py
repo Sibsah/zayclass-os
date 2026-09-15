@@ -27,6 +27,7 @@ ACCEPTED = "owner_invitation.accepted"
 REFUSED = "owner_invitation.refused"
 REVOKED = "owner_invitation.revoked"
 ONBOARDED = "school.onboarding_completed"
+ACTIVATION_REDEEMED = "school.activation_redeemed"
 
 
 @dataclass(frozen=True, slots=True)

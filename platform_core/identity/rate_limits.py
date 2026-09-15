@@ -51,6 +51,19 @@ class RateLimitKey:
         """Recovery-code use is a separate surface from reset request and reset completion."""
         return f"{self.prefix}:rl:recovery:{account}"
 
+    def for_activation(self, *, school_id: UUID | None, account: str) -> str:
+        """Activation-code redemption is its own surface, keyed by the bound school and account.
+
+        A dedicated namespace keeps a burst of failed provisioning codes from locking out login, and
+        carries no part of the code itself.
+        """
+        tenant = str(school_id) if school_id is not None else "global"
+        return f"{self.prefix}:rl:activation:{tenant}:{account}"
+
+    def for_activation_source(self, *, address: str) -> str:
+        """Cross-tenant source-address key for activation attempts by one origin."""
+        return f"{self.prefix}:rl:activation-source:{address}"
+
 
 @dataclass(frozen=True, slots=True)
 class LimitStatus:

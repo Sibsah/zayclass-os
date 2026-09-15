@@ -25,8 +25,11 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Protocol, cast
+from urllib.parse import urlsplit
 from uuid import UUID
 
+from django.conf import settings  # type: ignore[import-untyped]
 from django.core.exceptions import ValidationError  # type: ignore[import-untyped]
 from django.core.validators import validate_email  # type: ignore[import-untyped]
 from django.db import IntegrityError, connection, transaction  # type: ignore[import-untyped]
@@ -49,8 +52,14 @@ from domains.organization.tokens import (
 )
 from platform_core.authorization.models import Role, RoleAssignment
 from platform_core.authorization.policies import Principal
-from platform_core.common.errors import ConflictError, ForbiddenError, NotFoundError
+from platform_core.common.errors import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    RateLimitedError,
+)
 from platform_core.identity.models import SchoolMembership, User
+from platform_core.identity.rate_limits import LimitStatus, RateLimiter, RateLimitKey
 from platform_core.tenancy.context import (
     RLS_SESSION_SETTING,
     TenantContext,
@@ -79,6 +88,35 @@ _INVALID_INVITATION = "invitation is invalid"
 # (reactivation is a deliberate platform action, not a side effect).
 _ONBOARDING_COMPLETE_SOURCES = frozenset({School.Status.PROVISIONED, School.Status.ONBOARDING})
 
+# Activation-code redemption moves a freshly provisioned school into Onboarding. A school that has
+# already left Provisioned is not redeemed a second time: the retry after a lost response reads the
+# durable state instead of consuming another code. A school that has left the onboarding path entirely
+# (Past due, Suspended, Cancelled) is refused, because returning to Onboarding is a deliberate platform
+# action and never a side effect of presenting a provisioning code.
+_ACTIVATION_SOURCES = frozenset(
+    {School.Status.PROVISIONED, School.Status.ONBOARDING, School.Status.ACTIVE}
+)
+
+# The activation surface is bounded per (school, account) and, when the deployment supplies one, per
+# source address. A policy value read through a helper, not a literal in the service body, so an
+# operator changes it with a setting and tests drive it without a shared store.
+DEFAULT_ACTIVATION_ATTEMPT_LIMIT = 5
+DEFAULT_ACTIVATION_ATTEMPT_WINDOW = timedelta(minutes=15)
+
+
+def _activation_attempt_limits() -> tuple[int, timedelta]:
+    limit = int(
+        getattr(settings, "SCHOOL_ACTIVATION_ATTEMPT_LIMIT", DEFAULT_ACTIVATION_ATTEMPT_LIMIT)
+    )
+    window_seconds = int(
+        getattr(
+            settings,
+            "SCHOOL_ACTIVATION_ATTEMPT_WINDOW_SECONDS",
+            int(DEFAULT_ACTIVATION_ATTEMPT_WINDOW.total_seconds()),
+        )
+    )
+    return limit, timedelta(seconds=window_seconds)
+
 
 @dataclass(frozen=True, slots=True)
 class ProvisionedSchool:
@@ -103,6 +141,58 @@ class SchoolProfileView:
 
     school: School
     brand: SchoolBrand | None
+
+
+class ActivationRedemption(Protocol):
+    """The redemption outcome as this domain sees it. The control plane owns the concrete row."""
+
+    @property
+    def subscription_id(self) -> UUID: ...
+
+    @property
+    def school_id(self) -> UUID: ...
+
+    @property
+    def plan_id(self) -> UUID: ...
+
+    @property
+    def already_redeemed(self) -> bool: ...
+
+
+class ActivationCodeRedeemer(Protocol):
+    """The single control-plane capability this domain consumes, injected as a port.
+
+    Defined here, at the domain that needs it, so the dependency points outward from the domain and the
+    domain does not import the control plane. The composition root supplies Prompt 7's
+    ``redeem_activation_code`` unchanged; its security logic is not duplicated here.
+    """
+
+    def __call__(
+        self,
+        code: str,
+        *,
+        now: datetime,
+        expected_school_id: UUID | None = ...,
+        redeemed_by_user_id: UUID | None = ...,
+    ) -> ActivationRedemption: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ActivationView:
+    """Where a bound school sits on the activation path, and whether a code can still be redeemed."""
+
+    school: School
+    onboarding: bool
+    active: bool
+    can_redeem: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ActivationOutcome:
+    """The result of a redemption attempt: the school, and whether it was already past Provisioned."""
+
+    school: School
+    already_onboarded: bool
 
 
 def _normalise_email(value: str) -> str:
@@ -180,15 +270,18 @@ def _issue_pending_invitation(
 ) -> OwnerInvitation:
     try:
         with transaction.atomic():
-            return OwnerInvitation.objects.create(
-                school_id=school_id,
-                recipient_email=recipient_email,
-                token_hash=invitation_token_digest(token),
-                status=OwnerInvitation.Status.PENDING,
-                created_at=now,
-                expires_at=expires_at,
-                issued_by=issued_by,
-                issued_reason=issued_reason,
+            return cast(
+                OwnerInvitation,
+                OwnerInvitation.objects.create(
+                    school_id=school_id,
+                    recipient_email=recipient_email,
+                    token_hash=invitation_token_digest(token),
+                    status=OwnerInvitation.Status.PENDING,
+                    created_at=now,
+                    expires_at=expires_at,
+                    issued_by=issued_by,
+                    issued_reason=issued_reason,
+                ),
             )
     except IntegrityError as exc:
         raise ConflictError("a pending invitation already exists for this school") from exc
@@ -340,10 +433,11 @@ def revoke_owner_invitation(
     if not reason:
         raise ConflictError("a typed reason is required to revoke an invitation")
     with transaction.atomic(), _platform_write_scope(school_id):
-        invitation = (
+        invitation = cast(
+            OwnerInvitation | None,
             OwnerInvitation.objects.select_for_update()
             .filter(school_id=school_id, id=invitation_id)
-            .first()
+            .first(),
         )
         if invitation is None:
             raise NotFoundError("not found")
@@ -385,7 +479,7 @@ def _pending_invitation_for_token(
     )
     if lock:
         queryset = queryset.select_for_update()
-    invitation = queryset.first()
+    invitation = cast(OwnerInvitation | None, queryset.first())
     if invitation is None or invitation.school_id != school_id:
         return None
     return invitation
@@ -543,6 +637,54 @@ def _email(value: str) -> str:
     return candidate
 
 
+def _name(value: str) -> str:
+    """The one canonical official/display name. It is required and never blank.
+
+    ``slug`` is not derived here and is not a parameter of ``configure_school``, so renaming a school
+    can never silently rewrite the URL identity tenant resolution depends on.
+    """
+    candidate = value.strip()
+    if candidate == "":
+        raise ConflictError("school name is required")
+    if len(candidate) > 255:
+        raise ConflictError("school name is too long")
+    return candidate
+
+
+# Contact data, not an authentication factor: the phone is validated as a dialable string and nothing
+# in this module treats it as an MFA or recovery identity.
+_ALLOWED_PHONE_CHARACTERS = frozenset("0123456789+ ()-.")
+
+
+def _phone(value: str) -> str:
+    candidate = value.strip()
+    if candidate == "":
+        return ""
+    if len(candidate) > 32:
+        raise ConflictError("official phone is too long")
+    if not any(character.isdigit() for character in candidate):
+        raise ConflictError("official phone must contain at least one digit")
+    if any(character not in _ALLOWED_PHONE_CHARACTERS for character in candidate):
+        raise ConflictError("official phone contains characters that are not dialable")
+    return candidate
+
+
+def _website(value: str) -> str:
+    """A committable contact URL. Only an absolute ``http``/``https`` URL is accepted.
+
+    A scheme such as ``javascript:`` or ``data:`` is refused rather than stored, so the value cannot be
+    replayed into a browser as script, and a relative or scheme-less value is refused because it is not
+    a URL this system can commit to.
+    """
+    candidate = value.strip()
+    if candidate == "":
+        return ""
+    parts = urlsplit(candidate)
+    if parts.scheme.lower() not in ("http", "https") or not parts.netloc:
+        raise ConflictError("official website must be an absolute http or https URL")
+    return candidate
+
+
 def _colour(value: str) -> str:
     try:
         return normalise_colour(value)
@@ -586,13 +728,13 @@ def configure_school(
     authorize_tenant(principal, _CONFIGURE_SCHOOL, object_school_id=school_id, now=now)
     updates: dict[str, object] = {}
     if name is not None:
-        updates["name"] = name
+        updates["name"] = _name(name)
     if official_email is not None:
         updates["official_email"] = _email(official_email)
     if official_phone is not None:
-        updates["official_phone"] = official_phone.strip()
+        updates["official_phone"] = _phone(official_phone)
     if official_website is not None:
-        updates["official_website"] = official_website.strip()
+        updates["official_website"] = _website(official_website)
     if address_line_1 is not None:
         updates["address_line_1"] = address_line_1.strip()
     if address_line_2 is not None:
@@ -606,7 +748,7 @@ def configure_school(
     if address_country_code is not None:
         updates["address_country_code"] = _country_code(address_country_code)
     with transaction.atomic():
-        school = School.objects.select_for_update().get(id=school_id)
+        school = cast(School, School.objects.select_for_update().get(id=school_id))
         for field, value in updates.items():
             setattr(school, field, value)
         if updates:
@@ -640,7 +782,10 @@ def manage_branding(
     if secondary_colour is not None:
         updates["secondary_colour"] = _colour(secondary_colour)
     with transaction.atomic():
-        brand = SchoolBrand.objects.select_for_update().filter(school_id=school_id).first()
+        brand = cast(
+            SchoolBrand | None,
+            SchoolBrand.objects.select_for_update().filter(school_id=school_id).first(),
+        )
         if brand is None:
             brand = SchoolBrand(school_id=school_id)
         for field, value in updates.items():
@@ -656,7 +801,7 @@ def complete_onboarding(
     school_id = require_tenant().school_id
     authorize_tenant(principal, _COMPLETE_ONBOARDING, object_school_id=school_id, now=now)
     with transaction.atomic():
-        school = School.objects.select_for_update().get(id=school_id)
+        school = cast(School, School.objects.select_for_update().get(id=school_id))
         if school.status not in _ONBOARDING_COMPLETE_SOURCES:
             raise ConflictError("school is not in the onboarding state")
         school.status = School.Status.ACTIVE
@@ -672,3 +817,135 @@ def complete_onboarding(
         reason="onboarding_complete",
     )
     return school
+
+
+# --------------------------------------------------------------------------------------------------
+# Activation-code redemption (tenant-plane, PROVISIONED -> ONBOARDING)
+# --------------------------------------------------------------------------------------------------
+
+
+def _activation_account(principal: Principal) -> str:
+    user = principal.user
+    return _normalise_email(user.email) if user is not None else "unknown"
+
+
+def _assert_allowed(status: LimitStatus) -> None:
+    if not status.allowed:
+        raise RateLimitedError(
+            "activation is temporarily unavailable",
+            retry_after_seconds=status.retry_after_seconds,
+        )
+
+
+def _consume_activation_attempt(
+    limiter: RateLimiter,
+    keys: RateLimitKey,
+    *,
+    school_id: UUID | None,
+    account: str,
+    source_address: str,
+    now: datetime,
+) -> None:
+    """Consume one attempt on the activation surface, keyed by school+account and, if known, source.
+
+    The plaintext code is never part of a key or a log line. Rate limiting is a separate gate applied
+    after authorization, never a substitute for it: an authenticated principal still has to hold the
+    permission and pass every other layer before a counter is touched.
+    """
+    limit, window = _activation_attempt_limits()
+    _assert_allowed(
+        limiter.hit(
+            keys.for_activation(school_id=school_id, account=account),
+            limit=limit,
+            window=window,
+            now=now,
+        )
+    )
+    if source_address:
+        _assert_allowed(
+            limiter.hit(
+                keys.for_activation_source(address=source_address),
+                limit=limit,
+                window=window,
+                now=now,
+            )
+        )
+
+
+def activation_view(principal: Principal, *, now: datetime) -> ActivationView:
+    """Read where the bound school sits on the activation path.
+
+    This is the durable read a client uses after a lost redemption response, so a retry never has to
+    consume a second code to learn the outcome. It is authorized by the ordinary profile-read
+    permission and discloses only the bound school's lifecycle state.
+    """
+    school_id = require_tenant().school_id
+    authorize_tenant(principal, _VIEW_PROFILE, object_school_id=school_id, now=now)
+    school = School.objects.get(id=school_id)
+    return ActivationView(
+        school=school,
+        onboarding=school.status in {School.Status.ONBOARDING, School.Status.ACTIVE},
+        active=school.status == School.Status.ACTIVE,
+        can_redeem=school.status == School.Status.PROVISIONED,
+    )
+
+
+def redeem_school_activation(
+    principal: Principal,
+    *,
+    code: str,
+    redeem: ActivationCodeRedeemer,
+    limiter: RateLimiter,
+    keys: RateLimitKey,
+    now: datetime,
+    source_address: str = "",
+    events_sink: SecurityEventSink | None = None,
+) -> ActivationOutcome:
+    """Redeem a School Activation Code and move the bound school Provisioned -> Onboarding.
+
+    Authorization runs in full before any row is read: authentication, the resolved tenant, an active
+    membership, the canonical ``organization.complete_onboarding`` codename, and its [M][U] markers.
+    The redemption is then bound to the server-derived school through ``expected_school_id``; no body or
+    query field can name another school.
+
+    The lock on the school row and the code's own ``select_for_update`` sit inside one transaction, so
+    two concurrent redemptions produce one transition. A school already past Provisioned is returned
+    unchanged without consuming a code, which is what makes the retry after a lost response safe. A
+    failure propagates out of the transaction, so no partial state is committed. Atomicity is
+    transactional, not distributed across processes.
+    """
+    school_id = require_tenant().school_id
+    authorize_tenant(principal, _COMPLETE_ONBOARDING, object_school_id=school_id, now=now)
+    with transaction.atomic():
+        school = School.objects.select_for_update().get(id=school_id)
+        if school.status not in _ACTIVATION_SOURCES:
+            raise ConflictError("school cannot be activated from its current state")
+        if school.status != School.Status.PROVISIONED:
+            return ActivationOutcome(school=school, already_onboarded=True)
+        _consume_activation_attempt(
+            limiter,
+            keys,
+            school_id=school_id,
+            account=_activation_account(principal),
+            source_address=source_address,
+            now=now,
+        )
+        redeem(
+            code,
+            now=now,
+            expected_school_id=school_id,
+            redeemed_by_user_id=principal.user.id if principal.user is not None else None,
+        )
+        school.status = School.Status.ONBOARDING
+        school.save(update_fields=["status"])
+    events.emit(
+        events_sink,
+        events.ACTIVATION_REDEEMED,
+        occurred_at=now,
+        school_id=school_id,
+        actor_kind="tenant",
+        actor_id=principal.user.id if principal.user else None,
+        entity_id=school.id,
+        reason="activation_code_redeemed",
+    )
+    return ActivationOutcome(school=school, already_onboarded=False)

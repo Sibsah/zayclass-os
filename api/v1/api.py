@@ -6,6 +6,7 @@ from django.http import HttpRequest  # type: ignore[import-untyped]
 from ninja import NinjaAPI
 
 from api.v1.endpoints.auth import router as auth_router
+from api.v1.endpoints.organization import router as organization_router
 from config.errors import configure_api
 
 tenant_api = NinjaAPI(
@@ -17,6 +18,7 @@ tenant_api = NinjaAPI(
 )
 configure_api(tenant_api)
 tenant_api.add_router("/auth", auth_router)
+tenant_api.add_router("/organization", organization_router)
 
 
 @tenant_api.get("/meta", auth=None)
