@@ -394,3 +394,46 @@ legal branding. Exact school colours must not force inaccessible foreground/text
 chooses or warns about an accessible foreground treatment and must not silently mutate the school's
 stored colours merely to achieve contrast. This is not a general tenant design-token or theme system.
 Decided 2026-09-13.
+
+PD-057
+A School may have multiple legitimate Owners. Owner is a high-privilege TENANT role and never means
+`PLATFORM_PRINCIPAL`; there is no permanent exactly-one-owner model, and ownership is expressed only
+through the normal `SchoolMembership` -> `RoleAssignment` -> canonical permissions path, never through an
+`is_owner`/`is_admin` flag, Django `is_staff`/`is_superuser`, a role-name comparison, or possession of a
+School Activation Code (ADR-0023). Ordinary Administrator role assignment must never be able to create an
+Owner: creating a co-owner or transferring ownership is a distinct high-risk governance workflow in which
+an existing authorized Owner initiates the change for an intended person, the operation requires MFA and
+fresh step-up/recent authentication plus a mandatory reason, the intended incoming Owner verifies their
+identity and explicitly accepts, only then does Owner authority become usable, and a durable
+audit/security event and the appropriate notifications are produced. Ownership transfer must not be
+implemented as an unprotected `assign Owner -> remove old Owner` sequence; the outgoing Owner is demoted
+or removed only through an explicit, transactionally safe governance action of that workflow. Once a
+School has completed initial owner bootstrap and has at least one active accepted Owner, ordinary tenant
+role-management operations must not leave the School with zero active accepted Owners: the last active
+Owner cannot revoke their own final Owner assignment, be removed, or be demoted through ordinary Admin
+role management unless another accepted active Owner exists. Holding `authorization.manage_roles` through
+a custom role is not Owner governance identity, does not make that role an Owner, and does not substitute
+for this invariant. During initial PROVISIONED/onboarding bootstrap, ADR-0023 governs the transition from
+no established Owner to the first accepted Owner. Exceptional recovery where all legitimate Owners have
+lost access is a separate future high-assurance recovery process; ordinary support, support
+impersonation, and Activation Code possession are never an automatic ownership-recovery mechanism. An
+authorized Owner may delegate the normal Administrator role and permitted operational roles to an
+existing appropriate School member, but an Administrator does not automatically receive Owner governance
+authority, ownership-transfer authority, `platform.*` authority, ZayClass SaaS entitlement authority,
+standing restricted safeguarding/health access, or every high-risk financial permission. Routine tenant
+finance operations remain delegable to appropriately authorized Bursar/Accountant/Admin roles according
+to the finance permission model; higher-risk finance capabilities - payment/provider/bank configuration,
+void/reversal/refund-like actions, high-value expense approval above a configured threshold,
+approval-limit changes, and particularly sensitive financial exports - require explicit high-risk
+permission and workflow treatment rather than automatic Admin membership. ZayClass SaaS subscription
+entitlement stays separate: `platform.adjust_subscription_entitlement` is control-plane authority and can
+never be granted by a tenant Owner or Administrator. Sensitive role/permission changes use the
+already-specified MFA, fresh step-up/recent-authentication, mandatory-reason, audit/security-evidence and
+affected-user/owner notification controls; important `RoleAssignment`s are revoked or ended, never
+silently hard-deleted, and historical privilege-change evidence must remain interpretable after a role is
+renamed. The delegation ceiling that governs ordinary delegation - target permissions and target scope
+must be subsets of both the grantor's effective permissions and the grantor's explicitly delegable
+permissions/scope, and the check is evaluated for every permission in a role bundle and never bypassed by
+a role name or template - is recorded as a clarification of ADR-0013 in ADR-0024. Role-management runtime
+functionality does not exist yet; this decision records the required semantics and does not claim
+implementation. Decided 2026-09-15.

@@ -107,9 +107,19 @@ Consequences:
 - A role assignment may itself carry a scope: "HOD of Sciences" is the HOD role assigned
   with department scope, not a separate role type.
 
-Job titles are display metadata. This is what "Do not derive authorization merely from
-job-title strings" means in practice, and it is the difference between a configurable
-platform and a Nigerian-school-shaped hard-coding.
+Job titles are display metadata. This is what "Do not derive authorization merely from job-title strings"
+means in practice, and it is the difference between a configurable platform and a Nigerian-school-shaped
+hard-coding.
+
+Delegation follows the same principle, and ADR-0024 states the ceiling that keeps a role from being a
+bypass: an ordinary role or permission may be delegated only when the target permissions are a subset of
+both the grantor's effective permissions and the grantor's explicitly delegable permissions, and the
+target scope is a subset of the grantor's authorized scope. The test is evaluated for every permission in
+a role bundle, and a role name, a shipped template or a custom role never bypasses it. Possessing a
+permission is not the same as being allowed to delegate it; capabilities such as creating or transferring
+an Owner, `platform.*` authority and standing restricted-category access use their own governance path
+instead. Multiple owners are multiple ordinary assignments on one membership, and ADR-0024 records the
+last-owner invariant that ordinary role management must not leave a school with zero accepted owners.
 
 ## 5. Scopes
 
@@ -205,6 +215,19 @@ alongside platform support grants.
 The reasoning matters for support: an owner told they have "full visibility" will ask why a
 private staff thread is unreadable. The answer is a recorded product decision, not a support
 improvisation.
+
+A school may have multiple owners (PD-057). Each is an ordinary tenant principal holding the owner role
+through an active `SCHOOL_MEMBERSHIP` and a `ROLE_ASSIGNMENT` of registered codenames; there is no
+exactly-one-owner constraint and no owner flag. Creating a co-owner or transferring ownership is a
+distinct high-risk governance workflow — an existing authorized owner, MFA, fresh step-up, a mandatory
+reason, the incoming owner's explicit acceptance, an audit event and notification — and is never reachable
+through ordinary Administrator role assignment or an unprotected assign-then-remove sequence. Once a school
+has an accepted active owner, ordinary role management must not leave it with zero accepted owners; the
+last active owner cannot revoke, be removed or be demoted by ordinary admin role management unless another
+accepted owner exists, and a custom role holding `authorization.manage_roles` is not owner governance
+identity. Exceptional recovery when every legitimate owner has lost access is a separate future
+high-assurance process, never ordinary support, support impersonation or an activation code (ADR-0024;
+ADR-0023 §6).
 
 ## 9. Platform support access
 

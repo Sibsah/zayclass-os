@@ -232,6 +232,7 @@ capability has substance, `APP-001` makes its clauses due and `ARC-014` demands 
 | `identity.grants` | no `platform_core/identity/grants.py` | the first grant-issuing service | `TEN-029`, `TEN-030`, `TEN-035`, `PRM-048`, `PRM-050:PRM-055`, `PRM-074` |
 | `cache.redis` | no `platform_core/cache/redis.py` | the first cache used for anything but a tenant-prefixed key | `TEN-037` |
 | `authorization.role_templates` | no `platform_core/authorization/role_templates.py` | the first role-template mutation service | `PRM-011:PRM-013` |
+| `authorization.role_assignment` | no `assign_role`, `revoke_role` or `transfer_ownership` defined in `platform_core/authorization/services.py` | the first role-assignment, revocation or ownership-transfer service (ADR-0024; PD-057) | `PRM-078`, `PRM-079`, `PRM-080` |
 | `storage.signed_urls`, `storage.classes` | no modules | the first signed-URL issuance or storage-class classification | `SEC-009`, `SEC-022:SEC-027`, `SEC-028:SEC-034`, `SEC-037:SEC-039`, `SEC-041` |
 | `jobs.authorization` | no `platform_core/jobs_authorization.py` | the first task that re-checks authorization | `PRM-060` |
 | `control_plane.subscriptions.lifecycle` | no `control_plane/subscriptions/lifecycle.py` | the first suspend, grace-expiry or trial-expiry operation (`11-SUBSCRIPTIONS.md` §5) | `INT-113`, `INT-114`, `INT-115` |
@@ -266,7 +267,10 @@ operational.
 the only mutations in the tree are in tests and migrations. The RLS policy on `role` was nonetheless
 hardened so a tenant-bound session cannot mutate a system template even through raw SQL. When a
 role-template mutation service is implemented, its permission, scope and audit obligations activate
-with it (`PRM-011:PRM-013`).
+with it (`PRM-011:PRM-013`). Role **assignment**, revocation and owner governance are likewise absent:
+ADR-0024 records the delegation ceiling and PD-057's owner-governance constraints, and the
+`authorization.role_assignment` capability keeps `PRM-078`, `PRM-079` and `PRM-080` SPECIFIED until that
+service and its ownership-transfer path exist.
 
 ## 7. What this document is not
 

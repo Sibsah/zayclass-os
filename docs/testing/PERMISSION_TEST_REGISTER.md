@@ -231,6 +231,20 @@ authorization half. The tenant-boundary half is `TEN-038`, and the invitation-cr
 forbids provisioning from standing in for the human verification step. Implementing only one leaves the
 other reachable, and the reachable one is whichever the first implementation happened to skip.
 
+### 7.4 Role-delegation ceiling and owner governance
+
+ADR-0024 amends ADR-0013's delegation rule from a single permission to a per-permission subset test over a
+whole role bundle, and records PD-057's owner-governance constraints: multiple owners, co-owner/ownership
+transfer as a distinct governance workflow, and the last-owner invariant. These rows carry those
+obligations; the delegation service, the transfer workflow and the delegable-permission metadata do not
+exist yet, and this section is a specification rather than a claim of coverage.
+
+| ID | Obligation | Source | Category | Gate |
+|---|---|---|---|---|
+| PRM-078 | A role may be assigned only when every permission it contains is within the grantor's effective permissions, within the grantor's explicitly delegable permissions, and within the grantor's authorized scope; a role name, shipped template or custom role does not bypass the test, and an Administrator cannot assign the Owner role or a capability reserved to a dedicated governance path | ADR-0024 §1, §2, ADR-0013, PD-057 | PRM | Merge |
+| PRM-079 | Creating a co-owner or transferring ownership requires an existing authorized Owner, MFA, fresh step-up, a mandatory reason, the intended incoming Owner's explicit acceptance, and a durable audit event; it is not reachable through ordinary role assignment and is never an unprotected assign-then-remove sequence | ADR-0024 §3, PD-057 | PRM | Merge |
+| PRM-080 | Once a school holds an accepted active Owner, no ordinary role-management operation leaves it with zero accepted active Owners; the last active Owner cannot revoke, be removed or be demoted by ordinary admin role management, and a custom role holding `authorization.manage_roles` does not satisfy the invariant | ADR-0024 §4, PD-057 | PRM | Merge |
+
 ## 8. Authentication-adjacent authorization
 
 Session and credential properties that gate authorization decisions. The full authentication register is

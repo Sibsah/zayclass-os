@@ -1,11 +1,13 @@
 # Architecture Decision Records
 
-Status: **All twenty-three ADRs are Accepted.** ADR-0001 to ADR-0015 were Accepted on 2026-09-03 at
+Status: **All twenty-four ADRs are Accepted.** ADR-0001 to ADR-0015 were Accepted on 2026-09-03 at
 Architecture Phase sign-off (`../architecture/14-ACCEPTANCE-CRITERIA.md` §7). ADR-0016 to ADR-0022 were
 already Accepted, because they implement recorded product decisions PD-031 to PD-037 and did not depend on
 the phase gate. ADR-0023 is **Accepted** as explicit founder sign-off (2026-09-12) on the initial-owner
 provisioning and invitation trust-bootstrap decision for Prompt 8; it reaffirms ADR-0013 and ADR-0016 and
-amends neither.
+amends neither. ADR-0024 is **Accepted** as explicit founder sign-off (2026-09-15) on the role-delegation
+ceiling and owner-governance decision that implements PD-057; it amends ADR-0013's delegation rule and
+reaffirms ADR-0013 and ADR-0023.
 
 Accepted means binding: an implementation that contradicts one of these is wrong, and the remedy is a new
 superseding ADR rather than a divergent module. What sign-off did *not* do is make anything operational.
@@ -48,6 +50,7 @@ The spec requires this artifact: "Produce ADRs" (DEVELOPMENT RULE, item 3).
 | ADR-0021 | Retention holds block erasure and destruction | Accepted (PD-035) |
 | ADR-0022 | Storage classification and per-class protection | Accepted (PD-037) |
 | ADR-0023 | Initial school owner provisioning and invitation trust bootstrap | Accepted (founder sign-off 2026-09-12) |
+| ADR-0024 | Role-delegation ceiling and owner governance | Accepted (founder sign-off 2026-09-15); amends ADR-0013 |
 
 ADR-0016 is Accepted, and the contradiction it once carried against `../database/ERD.md` is closed. The
 ADR required a separate platform principal type; the ERD had implemented a boolean discriminator, which
@@ -59,7 +62,7 @@ and it took a reader following the ADR into the ERD to notice.
 
 ## Amendment chain
 
-Four accepted ADRs were amended by later accepted ADRs. The amendments are recorded in the amended
+Five accepted ADRs were amended by later accepted ADRs. The amendments are recorded in the amended
 documents rather than by silent editing, because the reasoning that was wrong is as instructive as the
 correction:
 
@@ -69,6 +72,7 @@ correction:
 | ADR-0018 §4, §5 | ADR-0019 | One break-glass mechanism became three named access classes with per-class friction and notification policy |
 | ADR-0018 §5 | ADR-0020 | The alerting guarantee became a security notification written in the grant's transaction; `alerted_at` was removed |
 | ADR-0014 §2 | ADR-0022 | Bucket-per-purpose became a six-class storage taxonomy with protection applied by class |
+| ADR-0013 Decision | ADR-0024 | The delegation rule went from a single permission to a per-permission subset test over a whole role bundle, adding an explicitly delegable set and a scope subset condition; role names and templates never bypass it |
 
 ## Decision traceability
 
@@ -83,6 +87,7 @@ items those decisions answer are in `../architecture/13-CONTRADICTIONS-AND-ASSUM
 | Retention obligations defeating erasure | PD-035 | ADR-0021 |
 | Notification delivery over-claim | PD-036 | ADR-0020 |
 | Hosting capability as a launch gate | PD-037 | ADR-0022, gated by `../deployment/PRODUCTION-READINESS.md` |
+| Multiple owners, owner transfer, last-owner invariant, delegation ceiling | PD-057 | ADR-0024, amending ADR-0013 |
 
 Two conditions attached to those approvals remain open: C-01.1, a written retention schedule from
 legal/DPO authority, which holds audit pruning disabled until it exists; and C-02.1,

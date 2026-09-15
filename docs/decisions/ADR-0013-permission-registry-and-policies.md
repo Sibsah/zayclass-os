@@ -1,8 +1,20 @@
 # ADR-0013 — Permission registry and policy objects, never role-name checks
 
-Status: Accepted 2026-09-03 (`../architecture/14-ACCEPTANCE-CRITERIA.md` §7)
+Status: Accepted 2026-09-03 (`../architecture/14-ACCEPTANCE-CRITERIA.md` §7), amended by ADR-0024
 Date: 2026-09-02
 Traces to: MASTER_PRODUCT_SPEC.md — IDENTITY AND ROLES, CRITICAL SECURITY PRINCIPLE, CORE PRODUCT PRINCIPLE, CORE ENGINEERING REQUIREMENTS, CONSULTANTS
+
+## Amendment
+
+**ADR-0024** extends the delegation rule in the Decision below. As written here, "No principal may grant
+a permission they do not hold, or outside their own scope" is stated for a single permission. ADR-0024
+evaluates it **permission by permission across a whole role bundle** and adds two conditions: the target
+permissions must also be a subset of the grantor's explicitly **delegable** permissions, and the target
+scope must be a subset of the grantor's authorized/delegable scope. A role name, a shipped template or a
+custom role never bypasses the test, and every custom role is subject to exactly the same ceiling.
+ADR-0024 also records the owner-governance constraints that implement PD-057 - multiple owners, owner
+creation and transfer as a distinct governance workflow, and the last-owner invariant. The reasoning in
+this ADR is unchanged and remains legible next to the amendment.
 
 ## Context
 

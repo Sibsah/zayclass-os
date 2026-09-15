@@ -26,7 +26,8 @@ Before contributing, read the repository documentation in the order the specific
 ## Current state
 
 The architecture baseline is **approved for entry to the Security Phase**, 2026-09-03
-(docs/architecture/14-ACCEPTANCE-CRITERIA.md §7). All twenty-two ADRs are now Accepted and binding.
+(docs/architecture/14-ACCEPTANCE-CRITERIA.md §7). All twenty-four ADRs are Accepted and binding: the
+twenty-two approved at sign-off, plus ADR-0023 and ADR-0024 accepted later by founder sign-off.
 
 Approval was narrow and deliberately so: it permits specification and security work, not business-module
 implementation. Prompt 3 technical foundation lives under `config/` and `api/`; Prompt 4 added the

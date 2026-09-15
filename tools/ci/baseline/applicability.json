@@ -121,6 +121,11 @@
       "detect": "file",
       "path": "platform_core/authorization/enforcement.py"
     },
+    "authorization.role_assignment": {
+      "detect": "symbol",
+      "path": "platform_core/authorization/services.py",
+      "symbols": ["assign_role", "revoke_role", "transfer_ownership"]
+    },
     "authorization.role_templates": {
       "detect": "file",
       "path": "platform_core/authorization/role_templates.py"
@@ -993,6 +998,17 @@
       ],
       "when": [
         "domains.organization"
+      ],
+      "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "PRM-078",
+        "PRM-079",
+        "PRM-080"
+      ],
+      "when": [
+        "authorization.role_assignment"
       ],
       "evidence": "tests/authorization"
     },
