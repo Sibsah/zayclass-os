@@ -16,6 +16,7 @@
 import { readBootstrap } from "./bootstrap.js";
 import { setCsrfToken } from "./http.js";
 import { initLogin } from "./login.js";
+import { initOnboarding } from "./onboarding.js";
 import { initShell } from "./shell.js";
 import { registerServiceWorker } from "./service-worker.js";
 function main() {
@@ -26,6 +27,10 @@ function main() {
     }
     if (typeof config.meUrl === "string" && document.querySelector("[data-shell]") !== null) {
         void initShell(config);
+    }
+    if (typeof config.onboardingCompleteUrl === "string" &&
+        document.querySelector("[data-onboarding]") !== null) {
+        initOnboarding(config);
     }
     if (typeof config.staticUrl === "string") {
         registerServiceWorker(config.staticUrl);

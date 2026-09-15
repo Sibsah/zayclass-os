@@ -102,6 +102,33 @@ def test_the_shell_bootstrap_names_the_mfa_endpoints_but_carries_no_secret() -> 
     assert "secret" not in payload
 
 
+def test_the_onboarding_shell_names_the_organization_endpoints_and_steps() -> None:
+    body = _render(views.tenant_onboarding)
+    payload = _bootstrap(views.tenant_onboarding)
+    assert payload["activationUrl"] == "/api/v1/organization/activation"
+    assert payload["profileUrl"] == "/api/v1/organization/profile"
+    assert payload["brandingUrl"] == "/api/v1/organization/branding"
+    assert payload["onboardingCompleteUrl"] == "/api/v1/organization/onboarding/complete"
+    assert payload["loginPath"] == "/login"
+    assert "data-onboarding" in body
+    for step in ("activate", "information", "branding", "review", "finish"):
+        assert f'data-step="{step}"' in body
+        assert f'data-step-indicator="{step}"' in body
+
+
+def test_the_onboarding_shell_never_exposes_internal_identity_or_the_slug() -> None:
+    """The wizard carries the school's names only. It has no slug, school id or tenant id input."""
+    body = _render(views.tenant_onboarding)
+    document = _document(views.tenant_onboarding)
+    names = {control.get("name") for control in document.controls}
+    assert "slug" not in names
+    assert "school_id" not in names
+    assert "tenant_id" not in names
+    assert "data-tenant" not in body
+    # The activation field opts out of autofill so the browser never offers the code back.
+    assert re.search(r'id="zc-activation-code"[^>]*autocomplete="off"', body, re.S)
+
+
 def test_manifest_is_per_origin_json_with_private_icons() -> None:
     request = RequestFactory().get("/manifest.webmanifest")
     with mock.patch.object(views, "school_identity_for_host", return_value=None):
@@ -218,6 +245,7 @@ _SHELLS = (
     views.tenant_login,
     views.platform_login,
     views.tenant_shell,
+    views.tenant_onboarding,
     views.platform_shell,
 )
 

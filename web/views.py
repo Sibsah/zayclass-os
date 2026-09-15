@@ -26,6 +26,10 @@ TENANT_MFA_ENROLL = "/api/v1/auth/mfa/enroll"
 TENANT_MFA_VERIFY = "/api/v1/auth/mfa/enroll/verify"
 TENANT_MFA_RECOVERY = "/api/v1/auth/mfa/recovery-codes"
 TENANT_MFA_DISABLE = "/api/v1/auth/mfa/disable"
+TENANT_ACTIVATION = "/api/v1/organization/activation"
+TENANT_PROFILE = "/api/v1/organization/profile"
+TENANT_BRANDING = "/api/v1/organization/branding"
+TENANT_ONBOARDING_COMPLETE = "/api/v1/organization/onboarding/complete"
 PLATFORM_ME = "/platform-api/v1/auth/me"
 PLATFORM_LOGIN = "/platform-api/v1/auth/login"
 PLATFORM_LOGOUT = "/platform-api/v1/auth/logout"
@@ -121,6 +125,30 @@ def tenant_shell(request: HttpRequest) -> HttpResponse:
         }
     )
     return render(request, "web/tenant_shell.html", context)
+
+
+def tenant_onboarding(request: HttpRequest) -> HttpResponse:
+    """The school onboarding wizard shell. It authenticates nobody and binds no tenant.
+
+    The wizard moves a freshly provisioned school through activation, information, branding and review
+    to Active. The page carries only endpoint names and the CSRF proof; the API resolves the bound school
+    from the session and enforces every permission and lifecycle rule independently, so hiding or
+    disabling any control here is convenience and never a control.
+    """
+    context = _base_context(request, page="tenant-onboarding")
+    context["bootstrap"].update(
+        {
+            "plane": "tenant",
+            "meUrl": TENANT_ME,
+            "activationUrl": TENANT_ACTIVATION,
+            "profileUrl": TENANT_PROFILE,
+            "brandingUrl": TENANT_BRANDING,
+            "onboardingCompleteUrl": TENANT_ONBOARDING_COMPLETE,
+            "loginPath": "/login",
+            "shellPath": "/app/",
+        }
+    )
+    return render(request, "web/tenant_onboarding.html", context)
 
 
 def platform_login(request: HttpRequest) -> HttpResponse:

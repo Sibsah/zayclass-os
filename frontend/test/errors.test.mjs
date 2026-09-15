@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   errorCode,
   loginFailureMessage,
+  onboardingFailureMessage,
   securityFailureMessage,
 } from "../../web/static/web/js/errors.js";
 
@@ -17,9 +18,26 @@ test("loginFailureMessage is uniform and never echoes the submitted credentials"
 
 test("errorCode only reads a string code off an object body", () => {
   assert.equal(errorCode({ code: "step_up_required" }), "step_up_required");
+  assert.equal(errorCode({ error: { code: "rate_limited" } }), "rate_limited");
   assert.equal(errorCode({ code: 3 }), "");
   assert.equal(errorCode(null), "");
   assert.equal(errorCode("step_up_required"), "");
+});
+
+test("onboardingFailureMessage is uniform for a rejected code and honours rate limiting", () => {
+  assert.match(onboardingFailureMessage(429, "9"), /Try again in 9 seconds/);
+  assert.match(onboardingFailureMessage(429, null), /Too many attempts/);
+  assert.match(onboardingFailureMessage(401, null), /session has ended/);
+  assert.match(onboardingFailureMessage(500, null), /Something went wrong/);
+  assert.equal(
+    onboardingFailureMessage(404, null),
+    onboardingFailureMessage(404, null),
+  );
+  assert.equal(
+    onboardingFailureMessage(404, null).includes("expired"),
+    false,
+  );
+  assert.equal(onboardingFailureMessage(418, null), "We could not complete that step. Please try again.");
 });
 
 test("securityFailureMessage maps step-up, reauth and enrolment states", () => {

@@ -16,13 +16,27 @@ export function loginFailureMessage(status, retryAfter) {
     }
     return LOGIN_MESSAGES[status] ?? "We could not sign you in. Please try again.";
 }
-/** The error code the API returned, when the body is an object carrying one. */
+/**
+ * The error code the API returned, when the body is an object carrying one.
+ *
+ * The API wraps a failure as ``{"error": {"code": ...}}``; a bare ``{"code": ...}`` is also read so a
+ * caller that already unwrapped the envelope still works. Neither shape is trusted for anything but
+ * copy selection.
+ */
 export function errorCode(data) {
-    if (data !== null && typeof data === "object" && "code" in data) {
-        const { code } = data;
-        return typeof code === "string" ? code : "";
+    if (data === null || typeof data !== "object") {
+        return "";
     }
-    return "";
+    const record = data;
+    if (typeof record.code === "string") {
+        return record.code;
+    }
+    const nested = record.error;
+    if (nested === null || typeof nested !== "object") {
+        return "";
+    }
+    const nestedRecord = nested;
+    return typeof nestedRecord.code === "string" ? nestedRecord.code : "";
 }
 export function securityFailureMessage(status, code, fallback) {
     if (status === 429) {
@@ -38,4 +52,28 @@ export function securityFailureMessage(status, code, fallback) {
         return "No two-factor factor is enrolled for this account.";
     }
     return fallback;
+}
+/**
+ * Copy for the onboarding and activation failures.
+ *
+ * One message covers every rejected activation code - wrong, expired, revoked, already used or issued
+ * to another school - because the server refuses them all identically and the client must not turn a
+ * uniform denial into a hint about which code exists. No branch echoes anything the server sent.
+ */
+const ONBOARDING_MESSAGES = {
+    401: "Your session has ended. Sign in again to continue.",
+    403: "You do not have access to change this school's setup.",
+    404: "That activation code was not accepted. Check the code and try again.",
+    409: "That step is not available right now. Reload the page to see the current state.",
+    422: "Check the details you entered and try again.",
+    429: "Too many attempts. Please wait a moment and try again.",
+};
+export function onboardingFailureMessage(status, retryAfter) {
+    if (status === 429 && retryAfter) {
+        return "Too many attempts. Try again in " + retryAfter + " seconds.";
+    }
+    if (status >= 500) {
+        return "Something went wrong on our side. Please try again.";
+    }
+    return ONBOARDING_MESSAGES[status] ?? "We could not complete that step. Please try again.";
 }

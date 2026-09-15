@@ -17,6 +17,7 @@ urlpatterns = [
     path("", views.home, name="home"),
     path("login", views.tenant_login, name="tenant-login"),
     path("app/", views.tenant_shell, name="tenant-shell"),
+    path("onboarding", views.tenant_onboarding, name="tenant-onboarding"),
     path("platform/login", views.platform_login, name="platform-login"),
     path("platform/", views.platform_shell, name="platform-shell"),
     path("manifest.webmanifest", views.web_manifest, name="web-manifest"),

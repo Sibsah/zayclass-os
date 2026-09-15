@@ -1,0 +1,331 @@
+{% extends "web/base.html" %}
+{% block title %}Set up your school · {{ brand.display_name }}{% endblock %}
+{% block body %}
+<div class="zc-onboarding" data-onboarding>
+  <header class="zc-onboarding__bar">
+    <span class="zc-appbar__mark" aria-hidden="true"></span>
+    <div class="zc-onboarding__titles">
+      <span class="zc-onboarding__product">{{ brand.short_name|default:brand.display_name }}</span>
+      {% if school %}<span class="zc-onboarding__school">{{ school.name }}</span>{% endif %}
+    </div>
+  </header>
+
+  <main id="zc-main" class="zc-onboarding__main" tabindex="-1">
+    <div class="zc-onboarding__intro">
+      <p class="zc-eyebrow">School setup</p>
+      <h1 class="zc-page-title">Set up your school</h1>
+      <p class="zc-lead">
+        A few short steps to activate your school, record its official details and choose how it looks.
+        Only a person who can manage this school can complete them.
+      </p>
+    </div>
+
+    <div id="zc-onboarding-alert" class="zc-alert zc-alert--error" role="alert" hidden></div>
+
+    <nav class="zc-onboarding__nav" aria-label="Setup steps">
+      <ol class="zc-steps">
+        <li class="zc-steps__item" data-step-indicator="activate">
+          <span class="zc-steps__index" aria-hidden="true">1</span> Activate
+        </li>
+        <li class="zc-steps__item" data-step-indicator="information">
+          <span class="zc-steps__index" aria-hidden="true">2</span> School information
+        </li>
+        <li class="zc-steps__item" data-step-indicator="branding">
+          <span class="zc-steps__index" aria-hidden="true">3</span> Branding
+        </li>
+        <li class="zc-steps__item" data-step-indicator="review">
+          <span class="zc-steps__index" aria-hidden="true">4</span> Review
+        </li>
+        <li class="zc-steps__item" data-step-indicator="finish">
+          <span class="zc-steps__index" aria-hidden="true">5</span> Finish
+        </li>
+      </ol>
+    </nav>
+
+    <p class="zc-muted" role="status" data-onboarding-loading>Checking your school's setup…</p>
+
+    <section class="zc-card zc-step" data-step="activate" tabindex="-1"
+             aria-labelledby="zc-step-activate-heading" hidden>
+      <h2 id="zc-step-activate-heading" class="zc-card__title" tabindex="-1">Activate your school</h2>
+      <p class="zc-muted">
+        Enter the activation code from your welcome message. It is used once. If your school has already
+        been activated, this step is skipped and you continue where you left off.
+      </p>
+      <form class="zc-form" data-activation-form novalidate>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-activation-code">School activation code</label>
+          <input class="zc-input zc-input--code" id="zc-activation-code" name="code" type="text"
+                 inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                 aria-describedby="zc-activation-hint">
+          <p class="zc-hint" id="zc-activation-hint">
+            Five groups of four letters and numbers, for example ABCD-EFGH-JKLM-NPQR-2345.
+          </p>
+        </div>
+        <button class="zc-button zc-button--primary" type="submit" data-activation-submit>
+          Activate school
+        </button>
+      </form>
+    </section>
+
+    <section class="zc-card zc-step" data-step="information" tabindex="-1"
+             aria-labelledby="zc-step-info-heading" hidden>
+      <h2 id="zc-step-info-heading" class="zc-card__title" tabindex="-1">School information</h2>
+      <p class="zc-muted">
+        The official details for your school. These are contact details, not a sign-in identity. The web
+        address your school was created with is not shown here and does not change.
+      </p>
+      <form class="zc-form" data-profile-form novalidate>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-profile-name">School name</label>
+          <input class="zc-input" id="zc-profile-name" name="name" type="text"
+                 autocomplete="organization" required>
+          <p class="zc-hint">The name families, staff and students will see.</p>
+        </div>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-profile-email">Official email</label>
+          <input class="zc-input" id="zc-profile-email" name="official_email" type="email"
+                 autocomplete="email">
+        </div>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-profile-phone">Official phone</label>
+          <input class="zc-input" id="zc-profile-phone" name="official_phone" type="tel"
+                 autocomplete="tel">
+        </div>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-profile-website">Official website</label>
+          <input class="zc-input" id="zc-profile-website" name="official_website" type="url"
+                 autocomplete="url" placeholder="https://">
+        </div>
+
+        <fieldset class="zc-fieldset">
+          <legend class="zc-label">Address</legend>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-address-line-1">Address line 1</label>
+            <input class="zc-input" id="zc-address-line-1" name="address_line_1" type="text"
+                   autocomplete="address-line1">
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-address-line-2">Address line 2</label>
+            <input class="zc-input" id="zc-address-line-2" name="address_line_2" type="text"
+                   autocomplete="address-line2">
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-address-locality">Town or city</label>
+            <input class="zc-input" id="zc-address-locality" name="address_locality" type="text"
+                   autocomplete="address-level2">
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-address-region">State or region</label>
+            <input class="zc-input" id="zc-address-region" name="address_region" type="text"
+                   autocomplete="address-level1">
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-address-postal-code">Postal code</label>
+            <input class="zc-input" id="zc-address-postal-code" name="address_postal_code" type="text"
+                   autocomplete="postal-code">
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-address-country">Country code</label>
+            <input class="zc-input" id="zc-address-country" name="address_country_code" type="text"
+                   autocomplete="country" maxlength="2" placeholder="NG">
+            <p class="zc-hint">Two letters, for example NG.</p>
+          </div>
+        </fieldset>
+
+        <div class="zc-actions zc-actions--split">
+          <button class="zc-button zc-button--quiet" type="button" data-goto="activate">Back</button>
+          <button class="zc-button zc-button--primary" type="submit" data-profile-submit>
+            Save and continue
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="zc-card zc-step" data-step="branding" tabindex="-1"
+             aria-labelledby="zc-step-branding-heading" hidden>
+      <h2 id="zc-step-branding-heading" class="zc-card__title" tabindex="-1">Branding</h2>
+      <p class="zc-muted">
+        Choose how your school appears to families and staff. Each colour is recorded exactly as you set
+        it. Your colours are yours; they never change the platform's own identity.
+      </p>
+      <form class="zc-form" data-branding-form novalidate>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-brand-motto">Motto</label>
+          <input class="zc-input" id="zc-brand-motto" name="motto" type="text" maxlength="120">
+          <p class="zc-hint">Optional. Shown with your school name.</p>
+        </div>
+
+        <div class="zc-colours">
+          <div class="zc-colour">
+            <h3 class="zc-colour__title">Primary colour</h3>
+            <div class="zc-colour__row">
+              <div class="zc-field">
+                <label class="zc-label" for="zc-primary-picker">Choose primary colour</label>
+                <input class="zc-colour__picker" id="zc-primary-picker" type="color" value="#0f766e">
+              </div>
+              <span class="zc-swatch" data-primary-swatch aria-hidden="true"></span>
+            </div>
+            <div class="zc-colour__channels">
+              <div class="zc-field">
+                <label class="zc-label" for="zc-primary-r">Red</label>
+                <input class="zc-input" id="zc-primary-r" name="primary_r" type="number"
+                       min="0" max="255" step="1" inputmode="numeric">
+              </div>
+              <div class="zc-field">
+                <label class="zc-label" for="zc-primary-g">Green</label>
+                <input class="zc-input" id="zc-primary-g" name="primary_g" type="number"
+                       min="0" max="255" step="1" inputmode="numeric">
+              </div>
+              <div class="zc-field">
+                <label class="zc-label" for="zc-primary-b">Blue</label>
+                <input class="zc-input" id="zc-primary-b" name="primary_b" type="number"
+                       min="0" max="255" step="1" inputmode="numeric">
+              </div>
+            </div>
+          </div>
+
+          <div class="zc-colour">
+            <h3 class="zc-colour__title">Secondary colour</h3>
+            <div class="zc-colour__row">
+              <div class="zc-field">
+                <label class="zc-label" for="zc-secondary-picker">Choose secondary colour</label>
+                <input class="zc-colour__picker" id="zc-secondary-picker" type="color" value="#10201f">
+              </div>
+              <span class="zc-swatch" data-secondary-swatch aria-hidden="true"></span>
+            </div>
+            <div class="zc-colour__channels">
+              <div class="zc-field">
+                <label class="zc-label" for="zc-secondary-r">Red</label>
+                <input class="zc-input" id="zc-secondary-r" name="secondary_r" type="number"
+                       min="0" max="255" step="1" inputmode="numeric">
+              </div>
+              <div class="zc-field">
+                <label class="zc-label" for="zc-secondary-g">Green</label>
+                <input class="zc-input" id="zc-secondary-g" name="secondary_g" type="number"
+                       min="0" max="255" step="1" inputmode="numeric">
+              </div>
+              <div class="zc-field">
+                <label class="zc-label" for="zc-secondary-b">Blue</label>
+                <input class="zc-input" id="zc-secondary-b" name="secondary_b" type="number"
+                       min="0" max="255" step="1" inputmode="numeric">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p class="zc-hint" data-colour-warning role="status" hidden></p>
+        <p class="zc-hint">
+          Logo upload is not available yet. You can add one once it is enabled; it is not required to
+          finish.
+        </p>
+
+        <div class="zc-preview">
+          <p class="zc-eyebrow">Preview</p>
+          <div class="zc-preview__card">
+            <span class="zc-preview__mark" data-preview-primary aria-hidden="true"></span>
+            <div class="zc-preview__text">
+              <p class="zc-preview__name" data-preview-name>Your school</p>
+              <p class="zc-preview__motto zc-muted" data-preview-motto>Your school motto</p>
+            </div>
+          </div>
+          <p class="zc-preview__sample">
+            <span class="zc-preview__button zc-preview__button--primary" data-preview-secondary
+                  aria-hidden="true">Sample action</span>
+          </p>
+          <p class="zc-hint">This is an illustration only and does not change the platform's own branding.</p>
+        </div>
+
+        <div class="zc-actions zc-actions--split">
+          <button class="zc-button zc-button--quiet" type="button" data-goto="information">Back</button>
+          <button class="zc-button zc-button--primary" type="submit" data-branding-submit>
+            Save and continue
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="zc-card zc-step" data-step="review" tabindex="-1"
+             aria-labelledby="zc-step-review-heading" hidden>
+      <h2 id="zc-step-review-heading" class="zc-card__title" tabindex="-1">Review</h2>
+      <p class="zc-muted">
+        Check the details below. You can go back to change anything before you finish.
+      </p>
+      <dl class="zc-review">
+        <div class="zc-review__row">
+          <dt class="zc-review__term">School name</dt>
+          <dd class="zc-review__value" data-review-name></dd>
+        </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Official email</dt>
+          <dd class="zc-review__value" data-review-email></dd>
+        </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Official phone</dt>
+          <dd class="zc-review__value" data-review-phone></dd>
+        </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Official website</dt>
+          <dd class="zc-review__value" data-review-website></dd>
+        </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Address</dt>
+          <dd class="zc-review__value" data-review-address></dd>
+        </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Motto</dt>
+          <dd class="zc-review__value" data-review-motto></dd>
+        </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Primary colour</dt>
+          <dd class="zc-review__value">
+            <span class="zc-swatch zc-swatch--inline" data-review-primary-swatch aria-hidden="true"></span>
+            <code data-review-primary-text></code>
+          </dd>
+        </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Secondary colour</dt>
+          <dd class="zc-review__value">
+            <span class="zc-swatch zc-swatch--inline" data-review-secondary-swatch aria-hidden="true"></span>
+            <code data-review-secondary-text></code>
+          </dd>
+        </div>
+      </dl>
+      <div class="zc-actions zc-actions--split">
+        <button class="zc-button zc-button--quiet" type="button" data-goto="information">
+          Edit information
+        </button>
+        <button class="zc-button zc-button--quiet" type="button" data-goto="branding">
+          Edit branding
+        </button>
+        <button class="zc-button zc-button--primary" type="button" data-goto="finish">
+          Looks right
+        </button>
+      </div>
+    </section>
+
+    <section class="zc-card zc-step" data-step="finish" tabindex="-1"
+             aria-labelledby="zc-step-finish-heading" hidden>
+      <h2 id="zc-step-finish-heading" class="zc-card__title" tabindex="-1">Finish</h2>
+      <p class="zc-muted">
+        Finishing makes your school active and ready to use. You can change any of these details later.
+      </p>
+      <div class="zc-actions">
+        <button class="zc-button zc-button--quiet" type="button" data-goto="review">Back to review</button>
+        <button class="zc-button zc-button--primary" type="button" data-finish-submit>Finish setup</button>
+      </div>
+      <div class="zc-onboarding__done" data-onboarding-done tabindex="-1" hidden>
+        <h3 class="zc-card__title">Your school is ready</h3>
+        <p class="zc-muted">Setup is complete. Head to your workspace to continue.</p>
+        <a class="zc-button zc-button--primary" href="/app/">Go to your workspace</a>
+      </div>
+    </section>
+
+    <noscript>
+      <p class="zc-alert zc-alert--info" role="status">
+        School setup needs JavaScript to check your activation state and save your details. Please enable
+        JavaScript or use a supported client.
+      </p>
+    </noscript>
+  </main>
+</div>
+{% endblock %}

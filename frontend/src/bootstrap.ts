@@ -34,6 +34,10 @@ export interface BootstrapConfig {
   loginUrl?: string;
   logoutUrl?: string;
   sessionsUrl?: string;
+  activationUrl?: string;
+  profileUrl?: string;
+  brandingUrl?: string;
+  onboardingCompleteUrl?: string;
   stepUpUrl?: string;
   mfaEnrollUrl?: string;
   mfaVerifyUrl?: string;
