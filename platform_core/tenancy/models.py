@@ -70,6 +70,19 @@ class School(models.Model):  # type: ignore[misc]
     timezone = models.CharField(max_length=64, default="Africa/Lagos")
     default_currency = models.CharField(max_length=3, default="NGN")
     custom_domain = models.CharField(max_length=255, blank=True, default="")
+    # Institutional identity and official contact data (ERD.md section 1). These are the school's
+    # contact fields, not a person's and not a credential: ``official_email`` is not a login identity
+    # and ``official_phone`` is not an authentication factor. Optional components use the empty
+    # string, matching ``custom_domain``, rather than a third null state.
+    official_email = models.EmailField(blank=True, default="")
+    official_phone = models.CharField(max_length=32, blank=True, default="")
+    official_website = models.URLField(blank=True, default="")
+    address_line_1 = models.CharField(max_length=255, blank=True, default="")
+    address_line_2 = models.CharField(max_length=255, blank=True, default="")
+    address_locality = models.CharField(max_length=128, blank=True, default="")
+    address_region = models.CharField(max_length=128, blank=True, default="")
+    address_postal_code = models.CharField(max_length=32, blank=True, default="")
+    address_country_code = models.CharField(max_length=2, blank=True, default="")
 
     class Meta:
         db_table = "school"

@@ -86,8 +86,9 @@ Approval is narrow. It says the architecture is sufficiently defined to proceed,
 readiness. The CI pipeline is partially implemented and `B-07` stays open: `B-07A` is satisfied and does
 not block Prompt 3 technical foundation; `B-07B` remains open and lands in the same pull request as the
 artifact it inspects. The document, register and obligation controls run, including the two schema checks
-over the migration-built schema; the test stages and the one remaining inert check (`ARC-012`)
-do not; no host-enforced control can be. The first protected test tree exists, so `B-08` is
+over the migration-built schema; the test stages run too now that the `organization` domain supplies the
+first business suite, so `ARC-012` reports a verdict rather than `INERT`. No host-enforced control can be
+enforced from inside a repository. The first protected test tree exists, so `B-08` is
 narrowed rather than closed, and no host is provisioned
 (`B-09`, `B-10`). Business-module implementation is still blocked on `B-07B`. Prompt 3 technical
 foundation is not a business module. `B-11` no longer holds the identity module: the platform-principal

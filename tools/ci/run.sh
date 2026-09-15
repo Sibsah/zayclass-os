@@ -99,9 +99,10 @@ section "Stage 3b: foundation and application-layer tests"
 # Foundation tests are files under tests/, and the protected tree (tests/tenancy, tests/authorization,
 # tests/security) carries the application-layer, database-free evidence for ARC-014 and ARC-015. Those
 # checks are live, and so are the schema-backed checks (ARC-011, ARC-017, ARC-018) now that the
-# platform-core migrations build a schema, along with the endpoint-by-role matrix (ARC-013) now that
-# tenant auth endpoints exist. ARC-012 remains INERT because no business resource registry exists. The
-# real-PostgreSQL isolation suite runs separately; these tests prove kernel and middleware behaviour only.
+# platform-core migrations build a schema, the endpoint-by-role matrix (ARC-013) now that tenant auth
+# endpoints exist, and the tenant-parameterization check (ARC-012) now that the `organization` domain
+# supplies a business resource registry. The real-PostgreSQL isolation suite runs separately; these
+# tests prove kernel and middleware behaviour only.
 run_step "django check" env \
     DJANGO_SETTINGS_MODULE=config.settings.test \
     DJANGO_ENVIRONMENT=test \
@@ -138,8 +139,7 @@ cat <<'NOTE'
 
 Pipeline passed.
 
-This does not mean the gates are operational. One check is INERT - it asserts against a business
-resource registry that does not exist yet - and the host-dependent controls in
+This does not mean the gates are operational. No check is inert, but the host-dependent controls in
 CI_GATES.md section 5.2 (no self-approval, protected paths, no direct push to main) cannot be enforced by
 any script in a repository. See CI_GATES.md section 9 for which demonstrations are executed and which are
 deferred, and 14-ACCEPTANCE-CRITERIA.md section 6 for the state of B-07.

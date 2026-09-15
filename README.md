@@ -53,11 +53,10 @@ Four things are worth knowing before reading further:
   clause with its own test may be described as covered. `B-08` is narrowed, not closed.
 - The CI pipeline is partially implemented. `B-07` stays Open. `B-07A` is satisfied and does not block
   Prompt 3 technical foundation; `B-07B` gates business-module work and same-PR artifact inspection.
-  tools/ci/run.sh runs 42 checks over the documents, registers, ADR obligations and protected tests — 41
-  report a verdict, 1 reports INERT — and 265 hostile-change demonstrations assert that the controls refuse
-  the changes they exist to refuse. Every check is demonstrated, including `ARC-017` and `ARC-018`, which
-  report verdicts over the migration-built schema. What is not covered: the test stages (stages 3, 4 and
-  5), the one registered-suite check that remains inert (`ARC-012`), and every host-enforced
+  tools/ci/run.sh runs 45 checks over the documents, registers, ADR obligations and protected tests — all 45
+  report a verdict, none reports INERT — and 268 hostile-change demonstrations assert that the controls
+  refuse the changes they exist to refuse. Every check is demonstrated, including `ARC-017` and
+  `ARC-018`, which report verdicts over the migration-built schema. What is not covered: every host-enforced
   control — protected paths, no self-approval, no direct push to main.
   docs/testing/CI_GATES.md §2.1 draws the boundary. Do not describe the gates as operational, and do not
   describe them as absent.

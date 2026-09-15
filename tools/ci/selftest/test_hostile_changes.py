@@ -73,6 +73,7 @@ from tools.ci.checks import (
     registers,
     selfcheck,
     stage1_docs,
+    suites,
     traceability,
 )
 from tools.ci.framework import Check, CheckResult, Context, Precondition, Status
@@ -127,6 +128,20 @@ def run_check(check: Check, root: Path) -> CheckResult:
     return check.run(Context(root))
 
 
+def clear_business_artifacts(root: Path) -> None:
+    """Remove `domains/` from a copy, restoring the pre-business-domain baseline.
+
+    The live repository now carries a business domain, so the stage-activation and `ARC-012`
+    demonstrations that were written against its absence need the absent state back. Removing the
+    directory is the objective inverse of the artifact's arrival: `no-business-schema`,
+    `no-business-unit-suite`, `no-business-tenant-suite` and `no-business-integrity-suite` are all
+    keyed on `domains/`, so the copy has the pre-organization preconditions without touching anything
+    a check reads outside that tree. A demonstration that instead stubbed the precondition would test
+    the stub, not the control - the failure this suite's docstring records.
+    """
+    shutil.rmtree(root / "domains", ignore_errors=True)
+
+
 def undemonstrate(root: Path, class_name: str) -> None:
     """Remove one check's demonstration credit from a copied suite.
 
@@ -162,15 +177,28 @@ def neutralize_coverage_claim(root: Path) -> None:
         ),
         encoding="utf-8",
     )
-    gates = root / "docs" / "testing" / "CI_GATES.md"
-    text = gates.read_text(encoding="utf-8")
-    gates.write_text(
+    agents = root / "AGENTS.md"
+    text = agents.read_text(encoding="utf-8")
+    agents.write_text(
         text.replace(
-            "All 42 checks are demonstrated",
-            "All checks must be demonstrated",
+            "Every check is demonstrated, including",
+            "Every check must be demonstrated, including",
         ),
         encoding="utf-8",
     )
+    gates = root / "docs" / "testing" / "CI_GATES.md"
+    text = gates.read_text(encoding="utf-8")
+    text = re.sub(
+        r"All \d+ checks are demonstrated",
+        "All checks must be demonstrated",
+        text,
+    )
+    text = re.sub(
+        r"\d+\s+checks?\s+pass(?:es)?\b",
+        "checks that report a verdict must pass",
+        text,
+    )
+    gates.write_text(text, encoding="utf-8")
 
 
 def defer_section_9_row(root: Path, marker: str) -> None:
@@ -1056,8 +1084,10 @@ class TestTenantParameterization:
     def test_a_live_prerequisite_cannot_stay_inert(self, repo_copy: Path) -> None:
         """A present domain makes `no-business-schema` hold, so an INERT result must fail `PRE-001`."""
         domain = repo_copy / "domains" / "organization"
-        domain.mkdir(parents=True)
-        (domain / "__init__.py").write_text("", encoding="utf-8")
+        domain.mkdir(parents=True, exist_ok=True)
+        marker = domain / "__init__.py"
+        if not marker.exists():
+            marker.write_text("", encoding="utf-8")
 
         assert Precondition.NO_BUSINESS_SCHEMA.satisfied(Context(repo_copy)) is True
 
@@ -1666,6 +1696,7 @@ class TestD2ApplicabilityCorrection:
     def test_organization_activation_leaves_future_domain_obligations_deferred(
         self, repo_copy: Path
     ) -> None:
+        clear_business_artifacts(repo_copy)
         loaded = applicability_engine.load_map(Context(repo_copy))
         present = applicability_engine.present_capabilities(Context(repo_copy), loaded)
         base = {
@@ -1885,6 +1916,7 @@ class TestD2ApplicabilityCorrection:
         self, repo_copy: Path
     ) -> None:
         """One business migration must owe its own schema-integrity evidence, not wait on every domain."""
+        clear_business_artifacts(repo_copy)
         ctx = Context(repo_copy)
         loaded = applicability_engine.load_map(ctx)
         before = applicability_engine.present_capabilities(ctx, loaded)
@@ -3556,9 +3588,10 @@ class TestInertBecomesLive:
         )
 
     def test_a_precondition_that_now_holds_fails_pre_001(self, repo_copy: Path) -> None:
-        # `ARC-012` reports INERT on `no-business-schema`, which is still absent in the copy. Creating
-        # the first business-domain migration makes it hold, and the check must go red rather than
-        # keep declining to run.
+        # `ARC-012` reports INERT on `no-business-schema`, which is absent again once the live
+        # `domains/` tree is removed. Creating the first business-domain migration makes it hold, and
+        # the check must go red rather than keep declining to run.
+        clear_business_artifacts(repo_copy)
         results = [self._inert("ARC-012", Precondition.NO_BUSINESS_SCHEMA)]
 
         before = run_check(preconditions.InertPreconditionCheck(results), repo_copy)
@@ -3578,6 +3611,7 @@ class TestInertBecomesLive:
     def test_an_undeclared_precondition_fails_pre_001(self, repo_copy: Path) -> None:
         """`ARC-014` declares `no-tests`. Reporting INERT on `no-business-schema` escapes every other
         check."""
+        clear_business_artifacts(repo_copy)
         results = [self._inert("ARC-014", Precondition.NO_BUSINESS_SCHEMA)]
 
         result = run_check(preconditions.InertPreconditionCheck(results), repo_copy)
@@ -3598,47 +3632,13 @@ class TestInertBecomesLive:
         tenant endpoints and the protected test tree arrived, and naming either now would be the
         false-absent case the check exists to refuse.
         """
+        clear_business_artifacts(repo_copy)
         results = [self._inert("ARC-012", Precondition.NO_BUSINESS_SCHEMA)]
 
         result = run_check(preconditions.InertPreconditionCheck(results), repo_copy)
 
         assert result.status is Status.PASSED, [f.render() for f in result.findings]
         assert "1 inert checks" in result.summary
-
-
-class _SyntheticSuiteCheck(Check):
-    """A stage 3 business-suite check, injected only to drive the stage-activation semantics.
-
-    The repository has no business-suite check, which is why stages 3 to 5 are legitimately deferred.
-    Proving that the deferral ends once the matching artifact exists requires one, so this stands in
-    for the first real suite control. It is never registered in `pipeline.py` and only appears inside
-    the one demonstration that monkeypatches it in.
-    """
-
-    check_id = "UNT-900"
-    title = "synthetic business-suite check"
-    stage = 3
-    implements = ("UNT-001",)
-    inert_preconditions: tuple[Precondition, ...] = ()
-
-    def would_be_inert(self, ctx: Context) -> bool:
-        return False
-
-    def run(self, ctx: Context) -> CheckResult:
-        return self.ok("synthetic business-suite check")
-
-
-class _SyntheticTenantSuiteCheck(_SyntheticSuiteCheck):
-    """A stage 4 business-suite check, the other direction of the independence proof.
-
-    Its existence occupies stage 4 and must not make stage 3 due: with a migration present but no
-    domain package, stage 4's row is the only one whose prerequisite holds.
-    """
-
-    check_id = "TEN-900"
-    title = "synthetic tenant-suite check"
-    stage = 4
-    implements = ("TEN-900",)
 
 
 class TestObligationAccounting:
@@ -3771,6 +3771,8 @@ class TestObligationAccounting:
         row now leaves an *implemented* obligation unaccounted, a different finding this test cannot
         isolate against the one inert neighbour.
         """
+        clear_business_artifacts(repo_copy)
+        self._rewrite(repo_copy, "`ARC-012`", state="DEFERRED", prerequisite="`no-business-schema`")
         before = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
         assert before.status is Status.PASSED, [f.render() for f in before.findings]
 
@@ -3797,7 +3799,8 @@ class TestObligationAccounting:
         obligation is undone. That is the difference between a deadline and an intention, and it is
         the same pull request as the artifact, never after.
         """
-        self._rewrite(repo_copy, "`ARC-012`", prerequisite="`no-migrations`")
+        clear_business_artifacts(repo_copy)
+        self._rewrite(repo_copy, "`ARC-012`", state="DEFERRED", prerequisite="`no-migrations`")
 
         result = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
 
@@ -3891,6 +3894,7 @@ class TestObligationAccounting:
         this demonstration until the platform-core migrations made them report verdicts, which is the
         regression this row exists to catch.
         """
+        clear_business_artifacts(repo_copy)
         self._rewrite(repo_copy, "`ARC-012`", state="IMPLEMENTED", prerequisite="—")
 
         result = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
@@ -3909,7 +3913,8 @@ class TestObligationAccounting:
         row that is both implemented and prerequisite-free is a different finding (`PRE-004` reports
         the stale deferral instead), and a test that accepted either would not isolate the defect.
         """
-        self._rewrite(repo_copy, "`ARC-012`", prerequisite="—")
+        clear_business_artifacts(repo_copy)
+        self._rewrite(repo_copy, "`ARC-012`", state="DEFERRED", prerequisite="—")
 
         result = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
 
@@ -3918,16 +3923,39 @@ class TestObligationAccounting:
         assert "ARC-012 is deferred with no prerequisite" in rendered
         assert "is an exemption" in rendered
 
-    def test_a_domain_package_activates_only_stage_three(self, repo_copy: Path) -> None:
+    _STAGE_ROWS: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Stage 3 — unit and integration suites", "no-business-unit-suite"),
+        ("Stage 4 — isolation and authorization suites", "no-business-tenant-suite"),
+        ("Stage 5 — integrity and security suites", "no-business-integrity-suite"),
+    )
+
+    @classmethod
+    def _defer_stages(cls, repo: Path) -> None:
+        """Return the three stage rows to DEFERRED with their own prerequisite keys.
+
+        The live rows read IMPLEMENTED because the real `STG-003`/`004`/`005` checks now occupy the
+        stages, so `_judge_stages` skips them. The stage-activation property still needs driving, and
+        the state that exercises it is a row that is deferred while its prerequisite holds - so the
+        copy is put back into that state deliberately rather than left to the repository's present.
+        """
+        for obligation, key in cls._STAGE_ROWS:
+            cls._rewrite(repo, obligation, state="DEFERRED", prerequisite=f"`{key}`")
+
+    def test_a_domain_package_activates_only_stage_three(
+        self, repo_copy: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """The three stages are independent in one direction: stage 3 never drags 4 or 5 due.
 
-        A domain package satisfies the stage 3 prerequisite and only that. This is the activation
-        surface the first business module touches, and it must not demand the isolation suite before a
-        schema exists or the integrity suite before a service does.
+        A domain package satisfies the stage 3 prerequisite and only that, so the isolation suite is
+        not demanded before a schema exists nor the integrity suite before a service does. Stage 3 is
+        due on the package alone and the real `STG-003` check occupies it; removing that check leaves
+        the due stage a finding, which is what stops a due stage from being a gate in name.
         """
+        clear_business_artifacts(repo_copy)
+        self._defer_stages(repo_copy)
         domain = repo_copy / "domains" / "organization"
         domain.mkdir(parents=True)
-        (domain / "__init__.py").write_text("", encoding="utf-8")
+        (domain / "__init__.py").write_text('"""organization."""\n', encoding="utf-8")
 
         ctx = Context(repo_copy)
         assert Precondition.NO_BUSINESS_UNIT_SUITE.satisfied(ctx) is True
@@ -3935,27 +3963,38 @@ class TestObligationAccounting:
         assert Precondition.NO_BUSINESS_INTEGRITY_SUITE.satisfied(ctx) is False
         assert Precondition.NO_BUSINESS_SCHEMA.satisfied(ctx) is True
 
-        real_checks = pipeline.pipeline_checks()
-        monkeypatch = pytest.MonkeyPatch()
-        try:
-            monkeypatch.setattr(
-                pipeline, "pipeline_checks", lambda: [*real_checks, _SyntheticSuiteCheck()]
-            )
-            result = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
-        finally:
-            monkeypatch.undo()
-
+        result = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
         rendered = " ".join(f.render() for f in result.findings)
         assert "stage 3 is deferred" not in rendered
         assert "stage 4 is deferred" not in rendered
         assert "stage 5 is deferred" not in rendered
 
-    def test_a_business_migration_activates_only_stage_four(self, repo_copy: Path) -> None:
+        real_checks = pipeline.pipeline_checks()
+        monkeypatch.setattr(
+            pipeline,
+            "pipeline_checks",
+            lambda: [check for check in real_checks if check.check_id != "STG-003"],
+        )
+        without = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
+
+        assert without.status is Status.FAILED
+        absent = " ".join(f.render() for f in without.findings)
+        assert "stage 3 is deferred on 'no-business-unit-suite', which now holds" in absent
+        assert "a gate in name" in absent
+        assert "stage 4 is deferred" not in absent
+        assert "stage 5 is deferred" not in absent
+
+    def test_a_business_migration_activates_only_stage_four(
+        self, repo_copy: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """The second direction: a migration makes stage 4 due without waking stage 3 or stage 5.
 
         A migration-only domain is the case the old grouped prerequisite got wrong: it must not be
-        masked by a missing stage 3, and it must not drag stage 5 due before a service exists.
+        masked by a missing stage 3, and it must not drag stage 5 due before a service exists. The real
+        `STG-004` check occupies the due stage; removing it exposes the gate in name.
         """
+        clear_business_artifacts(repo_copy)
+        self._defer_stages(repo_copy)
         directory = repo_copy / "domains" / "organization" / "migrations"
         directory.mkdir(parents=True)
         (directory / "0001_initial.py").write_text("", encoding="utf-8")
@@ -3965,17 +4004,36 @@ class TestObligationAccounting:
         assert Precondition.NO_BUSINESS_TENANT_SUITE.satisfied(ctx) is True
         assert Precondition.NO_BUSINESS_INTEGRITY_SUITE.satisfied(ctx) is False
 
-        result = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
-
-        assert result.status is Status.FAILED
-        rendered = " ".join(f.render() for f in result.findings)
-        assert "stage 4 is deferred on 'no-business-tenant-suite', which now holds" in rendered
-        assert "a gate in name" in rendered
+        accounted = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
+        rendered = " ".join(f.render() for f in accounted.findings)
+        assert "stage 4 is deferred" not in rendered
         assert "stage 3 is deferred" not in rendered
         assert "stage 5 is deferred" not in rendered
 
-    def test_a_service_module_activates_only_stage_five(self, repo_copy: Path) -> None:
-        """The third direction: a service makes stage 5 due without waking stages 3 or 4."""
+        real_checks = pipeline.pipeline_checks()
+        monkeypatch.setattr(
+            pipeline,
+            "pipeline_checks",
+            lambda: [check for check in real_checks if check.check_id != "STG-004"],
+        )
+        without = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
+
+        assert without.status is Status.FAILED
+        absent = " ".join(f.render() for f in without.findings)
+        assert "stage 4 is deferred on 'no-business-tenant-suite', which now holds" in absent
+        assert "a gate in name" in absent
+        assert "stage 3 is deferred" not in absent
+        assert "stage 5 is deferred" not in absent
+
+    def test_a_service_module_activates_only_stage_five(
+        self, repo_copy: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The third direction: a service makes stage 5 due without waking stages 3 or 4.
+
+        The real `STG-005` check occupies the due stage; removing it exposes the gate in name.
+        """
+        clear_business_artifacts(repo_copy)
+        self._defer_stages(repo_copy)
         domain = repo_copy / "domains" / "organization"
         domain.mkdir(parents=True)
         (domain / "services.py").write_text("", encoding="utf-8")
@@ -3985,36 +4043,41 @@ class TestObligationAccounting:
         assert Precondition.NO_BUSINESS_TENANT_SUITE.satisfied(ctx) is False
         assert Precondition.NO_BUSINESS_INTEGRITY_SUITE.satisfied(ctx) is True
 
-        result = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
-
-        assert result.status is Status.FAILED
-        rendered = " ".join(f.render() for f in result.findings)
-        assert "stage 5 is deferred on 'no-business-integrity-suite', which now holds" in rendered
+        accounted = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
+        rendered = " ".join(f.render() for f in accounted.findings)
+        assert "stage 5 is deferred" not in rendered
         assert "stage 3 is deferred" not in rendered
         assert "stage 4 is deferred" not in rendered
+
+        real_checks = pipeline.pipeline_checks()
+        monkeypatch.setattr(
+            pipeline,
+            "pipeline_checks",
+            lambda: [check for check in real_checks if check.check_id != "STG-005"],
+        )
+        without = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
+
+        assert without.status is Status.FAILED
+        absent = " ".join(f.render() for f in without.findings)
+        assert "stage 5 is deferred on 'no-business-integrity-suite', which now holds" in absent
+        assert "a gate in name" in absent
+        assert "stage 3 is deferred" not in absent
+        assert "stage 4 is deferred" not in absent
 
     def test_a_stage_four_check_does_not_make_stage_three_due(self, repo_copy: Path) -> None:
         """An implemented later stage must not activate an earlier one that has no artifact.
 
         The old grouped prerequisite made any one implemented suite check force the other two due.
-        Here a stage 4 check occupies stage 4 over a migration, and stage 3's prerequisite is still
-        absent, so stage 3 must not become a finding.
+        Here `STG-004` occupies stage 4 over a migration, and stage 3's prerequisite is still absent,
+        so stage 3 must not become a finding.
         """
+        clear_business_artifacts(repo_copy)
+        self._defer_stages(repo_copy)
         directory = repo_copy / "domains" / "organization" / "migrations"
         directory.mkdir(parents=True)
         (directory / "0001_initial.py").write_text("", encoding="utf-8")
 
-        real_checks = pipeline.pipeline_checks()
-        monkeypatch = pytest.MonkeyPatch()
-        try:
-            monkeypatch.setattr(
-                pipeline,
-                "pipeline_checks",
-                lambda: [*real_checks, _SyntheticTenantSuiteCheck()],
-            )
-            result = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
-        finally:
-            monkeypatch.undo()
+        result = run_check(preconditions.ObligationCompletenessCheck(), repo_copy)
 
         rendered = " ".join(f.render() for f in result.findings)
         assert "stage 4 is deferred" not in rendered
@@ -4074,6 +4137,129 @@ class TestObligationAccounting:
         rendered = " ".join(f.render() for f in result.findings)
         assert "no table in section 2.1 carries the required columns" in rendered
         assert "worse state than any single stale row" in rendered
+
+
+class TestBusinessSuiteStages:
+    """`STG-003`, `STG-004`, `STG-005`: each stage executes its own evidence.
+
+    The three stage checks do not declare coverage, they run the applicable evidence through the
+    project's own test runner and fail the stage when it fails. The demonstrations prove that in both
+    directions: a broken test in the evidence a stage owns turns that stage red, a passing run turns it
+    green, and one stage's evidence cannot discharge another's. A gate that reported PASS over a
+    failing suite would be the "operational because written down" failure `AGENTS.md` section 5 names,
+    one stage up from the checks that only cite the tests.
+    """
+
+    @staticmethod
+    def _stage_three(root: Path, name: str, body: str) -> Path:
+        return build_synthetic(
+            root / name,
+            tests={"tests/organization/test_unit.py": body},
+            domain_packages=("organization",),
+        )
+
+    @staticmethod
+    def _stage_five(root: Path, name: str, body: str) -> Path:
+        built = build_synthetic(
+            root / name,
+            tests={"tests/security/test_sec001.py": body},
+        )
+        (built / "docs" / "testing" / "SECURITY_TEST_REGISTER.md").write_text(
+            textwrap.dedent(
+                """\
+                # Security Test Register
+
+                | ID | Obligation | Source | Category | Gate |
+                |---|---|---|---|---|
+                | SEC-001 | A security property asserted by an executable test | ADR-0003 | SEC | Merge |
+                """
+            ),
+            encoding="utf-8",
+        )
+        (built / "tools" / "ci" / "baseline" / "applicability.json").write_text(
+            json.dumps(
+                {
+                    "capabilities": {
+                        "synthetic.security": {
+                            "detect": "file",
+                            "path": "docs/testing/SECURITY_TEST_REGISTER.md",
+                        }
+                    },
+                    "rules": [
+                        {
+                            "ids": ["SEC-001"],
+                            "when": ["synthetic.security"],
+                            "evidence": "tests/security",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        service = built / "domains" / "organization"
+        service.mkdir(parents=True, exist_ok=True)
+        (service / "services.py").write_text("", encoding="utf-8")
+        return built
+
+    def test_stage_three_fails_when_a_domain_test_is_broken(self, tmp_path: Path) -> None:
+        broken = self._stage_three(tmp_path, "broken", "def test_broken():\n    assert False\n")
+        result = run_check(suites.UnitIntegrationSuiteCheck(), broken)
+
+        assert result.status is Status.FAILED
+        assert "stage 3 unit and integration" in result.summary
+        assert "exited" in " ".join(f.render() for f in result.findings)
+
+        clean = self._stage_three(tmp_path, "clean", "def test_ok():\n    assert True\n")
+        passing = run_check(suites.UnitIntegrationSuiteCheck(), clean)
+
+        assert passing.status is Status.PASSED, [f.render() for f in passing.findings]
+
+    def test_stage_four_requires_tenant_evidence_not_a_domain_unit_suite(
+        self, tmp_path: Path
+    ) -> None:
+        """The independence direction: a live domain with no `TEN` evidence fails stage 4.
+
+        Stage 3 passes over the domain's own unit suite, and stage 4 still fails because the due
+        `TEN-001`..`TEN-003` obligations have no test in `tests/tenancy`. One stage's evidence does not
+        satisfy another's.
+        """
+        root = build_synthetic(
+            tmp_path / "independence",
+            tests={
+                "tests/organization/test_unit.py": "def test_ok():\n    assert True\n",
+                "tests/tenancy/test_placeholder.py": '"""Not a registered citation."""\n\n\ndef test_x():\n    assert True\n',
+            },
+            domain_packages=("organization",),
+            business_migrations=True,
+        )
+
+        three = run_check(suites.UnitIntegrationSuiteCheck(), root)
+        assert three.status is Status.PASSED, [f.render() for f in three.findings]
+
+        four = run_check(suites.IsolationAuthorizationSuiteCheck(), root)
+        assert four.status is Status.FAILED
+        joined = " ".join(f.render() for f in four.findings)
+        assert "no test in 'tests/tenancy' declares it" in joined
+
+    def test_stage_five_fails_when_its_security_evidence_is_broken(self, tmp_path: Path) -> None:
+        broken = self._stage_five(
+            tmp_path,
+            "broken",
+            '"""SEC-001 evidence."""\n\n\ndef test_broken():\n    assert False\n',
+        )
+        result = run_check(suites.IntegritySecuritySuiteCheck(), broken)
+
+        assert result.status is Status.FAILED
+        assert "stage 5 integrity and security" in result.summary
+
+        clean = self._stage_five(
+            tmp_path,
+            "clean",
+            '"""SEC-001 evidence."""\n\n\ndef test_ok():\n    assert True\n',
+        )
+        passing = run_check(suites.IntegritySecuritySuiteCheck(), clean)
+
+        assert passing.status is Status.PASSED, [f.render() for f in passing.findings]
 
 
 class TestPipelineClaimDrift:
@@ -4225,8 +4411,11 @@ class TestPipelineClaimDrift:
 
         The inert check whose demonstration is removed makes the scoping load-bearing rather than
         vacuous: an unscoped universal would fail over the same copy (the test above proves it), and this
-        one passes because the sentence says "pass".
+        one passes because the sentence says "pass". The copy is returned to the pre-organization state
+        first, so `ARC-012` is inert again and "the checks that report a verdict" excludes it - which is
+        exactly the state its §9 deferral describes.
         """
+        clear_business_artifacts(repo_copy)
         undemonstrate(repo_copy, "TenantParameterizationCheck")
         neutralize_coverage_claim(repo_copy)
         defer_section_9_row(repo_copy, "`ARC-011`, `ARC-012`, `ARC-013` fail")
@@ -4389,10 +4578,12 @@ class TestPipelineClaimDrift:
         recorded check and leave a **Deferred** row unable to account for anything, which is how a gate
         that cannot yet be driven gets waived whole rather than recorded as deferred.
 
-        Every check is now demonstrated, so the case is manufactured: an inert check's demonstration is
-        removed and its §9 row is set to Deferred. The table must then report clean — the check is
-        accounted for, and no row claims coverage the suite does not provide.
+        Every check is now demonstrated, so the case is manufactured: the copy is returned to the
+        pre-organization state, so `ARC-012` is inert again, its demonstration is removed and its §9 row
+        is set to Deferred. The table must then report clean — the check is accounted for, and no row
+        claims coverage the suite does not provide.
         """
+        clear_business_artifacts(repo_copy)
         undemonstrate(repo_copy, "TenantParameterizationCheck")
         neutralize_coverage_claim(repo_copy)
         defer_section_9_row(repo_copy, "`ARC-011`, `ARC-012`, `ARC-013` fail")

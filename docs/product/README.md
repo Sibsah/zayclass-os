@@ -73,6 +73,6 @@ that use it exist.
 `../architecture/14-ACCEPTANCE-CRITERIA.md` §6 is the authority on that state, and two of its rows are the
 ones most easily misread as done: `../testing/` is a specification with partial, application-layer coverage
 behind it, and `../testing/CI_GATES.md` specifies more gates than are implemented — the document, register
-and obligation controls, including `ARC-014` and `ARC-015`, run on every change, the test stages and the
-one remaining inert check (`ARC-012`) do not, and the host-enforced controls cannot run from
-inside a repository at all.
+and obligation controls, including `ARC-014` and `ARC-015`, run on every change, and the test stages,
+including the tenant-parameterization check `ARC-012`, now run as the first business domain lands, while
+the host-enforced controls cannot run from inside a repository at all.

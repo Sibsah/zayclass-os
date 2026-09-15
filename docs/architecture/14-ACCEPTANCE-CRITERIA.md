@@ -221,7 +221,7 @@ under §5.1.
 | `B-04` | `docs/testing/` empty | No testing strategy; QUALITY and TESTING both depend on it | — | **Closed as specification.** `../testing/TEST_STRATEGY.md`, four registers, `../testing/CI_GATES.md`. No test exists |
 | `B-05` | `docs/product/` empty | Reading-order item 3 present with no content | — | **Closed.** Approved by the founder, 2026-09-03, and retained as reading-order item 3. `../product/README.md` plus four documents |
 | `B-06` | Architecture sign-off anchor | §7 requires a named person, a decision date and a baseline anchor that resolves | `BLOCKS_FOUNDATION_IMPLEMENTATION` | **Closed 2026-09-11**, re-closed by recovery. It was Closed on 2026-09-05 on the historical tag `refs/tags/zayclass-pre-code-baseline-v1` (tag object `6fc7d5cd`, commit `7ae58c58`). This repository was reconstructed from an exported working-tree snapshot that did not include the original `.git` directory, so that ref cannot resolve here and is not re-created (`RECOVERY-BASELINE.md`). The 2026-09-03 architecture decision, its date and its three conditions are unchanged. The recovering anchor `refs/tags/zayclass-recovered-baseline-v1` (tag object `aa6bbf20`, peeling to commit `d28499ed`) now resolves, §7 names it as `Baseline-Ref`, and the pending field was observed to be refused the moment the tag existed, exactly as the 2026-09-05 sequence recorded |
-| `B-07` | CI pipeline split: `B-07A` satisfied, `B-07B` open | `tools/ci/` runs 42 checks and 265 hostile-change demonstrations; stages 3 to 5, `ARC-012` and every host-enforced control are not covered | `B-07A` does not block Prompt 3 technical foundation. `B-07B` activates in the same pull request as the artifact it inspects, and before the first business module | **Open.** `B-07A` satisfied 2026-09-03. `B-07B` remains open. Do not mark this row Closed. Remaining scope in `../testing/CI_GATES.md` §2.1 |
+| `B-07` | CI pipeline split: `B-07A` satisfied, `B-07B` open | `tools/ci/` runs 45 checks and 268 hostile-change demonstrations; the first business domain supplies stages 3 to 5 and `ARC-011` to `ARC-013`, so they report verdicts, while every host-enforced control is not covered | `B-07A` does not block Prompt 3 technical foundation. `B-07B` activates in the same pull request as the artifact it inspects, and before the first business module | **Open.** `B-07A` satisfied 2026-09-03. `B-07B` remains open on the host-enforced controls alone. Do not mark this row Closed. Remaining scope in `../testing/CI_GATES.md` §2.1 |
 | `B-08` | No test implementation | Every register row was an obligation with nothing behind it; a first, application-layer tranche now exists | `BLOCKS_PILOT` | **Narrowed.** The Prompt-4 applicable clauses are evidenced by protected, database-free tests under `tests/tenancy/`, `tests/authorization/` and `tests/security/`, and `ARC-014`/`ARC-015` report verdicts rather than `INERT`. The remaining register rows are still obligations with no test, so this row is **not Closed** and cannot close before the code each one tests exists. `../testing/APPLICABILITY.md` §4 fixes the boundary: no clause is evidenced by a test of a different clause |
 | `B-09` | Hosting capability unverified | AS-02 to AS-04 and AS-16 determine whether ADR-0003, ADR-0014 and ADR-0022 hold | `BLOCKS_PILOT` | **Open.** `../deployment/PRODUCTION-READINESS.md` §9 verdict: failed, no infrastructure provisioned |
 | `B-10` | No production host selected or provisioned | Operational prerequisite | `BLOCKS_PRODUCTION` | **Open.** Explicitly not a Security Phase blocker |
@@ -258,26 +258,34 @@ the recovery subsection in §7). No re-creation of the historical tag is attempt
 invented to stand in for it.
 
 `B-07` is **not closed** and must not be described as closed. The row splits. `B-07A` is satisfied and
-does not block Prompt 3 technical foundation. `B-07B` remains open and must not stay silently deferred
-after its prerequisite arrives. Prompt 3 technical foundation is not a business module.
+does not block Prompt 3 technical foundation. `B-07B` remains open: its in-repository prerequisite
+arrived with the first business domain, so the test stages and `ARC-012` now report verdicts, but the
+host-enforced controls cannot be satisfied by any file inside the repository. It must not stay silently
+deferred after its prerequisite arrives. Prompt 3 technical foundation is not a business module.
 
-What exists (`B-07A`): `tools/ci/run.sh` runs a pipeline of 42 checks, 40 of which pass over the
-documents, registers, ADR obligations, abuse-case coverage, the first protected test tree and the
-migration-built schema in this repository, and `tools/ci/selftest/` holds 265 executable demonstrations.
+What exists (`B-07A`): `tools/ci/run.sh` runs a pipeline of 45 checks, all 45 of which pass over the
+documents, registers, ADR obligations, abuse-case coverage, the protected test tree, the migration-built
+platform-core schema and, now that the `organization` domain package, migrations and services exist, the
+first business suites, and `tools/ci/selftest/` holds 268 executable demonstrations.
 Every check is driven by at least one hostile-change demonstration, including `ARC-017` and `ARC-018`,
-which now report verdicts over the platform-core schema the migrations build. `ARC-014` and `ARC-015`
-now report verdicts over the Prompt-4 applicable clauses, so `B-08` is narrowed rather than closed.
+which report verdicts over the platform-core schema the migrations build, and `ARC-012`, which reports a
+verdict over the `organization` resource registry. `ARC-014` and `ARC-015`
+report verdicts over the applicable clauses, so `B-08` is narrowed rather than closed.
 
 What does not exist, and is what keeps `B-07B` and therefore the `B-07` row open:
 
 | Missing | Why it cannot be built yet |
 |---|---|
-| Stages 3, 4 and 5 — unit, integration, isolation, authorization, integrity, security | They run business-domain suites against a tenant-owned resource registry. The platform-core migrations are not a business module. Each stage activates independently, on a domain package, a business migration and a service module respectively, so none is dragged due by the others. `B-08` |
-| `ARC-012` | `ARC-012` reads the business resource registry per objectively live domain and enumerates the persistent models under `domains/`; no business schema exists. Reported `INERT`, not `PASS`. It is demonstrated against a synthetic repository, so the logic is driven |
 | No self-approval, protected paths, no direct push to main, required-check configuration | Repository-host settings. `B-10`. No file inside a repository can refuse a write to that repository |
 
+Stages 3, 4 and 5 and `ARC-012` are no longer in that table: the first business domain brought a package,
+migrations and a service module, so the three stages came due on their own artifacts and `ARC-012`
+resolves the `organization` registry row against the `TEN-001`/`TEN-002` parameterization. Each of those
+obligations left `../testing/CI_GATES.md` §2.1's deferral table in the same change that supplied its
+artifact.
+
 The distinction is worth keeping precise because three errors are costly. Calling `B-07` closed would let
-a business module merge behind an inert check and no test stages. Calling it an unconditional ban on
+a business module merge without the host-enforced controls `B-07B` still owes. Calling it an unconditional ban on
 Prompt 3 technical foundation would stall work that `B-07A` already gates. Calling it wholly unimplemented
 would misdescribe controls that now run on every change, and a document that tells a reader no gate
 protects this repository teaches the reader — and any agent — that removing one costs nothing. `PRE-002`

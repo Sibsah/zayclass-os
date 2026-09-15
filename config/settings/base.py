@@ -49,6 +49,12 @@ INSTALLED_APPS = [
     # school and is administered by ZayClass operators (PD-049). Installing it makes the control_plane
     # capability present and `TEN-026` due, which is why its guard test lands in the same change.
     "control_plane.subscriptions.apps.SubscriptionsConfig",
+    # Prompt 8A-I: the first business domain. Organization owns the school-facing identity, contact and
+    # branding surface and the ADR-0023 initial-owner invitation bootstrap. Installing it makes the
+    # `domains.organization` capability present, which is what activates the organization register rows
+    # (TEN-038, PRM-067/069/075/076/077, SEC-065) and the business-schema integrity rows in the same
+    # change that implements them.
+    "domains.organization.apps.OrganizationConfig",
 ]
 
 MIDDLEWARE = [
@@ -116,8 +122,14 @@ DATABASES = {
     }
 }
 
+# The application role is deployment configuration and, crucially, is *not* the role a process
+# connects as: migrations connect as the migration role while granting DML to the application role, so
+# `POSTGRES_APP_USER` is read independently of `POSTGRES_USER`. Deriving it from `POSTGRES_USER` would
+# make a migration that runs with `POSTGRES_USER=zayclass_migrate` grant to itself and leave the
+# runtime role without privileges, which is exactly the non-reproducible privilege set `G-01.13`
+# forbids.
 DATABASE_ROLES = {
-    "app": getenv("POSTGRES_USER", "zayclass_app"),
+    "app": getenv("POSTGRES_APP_USER", "zayclass_app"),
     "migrate": getenv("POSTGRES_MIGRATE_USER", "zayclass_migrate"),
 }
 

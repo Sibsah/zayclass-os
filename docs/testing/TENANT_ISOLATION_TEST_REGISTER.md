@@ -133,7 +133,7 @@ list is a resource the parameterized pair will not cover.
 
 | Domain | Resources requiring the parameterized pair |
 |---|---|
-| organization | School, campus, SchoolBrand |
+| organization | School, campus, SchoolBrand, OwnerInvitation |
 | academics | session, term, department, class, arm, Subject, class-subject, teaching assignment, grading scale, assessment scheme |
 | enrollment | Student, enrollment, guardian, guardian relationship, promotion record, staff |
 | assessment | Assessment, score, score batch |

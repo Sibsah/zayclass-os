@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -15,7 +16,13 @@ class PermissionSpec:
     description: str = ""
 
 
-TENANT_PERMISSIONS: tuple[PermissionSpec, ...] = (
+# The kernel-owned tenant permissions. Domain-declared tenant permissions are composed on top of
+# these by `register_tenant_permissions`, which each domain calls from its `AppConfig.ready()`
+# (ADR-0013: the owning domain's `permissions.py` declares its codenames; the registry remains the
+# single source of truth, so it composes declarations rather than letting a domain keep a private
+# catalogue). `TENANT_PERMISSIONS` is the core set at import time and the complete set once Django
+# has run the app configs; `tenant_permissions()` reads the current value.
+CORE_TENANT_PERMISSIONS: tuple[PermissionSpec, ...] = (
     PermissionSpec(
         "tenancy.view_school",
         domain="tenancy",
@@ -128,6 +135,42 @@ PLATFORM_PERMISSIONS: tuple[PermissionSpec, ...] = (
         description="Issue or revoke a subscription activation code for provisioning",
     ),
 )
+
+
+_EXTRA_TENANT_PERMISSIONS: list[PermissionSpec] = []
+TENANT_PERMISSIONS: tuple[PermissionSpec, ...] = CORE_TENANT_PERMISSIONS
+
+
+def register_tenant_permissions(specs: Iterable[PermissionSpec]) -> None:
+    """Compose a domain's declared tenant permissions into the registry.
+
+    Idempotent for an identical spec (so `ready()` can run more than once in a process) and
+    fail-closed on a conflicting redefinition or a codename that borrows the platform namespace,
+    because a registry that silently accepted either would let two definitions race for one
+    codename. Registration rebinds `TENANT_PERMISSIONS`; callers that import the name at module
+    load must import it after Django setup, or use `tenant_permissions()`.
+    """
+    global TENANT_PERMISSIONS
+    known = {spec.codename: spec for spec in TENANT_PERMISSIONS}
+    for spec in specs:
+        if spec.codename.startswith("platform."):
+            raise ValueError(
+                f"tenant permission {spec.codename!r} may not use the platform namespace"
+            )
+        prior = known.get(spec.codename)
+        if prior is None:
+            _EXTRA_TENANT_PERMISSIONS.append(spec)
+            known[spec.codename] = spec
+        elif prior != spec:
+            raise ValueError(
+                f"permission {spec.codename!r} is already registered with a different definition"
+            )
+    TENANT_PERMISSIONS = CORE_TENANT_PERMISSIONS + tuple(_EXTRA_TENANT_PERMISSIONS)
+
+
+def tenant_permissions() -> tuple[PermissionSpec, ...]:
+    """The complete tenant registry, including every domain declaration registered so far."""
+    return TENANT_PERMISSIONS
 
 
 def all_tenant_codenames() -> frozenset[str]:

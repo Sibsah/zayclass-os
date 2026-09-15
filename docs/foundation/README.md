@@ -15,12 +15,13 @@ tests/                  foundation and protected tests, including tests/tenancy,
 tools/ci/               pre-code gate pipeline, still binding
 ```
 
-`domains/` is intentionally absent; business modules are not authorised. Prompt 4 added
+`domains/organization/` is the first business domain, added under Prompt 8A-I; `ARC-007` requires its
+parts and `ARC-012` reads its resource registry. Prompt 4 added
 `platform_core/tenancy/` and `platform_core/identity/` with migrations, including the
 row-level-security migration; Prompt 5 added `platform_core/authorization/` with the MFA and session
-work. `ARC-017`, `ARC-018`, `ARC-014` and `ARC-015` therefore report verdicts rather than staying
-`INERT`. Foundation and protected tests live under `tests/`, including `tests/tenancy/`,
-`tests/authorization/` and `tests/security/`.
+work. `ARC-012`, `ARC-014`, `ARC-015`, `ARC-017` and `ARC-018` therefore report verdicts rather than
+staying `INERT`. Foundation and protected tests live under `tests/`, including `tests/tenancy/`,
+`tests/authorization/` and `tests/security/`, plus the domain's `tests/organization/` suite.
 
 ## Local setup
 
@@ -99,5 +100,5 @@ JSON serialization only. Queues: `security`, `critical`, `notifications`, `gener
 
 ## What this does not do
 
-No school domain, no identity models, no RLS policies, no migrations, no host selection,
-no closing of `B-07`.
+No host selection, and no closing of `B-07`. `domains/organization/` is the only business domain; the
+platform-core tenancy, identity and authorization modules and their migrations exist.

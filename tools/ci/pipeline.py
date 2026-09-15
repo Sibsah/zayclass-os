@@ -32,6 +32,7 @@ from .checks import (
     registers,
     selfcheck,
     stage1_docs,
+    suites,
     traceability,
 )
 from .framework import Check, CheckResult, Context, Finding, Status
@@ -39,6 +40,9 @@ from .framework import Check, CheckResult, Context, Finding, Status
 STAGE_NAMES = {
     1: "Static: documents and secrets",
     2: "Architecture: registers and obligations",
+    3: "Unit and integration suites",
+    4: "Isolation and authorization suites",
+    5: "Integrity and security suites",
     6: "Traceability and suite integrity",
     7: "Schema and migration safety",
     8: "Pipeline self-verification",
@@ -60,6 +64,7 @@ def all_checks() -> list[Check]:
         applicability,
         obligations,
         traceability,
+        suites,
         selfcheck,
         preconditions,
     ):

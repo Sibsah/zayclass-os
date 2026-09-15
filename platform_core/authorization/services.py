@@ -3,14 +3,14 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from platform_core.authorization.permissions import TENANT_PERMISSIONS, PermissionSpec
+from platform_core.authorization.permissions import PermissionSpec, tenant_permissions
 from platform_core.authorization.policies import Principal, enforce, evaluate_layers
 from platform_core.tenancy.models import TenantProbe
 from platform_core.tenancy.services import create_probe, get_probe
 
 
 def _spec(codename: str) -> PermissionSpec:
-    return next(item for item in TENANT_PERMISSIONS if item.codename == codename)
+    return next(item for item in tenant_permissions() if item.codename == codename)
 
 
 def view_probe(principal: Principal, probe_id: UUID, *, now: datetime) -> TenantProbe:
