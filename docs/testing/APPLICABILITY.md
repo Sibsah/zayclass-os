@@ -230,6 +230,7 @@ capability has substance, `APP-001` makes its clauses due and `ARC-014` demands 
 | Capability | Absent because | Activation trigger | Clauses it will make due |
 |---|---|---|---|
 | `identity.grants` | no `platform_core/identity/grants.py` | the first grant-issuing service | `TEN-029`, `TEN-030`, `TEN-035`, `PRM-048`, `PRM-050:PRM-055`, `PRM-074` |
+| `identity.owner_bootstrap` | no `platform_core/identity/owner_bootstrap.py` | the first service that opens a pre-membership owner-invitation bootstrap (ADR-0025) | `SEC-066`, `SEC-067`, `PRM-081` |
 | `cache.redis` | no `platform_core/cache/redis.py` | the first cache used for anything but a tenant-prefixed key | `TEN-037` |
 | `authorization.role_templates` | no `platform_core/authorization/role_templates.py` | the first role-template mutation service | `PRM-011:PRM-013` |
 | `authorization.role_assignment` | no `assign_role`, `revoke_role` or `transfer_ownership` defined in `platform_core/authorization/services.py` | the first role-assignment, revocation or ownership-transfer service (ADR-0024; PD-057) | `PRM-078`, `PRM-079`, `PRM-080` |

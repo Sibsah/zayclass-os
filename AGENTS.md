@@ -23,8 +23,8 @@ Read this before proposing work.
 | Fact | Consequence for you |
 |---|---|
 | The technical foundation through Prompt 5 exists; Prompt 6 is partially started | Prompt 3 scaffolding lives under `config/` and `api/`; Prompt 4 added `platform_core/` identity and tenancy primitives; Prompt 5 added authorization, MFA and session work. Prompt 6 is partial (`web/`, `platform_core/branding/`). You are not resuming a school domain: there is nothing in `domains/` to extend |
-| The architecture phase is complete as documentation | 15 architecture documents, 24 ADRs, threat model, permission matrix, ERD, test registers, deployment gates |
-| The architecture baseline is **approved**, 2026-09-03 | `docs/architecture/14-ACCEPTANCE-CRITERIA.md` §7. The 22 ADRs accepted at sign-off remain binding, and ADR-0023 and ADR-0024 were accepted later by founder sign-off and are equally binding |
+| The architecture phase is complete as documentation | 15 architecture documents, 25 ADRs, threat model, permission matrix, ERD, test registers, deployment gates |
+| The architecture baseline is **approved**, 2026-09-03 | `docs/architecture/14-ACCEPTANCE-CRITERIA.md` §7. The 22 ADRs accepted at sign-off remain binding, and ADR-0023, ADR-0024 and ADR-0025 were accepted later by founder sign-off and are equally binding |
 | Approval was for **entry to the Security Phase only** | It did not approve business-module implementation, and it asserted nothing about production readiness |
 | Business modules remain blocked on `B-07B` | `B-07` stays Open. `B-07A` is satisfied and does not block Prompt 3 technical foundation. `B-07B` lands in the same pull request as the artifact it inspects, never after |
 
@@ -57,7 +57,7 @@ From SOURCE OF TRUTH. Read in this order; do not skip because a filename looks i
 | 2 | `docs/MASTER_PRODUCT_SPEC.md` | Authoritative product requirements. ~2,300 lines. Read it |
 | 3 | `docs/product/` | Approved and retained as reading-order item 3 (2026-09-03). Start at `README.md`, then the four documents in the order it gives. It **restates** authority held elsewhere and decides nothing on its own |
 | 4 | `docs/architecture/` | Start at `README.md`, then 00 to 14 in order |
-| 5 | `docs/decisions/` | ADR-0001 to ADR-0024, all Accepted. `README.md` carries the index and the amendment chain |
+| 5 | `docs/decisions/` | ADR-0001 to ADR-0025, all Accepted. `README.md` carries the index and the amendment chain |
 | 6 | `docs/security/` | `docs/security/THREAT-MODEL.md` (57 abuse cases), `docs/security/PERMISSION-MATRIX.md`, `docs/security/SECURITY-PHASE-EXIT.md`, `docs/security/ASSUME-BREACH.md` |
 | 7 | `docs/database/ERD.md` | Per-context entity models and invariants |
 | 8 | `docs/testing/` | `docs/testing/TEST_STRATEGY.md` first, then the four registers, then `docs/testing/CI_GATES.md` |
@@ -197,7 +197,7 @@ Authority order:
 
 1. `docs/MASTER_PRODUCT_SPEC.md`
 2. `docs/PRODUCT_DECISIONS.md` — PD entries, which amend the spec where explicitly approved
-3. Accepted ADRs — all of ADR-0001 to ADR-0024, and all binding
+3. Accepted ADRs — all of ADR-0001 to ADR-0025, and all binding
 4. Architecture documents
 5. Everything else
 

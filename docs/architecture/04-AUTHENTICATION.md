@@ -45,6 +45,16 @@ students may have restricted credential options; a school may operate student ac
 administrator-issued credentials and no self-service email reset, which is a configuration
 property because it varies by school and by student age.
 
+An invited first owner who holds no membership is neither a `TenantPrincipal` nor a
+`PlatformPrincipal`, and is not represented by faking either. ADR-0025 defines a separate
+`OwnerInvitationBootstrap` context for that pre-membership state: a purpose-limited, server-side,
+invitation-bound and recipient-bound record with its own cookie, which carries no tenant or
+platform permission, is never resolved by the policy layer, and is rejected by both the tenant
+and the platform API. It exists only to complete the assertions of ADR-0023 §1 event 2, and it is
+consumed by the atomic acceptance that creates the `SCHOOL_MEMBERSHIP` and the owner
+`ROLE_ASSIGNMENT`. Owner authority is still ordinary tenant authorization (ADR-0013; ADR-0023 §4);
+the bootstrap adds no principal and no parallel authority path.
+
 ## 3. Credentials
 
 | Factor | Status | Notes |
@@ -99,6 +109,12 @@ Design:
   not sessions and not device rows. Schema is present in V1; the factor is V2.
 - Password change, MFA change or role change invalidates other sessions.
 - Concurrent session limits per principal class, configurable.
+
+The owner-invitation bootstrap of ADR-0025 is a session-like context but not a `SESSION`: its
+record is bound to one pending invitation, one intended recipient and one purpose, it expires on
+the invitation's schedule, it is revoked when the invitation is revoked or superseded, it is
+rotated across assurance transitions, it is protected against fixation and CSRF, and it is
+consumed by the acceptance transaction. It never resolves to a principal on either plane.
 
 API clients: future native applications use short-lived access tokens with rotating refresh
 tokens bound to a session row, so the same revocation surface covers them. Refresh token
@@ -177,6 +193,13 @@ addition, step-up success and failure, impersonation start and end.
 Audit records carry actor, tenant where applicable, IP, user agent, and outcome. Credentials,
 tokens, TOTP secrets and recovery codes never appear in logs or audit payloads.
 
+The owner-invitation bootstrap of ADR-0025 adds its own events to the same obligation: bootstrap
+open, email-challenge issue and completion, refusal (including recipient-binding mismatch),
+acceptance, expiry and revocation. The invitation secret and the email-verification challenge are
+never written to a log or an audit payload. The events are emitted through the audit/security
+surface; the durable append-only sink remains PENDING (SEC-065), so emission is required without
+any claim that durable storage yet exists.
+
 ## 11. Testing obligations
 
 | Test | Asserts |
@@ -193,3 +216,6 @@ tokens, TOTP secrets and recovery codes never appear in logs or audit payloads.
 | Cookie flags | Secure, HttpOnly, SameSite present in production configuration |
 | Token rotation | Refresh reuse revokes the family |
 | Impersonation | Requires a live grant, is visibly indicated, and is fully audited |
+| Bootstrap isolation | A bootstrap credential is not a tenant or platform principal; both planes reject it, and it confers no tenant or platform authority |
+| Bootstrap email control | The email-verification challenge is separate from the invitation token, single-use, expiring and non-disclosing, and invitation possession never satisfies it |
+| Bootstrap acceptance | Owner authority appears only when the whole acceptance transaction commits; a partial failure leaves no membership and no owner role assignment |

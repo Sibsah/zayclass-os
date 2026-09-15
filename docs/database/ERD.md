@@ -324,6 +324,67 @@ decision: it carries `user_id` referencing a tenant staff principal in the same 
 `SCHOOL_MEMBERSHIP (user_id, school_id, person_type)` in §15. A `PLATFORM_PRINCIPAL.id` cannot satisfy it,
 because it is not a `USER.id` and no membership row can exist for it.
 
+### 1.2 Owner-invitation bootstrap — a purpose-limited, pre-membership context
+
+ADR-0025 clarifies ADR-0023 §1 event 2 by naming the surface the invited first owner authenticates on
+before any `SCHOOL_MEMBERSHIP` exists. The model below is the schema that decision requires. It is
+**specified here and not yet migrated**: `OWNER_INVITATION` has a model in `domains/organization`, while
+`OWNER_BOOTSTRAP_SESSION` and `OWNER_EMAIL_VERIFICATION` do not exist in any migration yet, and no service
+or endpoint implements them. Recording it now keeps `../decisions/ADR-0025-owner-invitation-bootstrap-context.md`
+and the ERD from diverging the way `C-16` did.
+
+```mermaid
+erDiagram
+    SCHOOL ||--o{ OWNER_INVITATION : "pending for"
+    USER ||--o{ OWNER_INVITATION : "intended recipient"
+    OWNER_INVITATION ||--o{ OWNER_BOOTSTRAP_SESSION : "opens"
+    OWNER_BOOTSTRAP_SESSION ||--o{ OWNER_EMAIL_VERIFICATION : "challenges"
+    SCHOOL ||--o{ SCHOOL_MEMBERSHIP : "grants on acceptance"
+    USER ||--o{ SCHOOL_MEMBERSHIP : "holds on acceptance"
+    OWNER_INVITATION {
+        uuid id PK
+        uuid school_id FK
+        string recipient_email "normalised; the intended recipient binding"
+        string token_hash "keyed digest; plaintext never stored"
+        string status "pending accepted revoked superseded expired"
+        datetime expires_at
+        datetime accepted_at "nullable"
+    }
+    OWNER_BOOTSTRAP_SESSION {
+        uuid id PK
+        uuid owner_invitation_id FK
+        string session_hash "server-side; distinct cookie from SESSION"
+        string purpose "single purpose: complete the bootstrap"
+        string assurance_state "opened email_verified authenticated stepped_up"
+        datetime expires_at
+        datetime consumed_at "nullable; set when acceptance commits"
+    }
+    OWNER_EMAIL_VERIFICATION {
+        uuid id PK
+        uuid owner_bootstrap_session_id FK
+        string email "the bound intended email"
+        string challenge_hash "keyed digest; separate from the invitation token"
+        string purpose "email_control_for_owner_bootstrap"
+        datetime expires_at
+        datetime consumed_at "nullable"
+    }
+```
+
+Six properties make the context a boundary rather than a mailbox:
+
+| Property | Mechanism |
+|---|---|
+| `OWNER_BOOTSTRAP_SESSION` is not a `SESSION` | No `active_school_id`, no role assignment, and no tenant permission resolves through it. It is a distinct entity with a distinct cookie, and both the tenant API and the platform API reject it |
+| `OWNER_EMAIL_VERIFICATION` is separate from `OWNER_INVITATION` | Two different keyed digests in two different rows; an invitation token cannot satisfy the email challenge, and the challenge is bound to the bootstrap, the intended email and the flow |
+| `OWNER_INVITATION` binds exactly one `school_id` and one normalised recipient | The tenant boundary, not a request parameter, decides which school the invitation can activate (`TEN-038`) |
+| No authority is a column on this model | Owner authority is the `SCHOOL_MEMBERSHIP` plus the owner `ROLE_ASSIGNMENT` created transactionally at acceptance; there is no `is_owner`-shaped field and no membership row before acceptance (`PRM-075`, `PRM-076`, `PRM-081`) |
+| Bootstrap and challenge secrets are stored only as keyed digests | Plaintext exists once, in the delivered message; neither secret is logged or audited (`SEC-065`, `SEC-066`, `SEC-067`) |
+| Consumption is recorded, not deleted | `consumed_at` and `status` transitions keep the history; an expired, revoked, superseded or consumed invitation is refused rather than removed (ADR-0017) |
+
+The bootstrap session and the email challenge are ADR-0025 concerns; the durable audit sink their events
+will be written to remains PENDING (`SEC-065`), so this section records the emission points the model must
+expose and does not claim durable storage exists.
+
 ## 2. Academic structure
 
 ```mermaid

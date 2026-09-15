@@ -88,9 +88,9 @@ designated lead and audit administrators.
 ## 4. Decisions still required
 
 Twelve items require a product, business or legal decision. Each states the interim position the
-architecture takes so that implementation is not blocked, and what changes if the decision differs. C-16 is
-retained in the table and below as **resolved**, because a closed contradiction that vanishes from the
-record teaches nothing about how it arose.
+architecture takes so that implementation is not blocked, and what changes if the decision differs. C-16 and
+C-17 are retained in the table and below as **resolved**, because a closed contradiction that vanishes from
+the record teaches nothing about how it arose.
 
 | # | Decision | Owner | Blocks |
 |---|---|---|---|
@@ -107,6 +107,7 @@ record teaches nothing about how it arose.
 | C-14 | Authority to promote students automatically | Product | Promotion feature |
 | C-15 | Result amendment approval authority | Product | Result workflow implementation |
 | C-16 | Platform-principal representation: separate entity or discriminator column | Architecture | **RESOLVED 2026-09-03** in favour of ADR-0016; ERD corrected, ADR unamended (§4) |
+| C-17 | Pre-membership first-owner authentication surface (ADR-0023 §1 event 2) | Architecture | **RESOLVED 2026-09-15** by ADR-0025; a dedicated `OwnerInvitationBootstrap` context, not a relaxed tenant or platform plane (§4) |
 
 ### C-03 — Consultant identity across multiple schools
 
@@ -313,6 +314,59 @@ being caught in review. `PRM-068`'s database-constraint clause now has a concret
 
 Owner: Architecture. Closed without founder escalation because the ADR stands unamended.
 
+### C-17 — Pre-membership first-owner authentication surface
+
+**RESOLVED 2026-09-15, Security Phase.** Resolved by explicit founder sign-off on
+`../decisions/ADR-0025-owner-invitation-bootstrap-context.md`, which clarifies ADR-0023 §1 event 2 and
+amends no Accepted ADR. Recorded here because a gap that is closed silently is a gap the next reader
+re-opens.
+
+Found during a read-only design pass over the first-owner flow. ADR-0023 §1 states that the intended
+owner authenticates and satisfies the invitation "on the tenant authentication surface", and event 3
+establishes authority through the ordinary tenant path. No such surface was reachable: ordinary tenant
+login requires a `school_id` and an active `SCHOOL_MEMBERSHIP`
+(`platform_core/identity/authentication.py`), tenant resolution refuses a school outside the caller's
+memberships (`platform_core/tenancy/resolution.py`), and the tenant principal builder refuses a session
+with no membership (`platform_core/authorization/security_context.py`). The platform plane is a separate
+principal type (ADR-0016) and is never a tenant recipient's route. So event 2 had no authenticated state
+to advance from.
+
+This was not a documentation inconsistency between two documents, which is why it is recorded as a gap
+rather than a contradiction. It was a specification whose next step was undefined, and the two shortest
+implementations were both forbidden: place a membership or an empty-permission `TenantPrincipal` for an
+unverified human into the authorization model, or treat possession of the invitation secret as proof of
+identity. Either collapses assertions ADR-0023 keeps separate.
+
+**Resolution.** ADR-0025 defines a dedicated `OwnerInvitationBootstrap` context — a short-lived,
+purpose-limited, invitation-bound and recipient-bound server-side record with its own cookie — that runs
+event 2 and is consumed by one atomic acceptance transaction. It is not a principal on either plane, the
+policy layer never resolves it, and both the tenant API and the platform API reject it. It also records
+that email verification is a separate single-use challenge rather than the invitation token, that
+account creation confers no authority, that the first owner must satisfy MFA and fresh step-up before
+authority is usable, that security email is a narrow port with honest delivery states, that bootstrap rate
+limiting is a production-safety obligation, and that the durable audit sink remains PENDING. The
+`../database/ERD.md` §1.2 model and `../architecture/04-AUTHENTICATION.md` §2, §5 and §10 were updated to
+match.
+
+**Why it required founder escalation rather than an engineering choice.** Unlike C-16, the resolution is
+not a correction of one document to agree with an Accepted ADR; it adds a new context type and a new
+email port in front of the accepted authorization model. That is a material design decision with security
+and scope consequences, so the decision was taken explicitly and recorded as ADR-0025 rather than
+assumed.
+
+**What it cost.** A second session-like context, a separate cookie, a separate challenge token, an email
+port and their tests must all be built in Prompt 8 before the first owner flow works. The bootstrap can
+never be treated as a principal, so every authorization claim about it is a negative test.
+
+**Verification added.** `SEC-066` and `SEC-067` assert the bootstrap context's isolation and the separate
+email challenge, and `PRM-081` asserts that owner authority appears only when the whole acceptance
+transaction commits. `SEC-065`, `SEC-064`, `PRM-075`, `PRM-076`, `PRM-077` and `TEN-038` continue to carry
+the invitation and authority obligations ADR-0023 states. The three new rows are mapped to the absent
+`identity.owner_bootstrap` capability in `../testing/APPLICABILITY.md` §6, so they are SPECIFIED until the
+bootstrap service exists, and must not be described as passing.
+
+Owner: Architecture, decided by founder sign-off on 2026-09-15.
+
 ## 5. Assumptions
 
 Each is stated with what breaks if it is false, because the point of listing an assumption is to make
@@ -373,10 +427,13 @@ absence would cause work to be built on an unstated basis — not the phase at w
 | Not blocking V1 | C-09, C-10, C-12 | BLOCKS_PILOT or later, per feature | Gate future features; recorded so they are not assumed away |
 
 None of the twelve remaining items blocks the Architecture Baseline or the Security Phase, and all twelve
-are product, business or legal decisions that no engineer may take. C-16 was the one exception — an
+are product, business or legal decisions that no engineer may take. C-16 was the earlier exception — an
 architectural contradiction that was engineering work rather than a founder decision — and it is resolved
 (§4). That it could be closed by correcting the subordinate document, without amending an Accepted ADR,
-is why it did not require escalation.
+is why it did not require escalation. C-17, the pre-membership first-owner surface, was an architectural
+gap rather than a contradiction, and it added a new context type in front of the authorization model; it
+was closed by explicit founder sign-off on ADR-0025 (§4) rather than by a unilateral engineering choice,
+and it too amends no Accepted ADR.
 
 The three decisions that blocked sign-off are now answered, and each was answered in the direction that
 preserves evidence and restricts access — retention over deletion, no default access to restricted

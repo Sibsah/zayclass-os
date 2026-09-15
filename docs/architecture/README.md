@@ -78,10 +78,11 @@ Restating `../MASTER_PRODUCT_SPEC.md`, PLATFORM DESIGN PRINCIPLE, as testable pr
 ## Status of this phase
 
 The architecture baseline is **approved for entry to the Security Phase**, 2026-09-03
-(`14-ACCEPTANCE-CRITERIA.md` §7). All twenty-four ADRs in `docs/decisions/` are now Accepted and binding:
+(`14-ACCEPTANCE-CRITERIA.md` §7). All twenty-five ADRs in `docs/decisions/` are now Accepted and binding:
 ADR-0001 to ADR-0015 at sign-off, ADR-0016 to ADR-0022 earlier, because they implement recorded product
-decisions PD-031 to PD-037, and ADR-0023 and ADR-0024 by later founder sign-off, for the initial-owner
-bootstrap and the role-delegation ceiling and owner-governance decisions respectively.
+decisions PD-031 to PD-037, and ADR-0023, ADR-0024 and ADR-0025 by later founder sign-off, for the
+initial-owner bootstrap, the role-delegation ceiling and owner-governance decisions, and the
+owner-invitation bootstrap context that clarifies ADR-0023 respectively.
 
 Approval is narrow. It says the architecture is sufficiently defined to proceed, and it says nothing about
 readiness. The CI pipeline is partially implemented and `B-07` stays open: `B-07A` is satisfied and does

@@ -105,6 +105,10 @@
       "detect": "file",
       "path": "platform_core/identity/authentication.py"
     },
+    "identity.owner_bootstrap": {
+      "detect": "file",
+      "path": "platform_core/identity/owner_bootstrap.py"
+    },
     "authorization.scope": {
       "detect": "file",
       "path": "platform_core/authorization/scope.py"
@@ -1483,6 +1487,25 @@
         "domains.organization"
       ],
       "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "SEC-066",
+        "SEC-067"
+      ],
+      "when": [
+        "identity.owner_bootstrap"
+      ],
+      "evidence": "tests/security"
+    },
+    {
+      "ids": [
+        "PRM-081"
+      ],
+      "when": [
+        "identity.owner_bootstrap"
+      ],
+      "evidence": "tests/authorization"
     }
   ]
 }
