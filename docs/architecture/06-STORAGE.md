@@ -45,7 +45,9 @@ unrestricted storage credentials. Objects in `SC-1` may be served through a cont
 public-serving or CDN path with origin controls; the bucket itself stays private-by-default
 (ADR-0014, ADR-0022 §2). The class is bounded by content rule — validated and re-encoded raster
 images only, never SVG, never an unauthenticated write, and nothing else stored there. Every
-other class denies anonymous read.
+other class denies anonymous read. A school logo is stored under a server-generated tenant key and
+served through a controlled, host-scoped route; the storage key never reaches the client, so the
+client cannot name or reference another school's object.
 
 `quarantine` is a staging location within the pipeline (§3), not a classification. An object in
 quarantine has already been assigned its destination class, and inherits that class's

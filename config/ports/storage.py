@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
+from contextlib import suppress
 from dataclasses import dataclass
 from enum import StrEnum
+from pathlib import Path, PurePosixPath
 from typing import Protocol
 
 from django.core.exceptions import ImproperlyConfigured  # type: ignore[import-untyped]
@@ -41,6 +45,10 @@ class StorageProvider(Protocol):
 
     def stat(self, ref: StoredObjectRef) -> StoredObjectRef: ...
 
+    def write(self, ref: StoredObjectRef, data: bytes) -> StoredObjectRef: ...
+
+    def read(self, ref: StoredObjectRef) -> bytes: ...
+
 
 LOCAL_BACKEND = "local"
 APPROVED_PRODUCTION_BACKENDS = frozenset({"s3", "object"})
@@ -51,7 +59,16 @@ class StorageConfigurationError(ImproperlyConfigured):  # type: ignore[misc]
 
 
 class LocalStorageProvider:
-    """Development substitute. Objects stay private; no public URL is minted."""
+    """Development substitute. Objects stay private; no public URL is minted.
+
+    Bytes are written under ``STORAGE_LOCAL_ROOT`` with directory traversal refused, and the file is
+    created 0600 through a same-directory temporary file so a reader never observes a partial object.
+    ``read`` exists for the controlled ``SC-1`` serving path; a private class never becomes public just
+    because the bytes are on local disk.
+    """
+
+    def __init__(self, root: Path | None = None) -> None:
+        self._root = Path(root) if root is not None else local_storage_root()
 
     def authorize_upload(self, ref: StoredObjectRef) -> str:
         return f"local://upload/{ref.storage_class}/{ref.key}"
@@ -64,17 +81,119 @@ class LocalStorageProvider:
         return f"local://signed/{ref.storage_class}/{ref.key}?ttl={ttl_seconds}"
 
     def delete(self, ref: StoredObjectRef) -> None:
-        return None
+        with suppress(FileNotFoundError):
+            resolve_local_path(self._root, ref.key).unlink()
 
     def copy(self, source: StoredObjectRef, destination: StoredObjectRef) -> None:
-        return None
+        resolve_local_path(self._root, destination.key).write_bytes(self.read(source))
 
     def stat(self, ref: StoredObjectRef) -> StoredObjectRef:
-        return ref
+        try:
+            size = resolve_local_path(self._root, ref.key).stat().st_size
+        except OSError:
+            return ref
+        return StoredObjectRef(
+            storage_class=ref.storage_class,
+            key=ref.key,
+            content_type=ref.content_type,
+            size_bytes=size,
+        )
+
+    def write(self, ref: StoredObjectRef, data: bytes) -> StoredObjectRef:
+        target = resolve_local_path(self._root, ref.key)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        handle, temporary = tempfile.mkstemp(dir=str(target.parent), prefix=".upload-")
+        try:
+            with os.fdopen(handle, "wb") as stream:
+                stream.write(data)
+            os.chmod(temporary, 0o600)
+            os.replace(temporary, target)
+        except BaseException:
+            with suppress(OSError):
+                os.unlink(temporary)
+            raise
+        return StoredObjectRef(
+            storage_class=ref.storage_class,
+            key=ref.key,
+            content_type=ref.content_type,
+            size_bytes=len(data),
+        )
+
+    def read(self, ref: StoredObjectRef) -> bytes:
+        return resolve_local_path(self._root, ref.key).read_bytes()
+
+
+def local_storage_root() -> Path:
+    from django.conf import settings  # type: ignore[import-untyped]
+
+    configured = getattr(settings, "STORAGE_LOCAL_ROOT", None)
+    if configured:
+        return Path(str(configured))
+    return Path(tempfile.gettempdir()) / "zayclass-storage"
+
+
+def resolve_local_path(root: Path, key: str) -> Path:
+    """Map a server-generated object key to a path inside ``root``, refusing traversal.
+
+    Possession of a key is not access (``platform_core.storage``), and a key that escapes the storage
+    root is refused rather than followed, so a tampered ``logo_key`` cannot read or write an arbitrary
+    filesystem path.
+    """
+    candidate = PurePosixPath(key)
+    if (
+        candidate.is_absolute()
+        or not candidate.parts
+        or any(part in {"", ".", ".."} for part in candidate.parts)
+    ):
+        raise ValueError("object key must be a normalised relative path")
+    resolved = (root / Path(*candidate.parts)).resolve()
+    if not resolved.is_relative_to(root.resolve()):
+        raise ValueError("object key escapes the storage root")
+    return resolved
+
+
+class LogoObjectStorage:
+    """Adapts the ``StorageProvider`` port to the organization domain's branding byte store.
+
+    The domain owns the port it needs (a key in, bytes out) and never imports this module; the
+    composition root supplies this adapter, which assigns the ``SC-1`` public-branding class the domain
+    may not choose for itself.
+    """
+
+    def __init__(self, provider: StorageProvider) -> None:
+        self._provider = provider
+
+    def put(self, key: str, data: bytes, content_type: str) -> int:
+        ref = StoredObjectRef(
+            storage_class=StorageClass.SC_1,
+            key=key,
+            content_type=content_type,
+            size_bytes=len(data),
+        )
+        return self._provider.write(ref, data).size_bytes
+
+    def get(self, key: str, content_type: str) -> bytes:
+        ref = StoredObjectRef(
+            storage_class=StorageClass.SC_1,
+            key=key,
+            content_type=content_type,
+            size_bytes=0,
+        )
+        return self._provider.read(ref)
+
+    def remove(self, key: str) -> None:
+        self._provider.delete(
+            StoredObjectRef(
+                storage_class=StorageClass.SC_1,
+                key=key,
+                content_type="application/octet-stream",
+                size_bytes=0,
+            )
+        )
 
 
 def configured_backend() -> str:
-    from django.conf import settings  # type: ignore[import-untyped]
+    from django.conf import settings
 
     return str(getattr(settings, "STORAGE_BACKEND", "") or "").strip().lower()
 

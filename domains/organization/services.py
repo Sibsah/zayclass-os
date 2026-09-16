@@ -37,7 +37,7 @@ from django.db import IntegrityError, connection, transaction  # type: ignore[im
 from domains.organization import events
 from domains.organization.colours import InvalidColourError, normalise_colour
 from domains.organization.events import SecurityEventSink
-from domains.organization.models import OwnerInvitation, SchoolBrand
+from domains.organization.models import OwnerBootstrapSession, OwnerInvitation, SchoolBrand
 from domains.organization.policies import (
     authorize_platform_provisioning,
     authorize_tenant,
@@ -393,6 +393,11 @@ def reissue_owner_invitation(
             stale.status = OwnerInvitation.Status.SUPERSEDED
             stale.superseded_at = now
             stale.save(update_fields=["status", "superseded_at"])
+            # ADR-0025 section 5: superseding an invitation revokes every live bootstrap for it, so a
+            # link already opened cannot outlive the invitation it belonged to.
+            OwnerBootstrapSession.objects.filter(
+                school_id=school_id, invitation=stale, revoked_at__isnull=True
+            ).update(revoked_at=now, revoked_reason="superseded")
         invitation = _issue_pending_invitation(
             school_id=school_id,
             recipient_email=recipient,
@@ -447,6 +452,10 @@ def revoke_owner_invitation(
         invitation.revoked_at = now
         invitation.revoked_reason = reason
         invitation.save(update_fields=["status", "revoked_at", "revoked_reason"])
+        # ADR-0025 section 5: revoking an invitation revokes every live bootstrap for it.
+        OwnerBootstrapSession.objects.filter(
+            school_id=school_id, invitation=invitation, revoked_at__isnull=True
+        ).update(revoked_at=now, revoked_reason="revoked")
         events.emit(
             events_sink,
             events.REVOKED,
@@ -760,7 +769,6 @@ def manage_branding(
     principal: Principal,
     *,
     now: datetime,
-    logo_key: str | None = None,
     motto: str | None = None,
     primary_colour: str | None = None,
     secondary_colour: str | None = None,
@@ -768,13 +776,13 @@ def manage_branding(
     """Create or change presentation branding. Colours are stored only as canonical ``#rrggbb``.
 
     ``primary_colour`` and ``secondary_colour`` are independent; setting one never derives the other,
-    and neither can reach the platform brand (ARC-009): this writes only the school's own row.
+    and neither can reach the platform brand (ARC-009): this writes only the school's own row. The logo
+    is not accepted here: it changes only through the validated upload path in ``logo.py``, so a caller
+    cannot set an arbitrary storage key as the school's logo.
     """
     school_id = require_tenant().school_id
     authorize_tenant(principal, _MANAGE_BRANDING, object_school_id=school_id, now=now)
     updates: dict[str, object] = {}
-    if logo_key is not None:
-        updates["logo_key"] = logo_key.strip()
     if motto is not None:
         updates["motto"] = motto.strip()
     if primary_colour is not None:

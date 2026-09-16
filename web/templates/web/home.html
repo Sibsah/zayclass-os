@@ -7,6 +7,10 @@
     <h1 class="zc-display">{{ brand.display_name }}</h1>
     {% if brand.tagline %}<p class="zc-lead">{{ brand.tagline }}</p>{% endif %}
     {% if school %}
+      {% if school.logoUrl %}
+        <img class="zc-landing__logo" src="{{ school.logoUrl }}" alt="{{ school.name }} logo"
+             width="72" height="72">
+      {% endif %}
       <p class="zc-muted">This address serves {{ school.name }}.</p>
     {% endif %}
 

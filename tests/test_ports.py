@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest import mock
 from uuid import uuid4
 
@@ -24,6 +25,7 @@ from config.ports.storage import (
     StorageConfigurationError,
     StoredObjectRef,
     default_storage_provider,
+    resolve_local_path,
 )
 from config.ports.tenancy import (
     APP_ROLE,
@@ -139,6 +141,25 @@ def test_production_local_storage_fails_closed() -> None:
         pytest.raises(StorageConfigurationError, match="local"),
     ):
         default_storage_provider()
+
+
+def test_local_storage_write_and_read_round_trip(tmp_path: Path) -> None:
+    provider = LocalStorageProvider(root=tmp_path)
+    ref = StoredObjectRef(
+        storage_class=StorageClass.SC_1,
+        key="school/branding/object/logo.png",
+        content_type="image/png",
+        size_bytes=0,
+    )
+    stored = provider.write(ref, b"bytes")
+    assert stored.size_bytes == 5
+    assert provider.read(ref) == b"bytes"
+
+
+def test_local_storage_refuses_a_key_that_escapes_the_root(tmp_path: Path) -> None:
+    for key in ("../escape", "/etc/passwd", "a/../../b"):
+        with pytest.raises(ValueError):
+            resolve_local_path(tmp_path, key)
 
 
 @override_settings(STORAGE_BACKEND="")

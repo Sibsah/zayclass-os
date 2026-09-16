@@ -14,6 +14,7 @@
  * @generated. Edit frontend/src/*.ts, not this compiled file under web/static/web/js.
  */
 import { readBootstrap } from "./bootstrap.js";
+import { initClaim } from "./claim.js";
 import { setCsrfToken } from "./http.js";
 import { initLogin } from "./login.js";
 import { initOnboarding } from "./onboarding.js";
@@ -31,6 +32,9 @@ function main() {
     if (typeof config.onboardingCompleteUrl === "string" &&
         document.querySelector("[data-onboarding]") !== null) {
         initOnboarding(config);
+    }
+    if (typeof config.claimStatusUrl === "string" && document.querySelector("[data-claim]") !== null) {
+        initClaim(config);
     }
     if (typeof config.staticUrl === "string") {
         registerServiceWorker(config.staticUrl);

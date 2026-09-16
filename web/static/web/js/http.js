@@ -15,7 +15,10 @@ export async function apiFetch(url, options = {}) {
     if (method !== "GET" && method !== "HEAD" && csrfToken !== "") {
         headers["X-CSRFToken"] = csrfToken;
     }
-    if (options.body !== undefined) {
+    if (options.formData !== undefined) {
+        init.body = options.formData;
+    }
+    else if (options.body !== undefined) {
         headers["Content-Type"] = "application/json";
         init.body = JSON.stringify(options.body);
     }

@@ -13,12 +13,12 @@ import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 from uuid import uuid4
 
 from django.test import Client, RequestFactory, override_settings
 
+from domains.organization.logo import PublicSchoolBrand
 from web import views
 
 _BOOTSTRAP = re.compile(r'<script id="zc-bootstrap" type="application/json">(.*?)</script>', re.S)
@@ -26,7 +26,7 @@ _BOOTSTRAP = re.compile(r'<script id="zc-bootstrap" type="application/json">(.*?
 
 def _render(view: object) -> str:
     request = RequestFactory().get("/")
-    with mock.patch.object(views, "school_identity_for_host", return_value=None):
+    with mock.patch.object(views, "public_branding_for_host", return_value=None):
         response = view(request)
     return response.content.decode()
 
@@ -131,7 +131,7 @@ def test_the_onboarding_shell_never_exposes_internal_identity_or_the_slug() -> N
 
 def test_manifest_is_per_origin_json_with_private_icons() -> None:
     request = RequestFactory().get("/manifest.webmanifest")
-    with mock.patch.object(views, "school_identity_for_host", return_value=None):
+    with mock.patch.object(views, "public_branding_for_host", return_value=None):
         response = views.web_manifest(request)
     assert response["Content-Type"].startswith("application/manifest+json")
     manifest = json.loads(response.content)
@@ -139,12 +139,59 @@ def test_manifest_is_per_origin_json_with_private_icons() -> None:
     assert manifest["display"] == "standalone"
     assert manifest["icons"]
     assert all(icon["src"].endswith(".svg") for icon in manifest["icons"])
+    # A PWA install is per-origin, so a shared cache must key the manifest on the host.
+    assert response["Vary"] == "Host"
+    assert "public" in response["Cache-Control"] and "max-age" in response["Cache-Control"]
+
+
+def test_manifest_prefers_the_schools_own_logo_and_theme() -> None:
+    school = PublicSchoolBrand(
+        school_id=uuid4(),
+        school_name="School B",
+        slug="b",
+        motto="",
+        primary_colour="#123456",
+        secondary_colour="",
+        has_logo=True,
+    )
+    request = RequestFactory().get("/manifest.webmanifest")
+    with mock.patch.object(views, "public_branding_for_host", return_value=school):
+        response = views.web_manifest(request)
+    manifest = json.loads(response.content)
+    assert manifest["theme_color"] == "#123456"
+    assert manifest["icons"][0]["src"] == views.LOGO_PATH
+
+
+def test_the_logo_route_fails_closed_without_a_store_or_an_object() -> None:
+    request = RequestFactory().get("/branding/logo")
+    with mock.patch.object(views, "binary_store", return_value=None):
+        assert views.tenant_logo(request).status_code == 404
+    with mock.patch.object(views, "school_logo_for_host", return_value=None):
+        assert views.tenant_logo(request).status_code == 404
+
+
+def test_the_logo_route_serves_public_branding_with_host_scoped_caching() -> None:
+    request = RequestFactory().get("/branding/logo")
+    with mock.patch.object(views, "school_logo_for_host", return_value=(b"png-bytes", "image/png")):
+        response = views.tenant_logo(request)
+    assert response.status_code == 200
+    assert response["Content-Type"] == "image/png"
+    assert response["Vary"] == "Host"
+    assert response["X-Content-Type-Options"] == "nosniff"
 
 
 def test_manifest_names_the_school_when_the_host_resolves() -> None:
-    school = SimpleNamespace(id=uuid4(), name="School A", slug="a")
+    school = PublicSchoolBrand(
+        school_id=uuid4(),
+        school_name="School A",
+        slug="a",
+        motto="",
+        primary_colour="",
+        secondary_colour="",
+        has_logo=False,
+    )
     request = RequestFactory().get("/manifest.webmanifest")
-    with mock.patch.object(views, "school_identity_for_host", return_value=school):
+    with mock.patch.object(views, "public_branding_for_host", return_value=school):
         response = views.web_manifest(request)
     manifest = json.loads(response.content)
     assert manifest["name"].startswith("School A")
@@ -181,7 +228,7 @@ def test_the_public_shell_sets_a_csrf_cookie_but_no_session() -> None:
     client = Client()
     with (
         override_settings(ALLOWED_HOSTS=["testserver"]),
-        mock.patch.object(views, "school_identity_for_host", return_value=None),
+        mock.patch.object(views, "public_branding_for_host", return_value=None),
     ):
         response = client.get("/login", SERVER_NAME="testserver")
     assert response.status_code == 200
@@ -315,7 +362,7 @@ def test_the_account_menu_declares_its_aria_state() -> None:
 
 def test_the_manifest_carries_the_install_prerequisites_and_resolves_its_icons() -> None:
     request = RequestFactory().get("/manifest.webmanifest")
-    with mock.patch.object(views, "school_identity_for_host", return_value=None):
+    with mock.patch.object(views, "public_branding_for_host", return_value=None):
         manifest = json.loads(views.web_manifest(request).content)
     for key in (
         "name",

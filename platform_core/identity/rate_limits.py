@@ -64,6 +64,24 @@ class RateLimitKey:
         """Cross-tenant source-address key for activation attempts by one origin."""
         return f"{self.prefix}:rl:activation-source:{address}"
 
+    def for_owner_bootstrap(self, *, school_id: UUID | None, account: str) -> str:
+        """Opening or advancing a pre-membership owner bootstrap (ADR-0025 section 12).
+
+        Its own namespace keeps a burst against the bootstrap from locking out login, activation or
+        password reset, and the key carries no part of the invitation, bootstrap or challenge secret.
+        """
+        tenant = str(school_id) if school_id is not None else "global"
+        return f"{self.prefix}:rl:owner-bootstrap:{tenant}:{account}"
+
+    def for_owner_bootstrap_challenge(self, *, school_id: UUID | None, account: str) -> str:
+        """The email-control challenge is a separate surface from opening the bootstrap (SEC-064)."""
+        tenant = str(school_id) if school_id is not None else "global"
+        return f"{self.prefix}:rl:owner-bootstrap-challenge:{tenant}:{account}"
+
+    def for_owner_bootstrap_source(self, *, address: str) -> str:
+        """Cross-tenant source-address key: one origin is one source regardless of the school it names."""
+        return f"{self.prefix}:rl:owner-bootstrap-source:{address}"
+
 
 @dataclass(frozen=True, slots=True)
 class LimitStatus:

@@ -18,14 +18,16 @@ from typing import Any, cast
 from uuid import UUID
 
 from django.http import HttpRequest  # type: ignore[import-untyped]
-from ninja import Router, Schema
+from ninja import File, Router, Schema, UploadedFile
 
 from control_plane.subscriptions import services as subscription_services
+from domains.organization import logo as logo_service
 from domains.organization import services
 from platform_core.authorization import security_context
-from platform_core.common.errors import UnauthorizedError
+from platform_core.common.errors import PayloadTooLargeError, UnauthorizedError
 from platform_core.identity.authentication import utcnow
 from platform_core.identity.rate_limits import RateLimitKey, default_rate_limiter
+from platform_core.storage.runtime import binary_store
 
 router = Router(tags=["organization"])
 
@@ -50,7 +52,6 @@ class ProfileIn(Schema):
 
 
 class BrandingIn(Schema):
-    logo_key: str | None = None
     motto: str | None = None
     primary_colour: str | None = None
     secondary_colour: str | None = None
@@ -79,6 +80,16 @@ def _principal(request: HttpRequest) -> Any:
     )
 
 
+def _declared_length(request: HttpRequest) -> int | None:
+    """The request's own ``Content-Length``, when it declares a usable one."""
+    raw = request.META.get("CONTENT_LENGTH", "")
+    try:
+        value = int(str(raw))
+    except (TypeError, ValueError):
+        return None
+    return value if value >= 0 else None
+
+
 def _school_payload(school: Any) -> dict[str, Any]:
     return {
         "id": str(school.id),
@@ -101,7 +112,9 @@ def _brand_payload(brand: Any) -> dict[str, Any] | None:
     if brand is None:
         return None
     return {
-        "logo_key": brand.logo_key,
+        # The storage key is server-generated and never leaves the server; the client is given the
+        # controlled public path instead, so it cannot name or reference another school's object.
+        "logo_url": "/branding/logo" if brand.logo_key else "",
         "motto": brand.motto,
         "primary_colour": brand.primary_colour,
         "secondary_colour": brand.secondary_colour,
@@ -185,14 +198,60 @@ def get_branding(request: HttpRequest) -> dict[str, Any]:
 
 @router.put("/branding")
 def update_branding(request: HttpRequest, payload: BrandingIn) -> dict[str, Any]:
-    """Create or change the school's branding. Colours are accepted only as canonical ``#rrggbb``."""
+    """Create or change the school's branding. Colours are accepted only as canonical ``#rrggbb``.
+
+    The logo is deliberately not a body field: it is changed only through ``/branding/logo``, where the
+    server validates the bytes and generates a tenant-bound key the client never chooses.
+    """
     brand = services.manage_branding(
         _principal(request),
         now=utcnow(),
-        logo_key=payload.logo_key,
         motto=payload.motto,
         primary_colour=payload.primary_colour,
         secondary_colour=payload.secondary_colour,
+    )
+    return _brand_payload(brand) or {}
+
+
+@router.post("/branding/logo")
+def upload_branding_logo(request: HttpRequest, logo: File[UploadedFile]) -> dict[str, Any]:
+    """Upload and bind a school logo through the server-side validated stored-image flow.
+
+    The upload is decoded, bounded and re-encoded before it is stored, so a malformed or polyglot file
+    never reaches storage. Authorization is the ordinary tenant branding permission; the key is derived
+    from the bound school, not from the filename or any client field.
+
+    Resource bounds are layered: a declared ``Content-Length`` larger than the largest possible logo
+    request is refused before anything is read, the file's own declared size is checked next, and the
+    read itself never pulls more than the accepted size plus one sentinel byte into memory - so a
+    missing or dishonest length cannot force an unbounded read (SEC-038).
+    """
+    store = binary_store()
+    if store is None:
+        raise RuntimeError("logo storage is not configured")
+    if not logo_service.within_request_bound(_declared_length(request)):
+        raise PayloadTooLargeError("logo upload is not a supported image")
+    if logo.size > logo_service.max_logo_bytes():
+        raise PayloadTooLargeError("logo upload is not a supported image")
+    brand = logo_service.upload_school_logo(
+        _principal(request),
+        data=logo_service.read_logo_upload(logo),
+        now=utcnow(),
+        storage=store,
+    )
+    return _brand_payload(brand) or {}
+
+
+@router.delete("/branding/logo")
+def delete_branding_logo(request: HttpRequest) -> dict[str, Any]:
+    """Remove the school's logo and the stored object."""
+    store = binary_store()
+    if store is None:
+        raise RuntimeError("logo storage is not configured")
+    brand = logo_service.remove_school_logo(
+        _principal(request),
+        now=utcnow(),
+        storage=store,
     )
     return _brand_payload(brand) or {}
 

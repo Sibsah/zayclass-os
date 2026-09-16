@@ -117,6 +117,7 @@ _KERNEL_STATUS = {
     "unauthorized": 401,
     "forbidden": 403,
     "conflict": 409,
+    "payload_too_large": 413,
     "rate_limited": 429,
 }
 

@@ -327,16 +327,21 @@ because it is not a `USER.id` and no membership row can exist for it.
 ### 1.2 Owner-invitation bootstrap — a purpose-limited, pre-membership context
 
 ADR-0025 clarifies ADR-0023 §1 event 2 by naming the surface the invited first owner authenticates on
-before any `SCHOOL_MEMBERSHIP` exists. The model below is the schema that decision requires. It is
-**specified here and not yet migrated**: `OWNER_INVITATION` has a model in `domains/organization`, while
-`OWNER_BOOTSTRAP_SESSION` and `OWNER_EMAIL_VERIFICATION` do not exist in any migration yet, and no service
-or endpoint implements them. Recording it now keeps `../decisions/ADR-0025-owner-invitation-bootstrap-context.md`
-and the ERD from diverging the way `C-16` did.
+before any `SCHOOL_MEMBERSHIP` exists. The model below is the schema that decision requires.
+`OWNER_INVITATION`, `OWNER_BOOTSTRAP_SESSION` and `OWNER_EMAIL_VERIFICATION` all have models in
+`domains/organization` and migrations 0006–0008, carried by `domains/organization/bootstrap.py` and the
+`/owner-bootstrap` endpoints. Both bootstrap tables carry `school_id` because they are tenant-owned rows
+under row-level security, not because they resolve authority from it; the invitation reference is the
+binding that gives them meaning. Recording it here keeps
+`../decisions/ADR-0025-owner-invitation-bootstrap-context.md` and the ERD from diverging the way `C-16`
+did.
 
 ```mermaid
 erDiagram
     SCHOOL ||--o{ OWNER_INVITATION : "pending for"
     USER ||--o{ OWNER_INVITATION : "intended recipient"
+    SCHOOL ||--o{ OWNER_BOOTSTRAP_SESSION : "tenant key"
+    SCHOOL ||--o{ OWNER_EMAIL_VERIFICATION : "tenant key"
     OWNER_INVITATION ||--o{ OWNER_BOOTSTRAP_SESSION : "opens"
     OWNER_BOOTSTRAP_SESSION ||--o{ OWNER_EMAIL_VERIFICATION : "challenges"
     SCHOOL ||--o{ SCHOOL_MEMBERSHIP : "grants on acceptance"
@@ -352,6 +357,7 @@ erDiagram
     }
     OWNER_BOOTSTRAP_SESSION {
         uuid id PK
+        uuid school_id FK
         uuid owner_invitation_id FK
         string session_hash "server-side; distinct cookie from SESSION"
         string purpose "single purpose: complete the bootstrap"
@@ -361,6 +367,7 @@ erDiagram
     }
     OWNER_EMAIL_VERIFICATION {
         uuid id PK
+        uuid school_id FK
         uuid owner_bootstrap_session_id FK
         string email "the bound intended email"
         string challenge_hash "keyed digest; separate from the invitation token"

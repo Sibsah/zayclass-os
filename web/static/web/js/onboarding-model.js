@@ -181,6 +181,7 @@ export function emptyBrandDraft() {
         motto: "",
         primary: { ...DEFAULT_PRIMARY },
         secondary: { ...DEFAULT_SECONDARY },
+        logoUrl: "",
     };
 }
 /** Read the API's brand object. A colour the API returns is kept exactly; it is never re-derived. */
@@ -193,6 +194,9 @@ export function brandDraftFromApi(brand) {
     if (typeof record.motto === "string") {
         draft.motto = record.motto;
     }
+    if (typeof record.logo_url === "string") {
+        draft.logoUrl = record.logo_url;
+    }
     const primary = typeof record.primary_colour === "string" ? fromCanonicalColour(record.primary_colour) : null;
     if (primary !== null) {
         draft.primary = primary;
@@ -204,9 +208,10 @@ export function brandDraftFromApi(brand) {
     return draft;
 }
 /**
- * The exact body ``PUT /branding`` accepts. ``logo_key`` is deliberately never sent: no secure,
- * authorized logo upload flow exists in this phase, and inventing one would be worse than leaving it
- * out. The two colours are sent independently and always in canonical form.
+ * The exact body ``PUT /branding`` accepts. The logo is deliberately absent: bytes travel only through
+ * the server-validated multipart upload (``POST /branding/logo``), so this JSON body can never set a
+ * storage key or smuggle an unvalidated file past the decoder. The two colours are sent independently
+ * and always in canonical form.
  */
 export function brandPayload(draft) {
     return {

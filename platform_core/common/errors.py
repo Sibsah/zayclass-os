@@ -29,6 +29,12 @@ class ConflictError(KernelError):
     code = "conflict"
 
 
+class PayloadTooLargeError(KernelError):
+    """A declared or streamed request body exceeds the size the route accepts."""
+
+    code = "payload_too_large"
+
+
 class RateLimitedError(KernelError):
     code = "rate_limited"
 

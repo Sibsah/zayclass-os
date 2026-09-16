@@ -214,10 +214,23 @@
         </div>
 
         <p class="zc-hint" data-colour-warning role="status" hidden></p>
-        <p class="zc-hint">
-          Logo upload is not available yet. You can add one once it is enabled; it is not required to
-          finish.
-        </p>
+
+        <div class="zc-field">
+          <label class="zc-label" for="zc-brand-logo">School logo</label>
+          <input class="zc-input" id="zc-brand-logo" name="logo" type="file"
+                 accept="image/png,image/jpeg,image/webp">
+          <p class="zc-hint">
+            Optional. PNG, JPEG or WebP up to 2 MB. The file is checked and re-encoded on the server;
+            SVG is not accepted.
+          </p>
+          <div class="zc-logo" data-logo-box hidden>
+            <img class="zc-logo__image" data-logo-preview alt="Your school logo" hidden>
+            <button class="zc-button zc-button--quiet" type="button" data-logo-remove hidden>
+              Remove logo
+            </button>
+          </div>
+          <p class="zc-hint" data-logo-status role="status" hidden></p>
+        </div>
 
         <div class="zc-preview">
           <p class="zc-eyebrow">Preview</p>
@@ -274,6 +287,13 @@
         <div class="zc-review__row">
           <dt class="zc-review__term">Motto</dt>
           <dd class="zc-review__value" data-review-motto></dd>
+        </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Logo</dt>
+          <dd class="zc-review__value">
+            <img class="zc-logo__image" data-review-logo alt="" hidden>
+            <span data-review-logo-text></span>
+          </dd>
         </div>
         <div class="zc-review__row">
           <dt class="zc-review__term">Primary colour</dt>

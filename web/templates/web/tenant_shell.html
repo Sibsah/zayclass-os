@@ -4,7 +4,12 @@
 <div class="zc-shell" data-shell="tenant">
   <header class="zc-appbar">
     <div class="zc-appbar__left">
-      <span class="zc-appbar__mark" aria-hidden="true"></span>
+      {% if school.logoUrl %}
+        <img class="zc-appbar__logo" src="{{ school.logoUrl }}" alt="{{ school.name }} logo"
+             width="32" height="32">
+      {% else %}
+        <span class="zc-appbar__mark" aria-hidden="true"></span>
+      {% endif %}
       <div class="zc-appbar__titles">
         <span class="zc-appbar__product">{{ brand.short_name|default:brand.display_name }}</span>
         {% if school %}<span class="zc-appbar__school">{{ school.name }}</span>{% endif %}

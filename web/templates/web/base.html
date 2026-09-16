@@ -5,10 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}{{ brand.display_name }}{% endblock %}</title>
   <meta name="description" content="{{ brand.tagline }}">
-  <meta name="theme-color" content="{{ brand.theme_colour|default:'#0f766e' }}">
+  <meta name="theme-color" content="{{ school.primaryColour|default:brand.theme_colour|default:'#0f766e' }}">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" type="image/svg+xml" href="{% static 'web/icons/icon.svg' %}">
-  <link rel="apple-touch-icon" href="{% static 'web/icons/icon.svg' %}">
+  {% if school.logoUrl %}
+    <link rel="icon" href="{{ school.logoUrl }}">
+    <link rel="apple-touch-icon" href="{{ school.logoUrl }}">
+  {% else %}
+    <link rel="icon" type="image/svg+xml" href="{% static 'web/icons/icon.svg' %}">
+    <link rel="apple-touch-icon" href="{% static 'web/icons/icon.svg' %}">
+  {% endif %}
   <link rel="stylesheet" href="{% static 'web/css/app.css' %}">
   {% block head %}{% endblock %}
 </head>

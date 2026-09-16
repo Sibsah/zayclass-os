@@ -12,6 +12,15 @@ dependencies = [
     "argon2-cffi==25.1.0",
     "cryptography==50.0.1",
     "gunicorn==26.2.0",
+    # Raster logo intake re-encodes an upload before it is stored (ADR-0022 section 2: SC-1 accepts only
+    # validated, re-encoded raster images and never SVG). A codec is required to satisfy that rule; this
+    # is a library, not a framework, datastore or provider, so it introduces no ADR obligation.
+    #
+    # Pinned at 12.3.0 rather than 11.3.0: the dependency scan reported 18 advisories against 11.3.0
+    # (PYSEC-2026-165 and PYSEC-2026-2249 through 3496), and 12.3.0 is the lowest release that clears all
+    # of them. That matters more here than for a typical library because this dependency is the decoder
+    # that parses untrusted uploads, so a parser advisory is a direct risk to the control above.
+    "Pillow==12.3.0",
 ]
 
 [dependency-groups]

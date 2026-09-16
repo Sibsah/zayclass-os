@@ -17,9 +17,15 @@ import psycopg
 import pytest
 from django.db import ProgrammingError, connection, transaction  # type: ignore[import-untyped]
 
-from domains.organization import services
-from domains.organization.models import OwnerInvitation, SchoolBrand
+from domains.organization import bootstrap, services
+from domains.organization.models import (
+    OwnerBootstrapSession,
+    OwnerEmailVerification,
+    OwnerInvitation,
+    SchoolBrand,
+)
 from platform_core.common.errors import NotFoundError
+from platform_core.identity.rate_limits import InMemoryRateLimiter, RateLimitKey
 from platform_core.tenancy.models import School
 from tests.organization.support import (
     NOW,
@@ -234,9 +240,25 @@ def test_scoped_managers_confine_each_organization_resource(django_tx: None) -> 
     with tenant_scope(school_b.id):
         brand_b = SchoolBrand.objects.create(school_id=school_b.id, primary_colour="#0a0b0c")
 
+    limiter = InMemoryRateLimiter()
+    keys = RateLimitKey("tenant")
+    host = f"{school_b.slug}.example.com"
+    opened = bootstrap.open_bootstrap(
+        host=host,
+        invitation_token=provisioned.token,
+        now=NOW,
+        limiter=limiter,
+        keys=keys,
+    )
+    bootstrap.request_email_verification(
+        host=host, bootstrap_token=opened.token, now=NOW, limiter=limiter, keys=keys
+    )
+
     with tenant_scope(school_a.id):
         assert SchoolBrand.objects.filter(id=brand_b.id).count() == 0
         assert OwnerInvitation.objects.filter(id=invitation_b.id).count() == 0
+        assert OwnerBootstrapSession.objects.filter(id=opened.bootstrap.id).count() == 0
+        assert OwnerEmailVerification.objects.filter(bootstrap_id=opened.bootstrap.id).count() == 0
         with pytest.raises(ProgrammingError), transaction.atomic():
             OwnerInvitation.objects.create(
                 school_id=school_b.id,
@@ -248,10 +270,29 @@ def test_scoped_managers_confine_each_organization_resource(django_tx: None) -> 
                 issued_by=uuid4(),
                 issued_reason="cross-tenant",
             )
+        with pytest.raises(ProgrammingError), transaction.atomic():
+            OwnerBootstrapSession.objects.create(
+                school_id=school_b.id,
+                invitation=invitation_b,
+                session_hash="f" * 64,
+                created_at=NOW,
+                expires_at=NOW,
+            )
+        with pytest.raises(ProgrammingError), transaction.atomic():
+            OwnerEmailVerification.objects.create(
+                school_id=school_b.id,
+                bootstrap=opened.bootstrap,
+                email="intruder@example.com",
+                challenge_hash="a" * 64,
+                created_at=NOW,
+                expires_at=NOW,
+            )
 
     with tenant_scope(school_b.id):
         assert SchoolBrand.objects.filter(id=brand_b.id).count() == 1
         assert OwnerInvitation.objects.filter(id=invitation_b.id).count() == 1
+        assert OwnerBootstrapSession.objects.filter(id=opened.bootstrap.id).count() == 1
+        assert OwnerEmailVerification.objects.filter(bootstrap_id=opened.bootstrap.id).count() == 1
 
 
 def test_configuring_one_school_never_touches_another(django_tx: None) -> None:

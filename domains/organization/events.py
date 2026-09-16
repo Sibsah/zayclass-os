@@ -29,6 +29,21 @@ REVOKED = "owner_invitation.revoked"
 ONBOARDED = "school.onboarding_completed"
 ACTIVATION_REDEEMED = "school.activation_redeemed"
 
+# ADR-0025 owner-bootstrap lifecycle. Emission points only; the durable sink stays PENDING (SEC-065).
+BOOTSTRAP_OPENED = "owner_bootstrap.opened"
+EMAIL_CHALLENGE_ISSUED = "owner_bootstrap.email_challenge_issued"
+EMAIL_VERIFIED = "owner_bootstrap.email_verified"
+BOOTSTRAP_AUTHENTICATED = "owner_bootstrap.authenticated"
+BOOTSTRAP_STEPPED_UP = "owner_bootstrap.stepped_up"
+BOOTSTRAP_ACCEPTED = "owner_bootstrap.accepted"
+BOOTSTRAP_REFUSED = "owner_bootstrap.refused"
+BOOTSTRAP_REVOKED = "owner_bootstrap.revoked"
+SECURITY_EMAIL = "owner_bootstrap.security_email"
+
+# School branding changes (Prompt 8, ADR-0022 SC-1). Emission point only; the durable sink is still
+# the audit kernel that SEC-065 reports as PENDING.
+BRANDING_UPDATED = "school_branding.updated"
+
 
 @dataclass(frozen=True, slots=True)
 class SecurityEvent:

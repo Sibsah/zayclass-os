@@ -15,7 +15,9 @@
  *   * the client never re-POSTs a code to discover the state; it reads the durable activation state;
  *   * the two brand colours are chosen independently, are never derived from each other, and are never
  *     rewritten for contrast - a poor combination is reported and kept;
- *   * `logo_key` is never sent, because no secure logo upload flow exists in this phase.
+ *   * a logo is only ever sent to the server through the validated multipart upload, never as a JSON
+ *     field and never as a storage key: the key is generated server-side and the bytes are re-encoded
+ *     there, so a wrong or hostile file cannot reach storage from this page.
  */
 
 import { clearAlert, setAlert } from "./dom.js";
@@ -111,6 +113,7 @@ export function initOnboarding(config: BootstrapConfig): void {
   const activationUrl: string = configuredActivation;
   const profileUrl = config.profileUrl;
   const brandingUrl = config.brandingUrl;
+  const brandingLogoUrl = config.brandingLogoUrl;
   const completeUrl = config.onboardingCompleteUrl;
 
   const alertBox = document.getElementById("zc-onboarding-alert");
@@ -123,6 +126,11 @@ export function initOnboarding(config: BootstrapConfig): void {
   const previewMotto = root.querySelector<HTMLElement>("[data-preview-motto]");
   const previewPrimary = root.querySelector<HTMLElement>("[data-preview-primary]");
   const previewSecondary = root.querySelector<HTMLElement>("[data-preview-secondary]");
+  const logoInput = root.querySelector<HTMLInputElement>("#zc-brand-logo");
+  const logoBox = root.querySelector<HTMLElement>("[data-logo-box]");
+  const logoPreview = root.querySelector<HTMLImageElement>("[data-logo-preview]");
+  const logoRemove = root.querySelector<HTMLButtonElement>("[data-logo-remove]");
+  const logoStatus = root.querySelector<HTMLElement>("[data-logo-status]");
 
   const sections = new Map<OnboardingStep, HTMLElement>();
   for (const definition of ONBOARDING_STEPS) {
@@ -152,6 +160,7 @@ export function initOnboarding(config: BootstrapConfig): void {
 
   let profile: ProfileDraft = emptyProfileDraft();
   let brand: BrandDraft = emptyBrandDraft();
+  let logoNonce = 0;
 
   function sessionExpired(): void {
     window.location.assign(config.loginPath ?? "/login");
@@ -179,6 +188,35 @@ export function initOnboarding(config: BootstrapConfig): void {
     const message = brandContrastWarning(brand);
     colourWarning.textContent = message;
     colourWarning.hidden = message === "";
+  }
+
+  function setLogoStatus(message: string): void {
+    if (logoStatus === null) {
+      return;
+    }
+    logoStatus.textContent = message;
+    logoStatus.hidden = message === "";
+  }
+
+  function renderLogo(): void {
+    const hasLogo = brand.logoUrl !== "";
+    if (logoBox !== null) {
+      logoBox.hidden = !hasLogo;
+    }
+    if (logoPreview !== null) {
+      if (hasLogo) {
+        // A fresh nonce defeats the public, per-origin cache so a replaced or removed logo is not shown
+        // from a stale entry after the upload.
+        logoPreview.src = brand.logoUrl + "?v=" + String(logoNonce);
+        logoPreview.hidden = false;
+      } else {
+        logoPreview.removeAttribute("src");
+        logoPreview.hidden = true;
+      }
+    }
+    if (logoRemove !== null) {
+      logoRemove.hidden = !hasLogo;
+    }
   }
 
   function applyChannels(role: ColourRole, channels: ColourChannels): void {
@@ -237,6 +275,7 @@ export function initOnboarding(config: BootstrapConfig): void {
     applyChannels("secondary", brand.secondary);
     renderPreview();
     renderColourWarning();
+    renderLogo();
   }
 
   function renderReview(): void {
@@ -257,6 +296,19 @@ export function initOnboarding(config: BootstrapConfig): void {
     const motto = root.querySelector<HTMLElement>("[data-review-motto]");
     if (motto !== null) {
       motto.textContent = brand.motto.trim() || "Not provided";
+    }
+    const logoImage = root.querySelector<HTMLImageElement>("[data-review-logo]");
+    const logoText = root.querySelector<HTMLElement>("[data-review-logo-text]");
+    if (logoImage !== null && logoText !== null) {
+      if (brand.logoUrl !== "") {
+        logoImage.src = brand.logoUrl + "?v=" + String(logoNonce);
+        logoImage.hidden = false;
+        logoText.textContent = "Provided";
+      } else {
+        logoImage.removeAttribute("src");
+        logoImage.hidden = true;
+        logoText.textContent = "Not provided";
+      }
     }
     const primaryText = root.querySelector<HTMLElement>("[data-review-primary-text]");
     if (primaryText !== null) {
@@ -544,6 +596,87 @@ export function initOnboarding(config: BootstrapConfig): void {
     mottoInput.addEventListener("input", () => {
       brand.motto = mottoInput.value;
       renderPreview();
+    });
+  }
+
+  if (logoInput !== null && typeof brandingLogoUrl === "string") {
+    const logoUploadUrl: string = brandingLogoUrl;
+    logoInput.addEventListener("change", () => {
+      const file = logoInput.files === null ? null : (logoInput.files[0] ?? null);
+      if (file === null) {
+        return;
+      }
+      void (async () => {
+        clearAlert(alertBox);
+        setLogoStatus("Uploading…");
+        logoInput.disabled = true;
+        const form = new FormData();
+        form.append("logo", file, file.name);
+        try {
+          const result = await apiFetch(logoUploadUrl, { method: "POST", formData: form });
+          if (result.ok && result.data !== null && typeof result.data === "object") {
+            brand = brandDraftFromApi(result.data);
+            logoNonce += 1;
+            renderLogo();
+            renderReview();
+            setLogoStatus("Logo saved.");
+            return;
+          }
+          if (result.status === 401 || result.status === 404) {
+            sessionExpired();
+            return;
+          }
+          setLogoStatus("");
+          setAlert(alertBox, onboardingFailureMessage(result.status, result.retryAfter), "error");
+        } catch {
+          setLogoStatus("");
+          setAlert(
+            alertBox,
+            "The server could not be reached. Check your connection and try again.",
+            "error",
+          );
+        } finally {
+          logoInput.disabled = false;
+          logoInput.value = "";
+        }
+      })();
+    });
+  }
+
+  if (logoRemove !== null && typeof brandingLogoUrl === "string") {
+    const logoDeleteUrl: string = brandingLogoUrl;
+    logoRemove.addEventListener("click", () => {
+      void (async () => {
+        clearAlert(alertBox);
+        setLogoStatus("Removing…");
+        logoRemove.disabled = true;
+        try {
+          const result = await apiFetch(logoDeleteUrl, { method: "DELETE" });
+          if (result.ok) {
+            brand.logoUrl = "";
+            logoNonce += 1;
+            renderLogo();
+            renderReview();
+            setLogoStatus("Logo removed.");
+            return;
+          }
+          if (result.status === 401 || result.status === 404) {
+            sessionExpired();
+            return;
+          }
+          setLogoStatus("");
+          setAlert(alertBox, onboardingFailureMessage(result.status, result.retryAfter), "error");
+        } catch {
+          setLogoStatus("");
+          setAlert(
+            alertBox,
+            "The server could not be reached. Check your connection and try again.",
+            "error",
+          );
+        } finally {
+          logoRemove.disabled = false;
+        }
+      })();
     });
   }
 

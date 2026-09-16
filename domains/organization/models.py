@@ -22,7 +22,14 @@ from django.db import models  # type: ignore[import-untyped]
 from django.db.models import Q  # type: ignore[import-untyped]
 
 from domains.organization.colours import validate_colour
+from platform_core.identity.owner_bootstrap import (
+    BOOTSTRAP_PURPOSE,
+    EMAIL_CHALLENGE_PURPOSE,
+    BootstrapAssurance,
+)
 from platform_core.tenancy.models import School, TenantScopedManager
+
+_ASSURANCE_CHOICES: list[Any] = [(state.value, state.name.title()) for state in BootstrapAssurance]
 
 
 class SchoolBrand(models.Model):  # type: ignore[misc]
@@ -113,4 +120,81 @@ class OwnerInvitation(models.Model):  # type: ignore[misc]
         indexes: ClassVar[list[Any]] = [
             models.Index(fields=["school", "id"], name="owner_invitation_school_id_idx"),
             models.Index(fields=["school", "status"], name="owner_invite_school_status_idx"),
+        ]
+
+
+class OwnerBootstrapSession(models.Model):  # type: ignore[misc]
+    """The purpose-limited pre-membership context an invited owner advances through (ADR-0025).
+
+    It is a distinct entity with a distinct cookie, *not* a ``Session``: it has no tenant's
+    ``active_school`` and no permission resolves through it. It is created only from a valid pending
+    invitation and exists only to carry the recipient through email verification, authentication, MFA
+    and the explicit acceptance. ``assurance_state`` records how far the flow has progressed;
+    ``authenticated_user`` records which account proved its credentials (nullable until it does);
+    ``mfa_satisfied``/``step_up_at`` record the owner-sensitivity assurance the acceptance requires.
+
+    The plaintext bootstrap token is never stored: ``session_hash`` is its keyed digest. Consumption is
+    recorded, never deleted (ADR-0017), so a consumed bootstrap is refused rather than removed.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="owner_bootstraps")
+    invitation = models.ForeignKey(
+        OwnerInvitation, on_delete=models.PROTECT, related_name="bootstraps"
+    )
+    session_hash = models.CharField(max_length=128, unique=True)
+    purpose = models.CharField(max_length=64, default=BOOTSTRAP_PURPOSE)
+    assurance_state = models.CharField(
+        max_length=32, choices=_ASSURANCE_CHOICES, default=BootstrapAssurance.OPENED.value
+    )
+    authenticated_user = models.ForeignKey(
+        "identity.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    mfa_satisfied = models.BooleanField(default=False)
+    step_up_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField()
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_reason = models.CharField(max_length=64, blank=True, default="")
+
+    objects = TenantScopedManager()
+
+    class Meta:
+        db_table = "owner_bootstrap_session"
+        indexes: ClassVar[list[Any]] = [
+            models.Index(fields=["school", "id"], name="owner_bootstrap_school_id_idx"),
+            models.Index(fields=["school", "invitation"], name="owner_bootstrap_invite_idx"),
+        ]
+
+
+class OwnerEmailVerification(models.Model):  # type: ignore[misc]
+    """The separate, single-use email-control challenge (ADR-0025 section 4).
+
+    It is a different row with a different keyed digest from the invitation: an invitation token can
+    never satisfy it. It is bound to the bootstrap, the intended email and the flow, so a challenge
+    minted for one bootstrap cannot satisfy another. Consumption is recorded, not deleted.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    school = models.ForeignKey(
+        School, on_delete=models.PROTECT, related_name="owner_email_verifications"
+    )
+    bootstrap = models.ForeignKey(
+        OwnerBootstrapSession, on_delete=models.PROTECT, related_name="challenges"
+    )
+    email = models.EmailField()
+    challenge_hash = models.CharField(max_length=128, unique=True)
+    purpose = models.CharField(max_length=64, default=EMAIL_CHALLENGE_PURPOSE)
+    created_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+    objects = TenantScopedManager()
+
+    class Meta:
+        db_table = "owner_email_verification"
+        indexes: ClassVar[list[Any]] = [
+            models.Index(fields=["school", "bootstrap"], name="owner_email_challenge_boot_idx"),
         ]

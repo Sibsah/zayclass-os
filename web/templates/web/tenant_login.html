@@ -6,7 +6,12 @@
     <header class="zc-auth__brand">
       <p class="zc-eyebrow">{{ brand.short_name }}</p>
       {% if school %}
+        {% if school.logoUrl %}
+          <img class="zc-auth__logo" src="{{ school.logoUrl }}" alt="{{ school.name }} logo"
+               width="96" height="96">
+        {% endif %}
         <h1 class="zc-auth__school">{{ school.name }}</h1>
+        {% if school.motto %}<p class="zc-muted">{{ school.motto }}</p>{% endif %}
         <p class="zc-muted">Sign in to your school workspace.</p>
       {% else %}
         <h1 class="zc-auth__school">School sign in</h1>

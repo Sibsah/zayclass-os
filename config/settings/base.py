@@ -245,6 +245,12 @@ CELERY_BROKER_TRANSPORT_OPTIONS = {"visibility_timeout": 3600}
 STORAGE_BACKEND = getenv("STORAGE_BACKEND", "local") or "local"
 STORAGE_LOCAL_ROOT = Path(getenv("STORAGE_LOCAL_ROOT", str(BASE_DIR / "var" / "storage")) or "")
 STORAGE_SIGNING_TTL_SECONDS = int(getenv("STORAGE_SIGNING_TTL_SECONDS", "120") or "120")
+
+# School-logo intake bounds (ADR-0022 SC-1). A logo is decoded and re-encoded before it is stored, so
+# these limits bound the work a crafted upload can ask the server to do as well as the stored object.
+SCHOOL_LOGO_MAX_BYTES = int(getenv("SCHOOL_LOGO_MAX_BYTES", str(2 * 1024 * 1024)) or "")
+SCHOOL_LOGO_MAX_DIMENSION = int(getenv("SCHOOL_LOGO_MAX_DIMENSION", "1024") or "1024")
+SCHOOL_LOGO_MAX_PIXELS = int(getenv("SCHOOL_LOGO_MAX_PIXELS", "1048576") or "1048576")
 SECURE_PROXY_SSL_HEADER: tuple[str, str] | None = None
 
 HEALTH_POSTGRES_TIMEOUT_SECONDS = 2.0
@@ -280,14 +286,35 @@ SILENCED_SYSTEM_CHECKS: list[str] = []
 # Routes on the tenant plane that may be served without a bound tenant. The tenant middleware treats
 # every other resolved route as tenant-required, so adding a route cannot silently make it optional;
 # opting out is the explicit act of listing its view name here. See platform_core/tenancy/middleware.py
-# and ADR-0003. Metadata and health endpoints are the only public surface in the foundation.
-TENANT_OPTIONAL_ROUTE_NAMES = frozenset({"tenant_api_v1:tenant_meta", "tenant_api_v1:auth_login"})
+# and ADR-0003. Metadata, login and the owner-bootstrap journey (ADR-0025) are the only public surface.
+TENANT_OPTIONAL_ROUTE_NAMES = frozenset(
+    {
+        "tenant_api_v1:tenant_meta",
+        "tenant_api_v1:auth_login",
+        "tenant_api_v1:owner_bootstrap_open",
+        "tenant_api_v1:owner_bootstrap_status",
+        "tenant_api_v1:owner_bootstrap_email_challenge",
+        "tenant_api_v1:owner_bootstrap_verify_email",
+        "tenant_api_v1:owner_bootstrap_authenticate",
+        "tenant_api_v1:owner_bootstrap_mfa",
+        "tenant_api_v1:owner_bootstrap_account",
+        "tenant_api_v1:owner_bootstrap_account_mfa",
+        "tenant_api_v1:owner_bootstrap_accept",
+    }
+)
 
 # Separate session cookies per plane, so a tenant session and a platform session cannot be presented
 # on the other plane's endpoints (04-AUTHENTICATION.md section 8: the control plane has a separate URL
 # namespace and a separate session cookie).
 AUTH_SESSION_COOKIE = "zayclass_session"
 AUTH_PLATFORM_SESSION_COOKIE = "zayclass_platform_session"
+# The pre-membership owner bootstrap carries its own cookie (ADR-0025 section 5). It is not the tenant
+# session and not the platform session; a bootstrap credential is refused by both planes.
+AUTH_OWNER_BOOTSTRAP_COOKIE = "zayclass_owner_bootstrap"
+
+# Absolute origin used to build the invitation and email-challenge links. Empty falls back to the
+# request host, which is correct for development; a deployment sets the canonical origin.
+PUBLIC_BASE_URL = getenv("PUBLIC_BASE_URL", "") or ""
 
 if ENVIRONMENT == "production":
     try:

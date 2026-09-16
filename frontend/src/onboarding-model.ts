@@ -236,6 +236,12 @@ export interface BrandDraft {
   motto: string;
   primary: ColourChannels;
   secondary: ColourChannels;
+  /**
+   * The controlled same-origin path the server serves the bound school's logo from, or "" when none is
+   * set. It is never a storage key: the key is server-generated and stays server-side, so the client
+   * cannot name or reference another school's object.
+   */
+  logoUrl: string;
 }
 
 /** Neutral, non-brand starting points, used only when the API has no colour yet. */
@@ -247,6 +253,7 @@ export function emptyBrandDraft(): BrandDraft {
     motto: "",
     primary: { ...DEFAULT_PRIMARY },
     secondary: { ...DEFAULT_SECONDARY },
+    logoUrl: "",
   };
 }
 
@@ -259,6 +266,9 @@ export function brandDraftFromApi(brand: unknown): BrandDraft {
   const record = brand as Record<string, unknown>;
   if (typeof record.motto === "string") {
     draft.motto = record.motto;
+  }
+  if (typeof record.logo_url === "string") {
+    draft.logoUrl = record.logo_url;
   }
   const primary =
     typeof record.primary_colour === "string" ? fromCanonicalColour(record.primary_colour) : null;
@@ -274,9 +284,10 @@ export function brandDraftFromApi(brand: unknown): BrandDraft {
 }
 
 /**
- * The exact body ``PUT /branding`` accepts. ``logo_key`` is deliberately never sent: no secure,
- * authorized logo upload flow exists in this phase, and inventing one would be worse than leaving it
- * out. The two colours are sent independently and always in canonical form.
+ * The exact body ``PUT /branding`` accepts. The logo is deliberately absent: bytes travel only through
+ * the server-validated multipart upload (``POST /branding/logo``), so this JSON body can never set a
+ * storage key or smuggle an unvalidated file past the decoder. The two colours are sent independently
+ * and always in canonical form.
  */
 export function brandPayload(draft: BrandDraft): Record<string, string> {
   return {

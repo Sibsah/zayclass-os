@@ -17,6 +17,12 @@ export interface ApiResult {
 export interface ApiOptions {
   method?: string;
   body?: unknown;
+  /**
+   * A multipart body, used for the validated binary uploads (the only one is the school logo). When
+   * set, ``body`` is ignored and no ``Content-Type`` is written: the browser must choose the multipart
+   * boundary itself, and a hand-set JSON content type would corrupt the request.
+   */
+  formData?: FormData;
 }
 
 let csrfToken = "";
@@ -37,7 +43,9 @@ export async function apiFetch(url: string, options: ApiOptions = {}): Promise<A
   if (method !== "GET" && method !== "HEAD" && csrfToken !== "") {
     headers["X-CSRFToken"] = csrfToken;
   }
-  if (options.body !== undefined) {
+  if (options.formData !== undefined) {
+    init.body = options.formData;
+  } else if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(options.body);
   }

@@ -22,7 +22,14 @@ from django.db.models import ForeignKey  # type: ignore[import-untyped]
 ROOT = Path(__file__).resolve().parents[2]
 ERD = ROOT / "docs" / "database" / "ERD.md"
 
-ORGANIZATION_TABLES = frozenset({"school_brand", "owner_invitation"})
+ORGANIZATION_TABLES = frozenset(
+    {
+        "school_brand",
+        "owner_invitation",
+        "owner_bootstrap_session",
+        "owner_email_verification",
+    }
+)
 
 
 def _erd_entity_columns() -> dict[str, set[str]]:
@@ -113,7 +120,7 @@ def test_organization_tables_match_the_committed_erd() -> None:
 
 
 def test_a_domain_declares_only_its_own_tables() -> None:
-    """INT-111: the organization app maps exactly its two tables, never a kernel table."""
+    """INT-111: the organization app maps exactly its own tables, never a kernel table."""
     config = apps.get_app_config("organization")
     tables = {model._meta.db_table for model in config.get_models()}
     assert tables == ORGANIZATION_TABLES

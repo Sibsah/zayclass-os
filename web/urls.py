@@ -16,10 +16,13 @@ app_name = "web"
 urlpatterns = [
     path("", views.home, name="home"),
     path("login", views.tenant_login, name="tenant-login"),
+    path("claim/verify-email", views.tenant_claim_verify_email, name="tenant-claim-verify-email"),
+    path("claim", views.tenant_claim, name="tenant-claim"),
     path("app/", views.tenant_shell, name="tenant-shell"),
     path("onboarding", views.tenant_onboarding, name="tenant-onboarding"),
     path("platform/login", views.platform_login, name="platform-login"),
     path("platform/", views.platform_shell, name="platform-shell"),
     path("manifest.webmanifest", views.web_manifest, name="web-manifest"),
+    path("branding/logo", views.tenant_logo, name="tenant-logo"),
     path("service-worker.js", views.service_worker, name="service-worker"),
 ]

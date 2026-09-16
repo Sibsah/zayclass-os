@@ -11,6 +11,10 @@ export interface SchoolSummary {
   id: string;
   name: string;
   slug: string;
+  motto?: string;
+  primaryColour?: string;
+  secondaryColour?: string;
+  logoUrl?: string;
 }
 
 export interface BrandSummary {
@@ -37,7 +41,15 @@ export interface BootstrapConfig {
   activationUrl?: string;
   profileUrl?: string;
   brandingUrl?: string;
+  brandingLogoUrl?: string;
   onboardingCompleteUrl?: string;
+  claimStatusUrl?: string;
+  claimEmailChallengeUrl?: string;
+  claimAccountUrl?: string;
+  claimAccountMfaUrl?: string;
+  claimAuthenticateUrl?: string;
+  claimMfaUrl?: string;
+  claimAcceptUrl?: string;
   stepUpUrl?: string;
   mfaEnrollUrl?: string;
   mfaVerifyUrl?: string;

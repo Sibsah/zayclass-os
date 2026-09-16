@@ -14,8 +14,14 @@ from django.http import HttpRequest, HttpResponse, JsonResponse  # type: ignore[
 from django.middleware.csrf import get_token  # type: ignore[import-untyped]
 from django.shortcuts import render  # type: ignore[import-untyped]
 
+from domains.organization import bootstrap as bootstrap_service
+from domains.organization.logo import public_branding_for_host, school_logo_for_host
 from platform_core.branding import platform_brand
-from platform_core.tenancy.services import school_identity_for_host
+from platform_core.common.errors import KernelError
+from platform_core.identity.authentication import utcnow
+from platform_core.identity.owner_bootstrap import bootstrap_cookie_name, set_bootstrap_cookie
+from platform_core.identity.rate_limits import RateLimitKey, default_rate_limiter
+from platform_core.storage.runtime import binary_store
 
 TENANT_ME = "/api/v1/auth/me"
 TENANT_LOGIN = "/api/v1/auth/login"
@@ -39,6 +45,18 @@ PLATFORM_MFA_VERIFY = "/platform-api/v1/auth/mfa/enroll/verify"
 PLATFORM_MFA_RECOVERY = "/platform-api/v1/auth/mfa/recovery-codes"
 PLATFORM_MFA_DISABLE = "/platform-api/v1/auth/mfa/disable"
 
+CLAIM_PATH = "/claim"
+CLAIM_STATUS = "/api/v1/owner-bootstrap/status"
+CLAIM_EMAIL_CHALLENGE = "/api/v1/owner-bootstrap/email-challenge"
+CLAIM_ACCOUNT = "/api/v1/owner-bootstrap/account"
+CLAIM_ACCOUNT_MFA = "/api/v1/owner-bootstrap/account/mfa"
+CLAIM_AUTHENTICATE = "/api/v1/owner-bootstrap/authenticate"
+CLAIM_MFA = "/api/v1/owner-bootstrap/mfa"
+CLAIM_ACCEPT = "/api/v1/owner-bootstrap/accept"
+
+# One namespace for the browser exchange, matching the API's own bootstrap limiter (ADR-0025 section 12).
+_CLAIM_KEYS = RateLimitKey("tenant")
+
 
 def _brand_payload() -> dict[str, str]:
     brand = platform_brand()
@@ -53,11 +71,28 @@ def _brand_payload() -> dict[str, str]:
     }
 
 
+LOGO_PATH = "/branding/logo"
+
+
 def _school_payload(request: HttpRequest) -> dict[str, str] | None:
-    school = school_identity_for_host(request.get_host())
-    if school is None:
+    """The host-resolved school's public presentation values, or nothing on an unknown host.
+
+    The host selects which school's public branding is shown; it is not a credential. The same call
+    runs for the signed-out login page and the signed-in shell, and it returns presentation values
+    only - never a membership, a permission or a session.
+    """
+    resolved = public_branding_for_host(request.get_host())
+    if resolved is None:
         return None
-    return {"id": str(school.id), "name": school.name, "slug": school.slug}
+    return {
+        "id": str(resolved.school_id),
+        "name": resolved.school_name,
+        "slug": resolved.slug,
+        "motto": resolved.motto,
+        "primaryColour": resolved.primary_colour,
+        "secondaryColour": resolved.secondary_colour,
+        "logoUrl": LOGO_PATH if resolved.has_logo else "",
+    }
 
 
 def _base_context(request: HttpRequest, *, page: str) -> dict[str, Any]:
@@ -105,6 +140,101 @@ def tenant_login(request: HttpRequest) -> HttpResponse:
     return render(request, "web/tenant_login.html", context)
 
 
+def _claim_redirect() -> HttpResponse:
+    """A clean-URL redirect for a consumed one-time link.
+
+    The secret is not echoed anywhere: the response carries only ``Location: /claim`` and a
+    ``no-referrer`` policy, so the invitation or challenge secret cannot survive in the address bar, a
+    history entry, or the ``Referer`` of the next request (ADR-0025 section 8).
+    """
+    response = HttpResponse(status=303)
+    response["Location"] = CLAIM_PATH
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+def tenant_claim(request: HttpRequest) -> HttpResponse:
+    """The human entry point for an owner invitation (ADR-0025).
+
+    An invitation link carries a one-time secret in its query string. The server exchanges it here for
+    the purpose-limited bootstrap cookie and then redirects to this route with a clean URL, so the
+    secret is gone before any page, subresource or navigation can leak it. Possession of the invitation
+    establishes the bootstrap and nothing else: no tenant session, no membership, no role assignment,
+    no ``PLATFORM_PRINCIPAL`` and no email-control assertion. With no invitation in the request this
+    renders the journey frame, which the progressive client fills from the bootstrap's status endpoint.
+    """
+    invitation = str(request.GET.get("invitation", "") or "")
+    if invitation:
+        return _open_claim(request, invitation)
+    return _render_claim(request)
+
+
+def _open_claim(request: HttpRequest, invitation: str) -> HttpResponse:
+    response = _claim_redirect()
+    try:
+        opened = bootstrap_service.open_bootstrap(
+            host=request.get_host(),
+            invitation_token=invitation,
+            now=utcnow(),
+            limiter=default_rate_limiter(),
+            keys=_CLAIM_KEYS,
+            source_address=str(request.META.get("REMOTE_ADDR", "")),
+        )
+    except KernelError:
+        # Every refusal (unknown, expired, revoked, superseded, wrong host) is the same generic
+        # outcome: no cookie, and a redirect to the clean URL, which then shows the inactive state.
+        return response
+    set_bootstrap_cookie(response, opened.token)
+    return response
+
+
+def tenant_claim_verify_email(request: HttpRequest) -> HttpResponse:
+    """Consume an emailed email-control link and redirect to the clean claim URL.
+
+    The challenge is a different secret in a different row from the invitation and is single use, so
+    following the link advances email-control assurance but still establishes no authority. A bad,
+    expired or replayed challenge sets no cookie and looks like any other missing link.
+    """
+    response = _claim_redirect()
+    bootstrap_token = str(request.GET.get("bootstrap", "") or "")
+    challenge = str(request.GET.get("challenge", "") or "")
+    if not bootstrap_token or not challenge:
+        return response
+    try:
+        rotated = bootstrap_service.verify_email_challenge(
+            host=request.get_host(),
+            bootstrap_token=bootstrap_token,
+            challenge_token=challenge,
+            now=utcnow(),
+        )
+    except KernelError:
+        return response
+    set_bootstrap_cookie(response, rotated.token)
+    return response
+
+
+def _render_claim(request: HttpRequest) -> HttpResponse:
+    context = _base_context(request, page="tenant-claim")
+    context["claim_active"] = bool(request.COOKIES.get(bootstrap_cookie_name(), ""))
+    context["bootstrap"].update(
+        {
+            "plane": "tenant",
+            "claimActive": context["claim_active"],
+            "claimStatusUrl": CLAIM_STATUS,
+            "claimEmailChallengeUrl": CLAIM_EMAIL_CHALLENGE,
+            "claimAccountUrl": CLAIM_ACCOUNT,
+            "claimAccountMfaUrl": CLAIM_ACCOUNT_MFA,
+            "claimAuthenticateUrl": CLAIM_AUTHENTICATE,
+            "claimMfaUrl": CLAIM_MFA,
+            "claimAcceptUrl": CLAIM_ACCEPT,
+            "loginPath": "/login",
+        }
+    )
+    response = render(request, "web/tenant_claim.html", context)
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
 def tenant_shell(request: HttpRequest) -> HttpResponse:
     """The authenticated tenant shell. The server renders the frame; the client resolves authority."""
     context = _base_context(request, page="tenant-shell")
@@ -143,6 +273,7 @@ def tenant_onboarding(request: HttpRequest) -> HttpResponse:
             "activationUrl": TENANT_ACTIVATION,
             "profileUrl": TENANT_PROFILE,
             "brandingUrl": TENANT_BRANDING,
+            "brandingLogoUrl": TENANT_BRANDING + "/logo",
             "onboardingCompleteUrl": TENANT_ONBOARDING_COMPLETE,
             "loginPath": "/login",
             "shellPath": "/app/",
@@ -190,14 +321,32 @@ def web_manifest(request: HttpRequest) -> JsonResponse:
     """A per-origin web app manifest (BRANDING).
 
     A PWA install is per-origin and per-tenant, so the manifest is generated from the host-resolved
-    school when one exists and from the platform brand otherwise. School-specific icons and theme
-    colours arrive with onboarding's ``SchoolBrand``; until then the default icon and platform theme
-    colour are used, not an invented school identity.
+    school when one exists and from the platform brand otherwise. The response varies on the host and
+    carries a per-host cache key, so a shared cache can never serve School A's manifest to School B
+    (Prompt 8 section 11). The school's own logo is referenced only when one is configured; otherwise
+    the default platform icons are used rather than an invented school identity.
     """
     brand = platform_brand()
-    school = school_identity_for_host(request.get_host())
-    name = f"{school.name} — {brand.display_name}" if school is not None else brand.display_name
-    short_name = school.name if school is not None else (brand.short_name or brand.display_name)
+    resolved = public_branding_for_host(request.get_host())
+    if resolved is not None:
+        name = f"{resolved.school_name} — {brand.display_name}"
+        short_name = resolved.school_name[:30]
+        theme_colour = resolved.primary_colour or brand.theme_colour or "#0f766e"
+        icons = list(_platform_icons())
+        if resolved.has_logo:
+            icons.insert(
+                0,
+                {
+                    "src": LOGO_PATH,
+                    "sizes": "any",
+                    "purpose": "any",
+                },
+            )
+    else:
+        name = brand.display_name
+        short_name = brand.short_name or brand.display_name
+        theme_colour = brand.theme_colour or "#0f766e"
+        icons = list(_platform_icons())
     manifest = {
         "name": name,
         "short_name": short_name[:30],
@@ -205,24 +354,51 @@ def web_manifest(request: HttpRequest) -> JsonResponse:
         "start_url": "/app/",
         "display": "standalone",
         "background_color": "#ffffff",
-        "theme_color": brand.theme_colour or "#0f766e",
-        "icons": [
-            {
-                "src": str(settings.STATIC_URL) + "web/icons/icon.svg",
-                "sizes": "any",
-                "type": "image/svg+xml",
-                "purpose": "any",
-            },
-            {
-                "src": str(settings.STATIC_URL) + "web/icons/maskable.svg",
-                "sizes": "any",
-                "type": "image/svg+xml",
-                "purpose": "maskable",
-            },
-        ],
+        "theme_color": theme_colour,
+        "icons": icons,
     }
     response = JsonResponse(manifest, content_type="application/manifest+json")
-    response["Cache-Control"] = "private, max-age=300"
+    response["Cache-Control"] = "public, max-age=300"
+    response["Vary"] = "Host"
+    return response
+
+
+def _platform_icons() -> list[dict[str, str]]:
+    return [
+        {
+            "src": str(settings.STATIC_URL) + "web/icons/icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any",
+        },
+        {
+            "src": str(settings.STATIC_URL) + "web/icons/maskable.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "maskable",
+        },
+    ]
+
+
+def tenant_logo(request: HttpRequest) -> HttpResponse:
+    """Serve the host-resolved school's public logo through the controlled SC-1 path.
+
+    ``SC-1`` branding is public by design, but it is served through this origin-scoped route rather
+    than a bucket listing: the school comes from the host, the object key never appears in a URL, and
+    an unknown host, an unconfigured school or a missing object is a plain 404. ``Vary: Host`` keeps a
+    shared cache from serving one school's logo for another's origin.
+    """
+    store = binary_store()
+    if store is None:
+        return HttpResponse(status=404)
+    resolved = school_logo_for_host(request.get_host(), store)
+    if resolved is None:
+        return HttpResponse(status=404)
+    body, content_type = resolved
+    response = HttpResponse(body, content_type=content_type)
+    response["Cache-Control"] = "public, max-age=300"
+    response["Vary"] = "Host"
+    response["X-Content-Type-Options"] = "nosniff"
     return response
 
 
