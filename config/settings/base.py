@@ -55,6 +55,13 @@ INSTALLED_APPS = [
     # (TEN-038, PRM-067/069/075/076/077, SEC-065) and the business-schema integrity rows in the same
     # change that implements them.
     "domains.organization.apps.OrganizationConfig",
+    # Prompt 9: the academic foundation and the minimum People/enrollment foundation it depends on.
+    # `enrollment` is installed before `academics` so a reader sees the dependency direction, but the
+    # migrations state it precisely: enrollment's session/class/arm/department references resolve to
+    # academics, and academics' teacher assignment references enrollment's staff profile. Django breaks
+    # that cycle by splitting the teacher-assignment tables into a later academics migration.
+    "domains.enrollment.apps.EnrollmentConfig",
+    "domains.academics.apps.AcademicsConfig",
 ]
 
 MIDDLEWARE = [

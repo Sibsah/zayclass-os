@@ -5,6 +5,7 @@ import { initialOf } from "./format.js";
 import { renderNav, renderPermissions } from "./navigation.js";
 import { applySession, renderSessions } from "./sessions.js";
 import { initSecurityCard } from "./mfa.js";
+import { initAcademics } from "./academics.js";
 import { initUserMenu } from "./account-menu.js";
 /** Logout --------------------------------------------------------------------------------------- */
 export function initLogout(config, menu) {
@@ -67,6 +68,11 @@ export async function initShell(config) {
         renderNav(document.querySelector("[data-nav]"), context.permissions);
         applySession(context.session);
         initSecurityCard(config, context);
+        if (document.querySelector("[data-academics]") !== null) {
+            // The screen reuses the permission set this call already resolved, so it never re-fetches the
+            // session. Like the navigation, the gating it does is convenience; the API is authoritative.
+            initAcademics(config, context.permissions);
+        }
     }
     catch {
         setAlert(document.getElementById("zc-session-banner"), "The server could not be reached. Refresh to try again.", "error");

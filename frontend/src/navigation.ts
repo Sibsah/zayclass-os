@@ -3,10 +3,9 @@
 import { clearChildren } from "./dom.js";
 
 /**
- * Navigation is presentation only. The registry is intentionally empty until a module exists: a link
- * for undelivered surface would be invented product, and the capabilities list already shows the
- * effective permissions the server reports. The server stays authoritative regardless of what is
- * shown, so hiding an entry is never an authorization control.
+ * Navigation is presentation only. The registry lists delivered surfaces; an entry is hidden without
+ * its permission, but the server stays authoritative regardless of what is shown, so hiding an entry
+ * is never an authorization control.
  */
 
 export interface NavEntry {
@@ -15,7 +14,9 @@ export interface NavEntry {
   permission: string | null;
 }
 
-export const NAV_REGISTRY: readonly NavEntry[] = [];
+export const NAV_REGISTRY: readonly NavEntry[] = [
+  { label: "Academics", href: "/app/academics/", permission: "academics.view_structure" },
+];
 
 function grantedList(permissions: unknown): string[] {
   return Array.isArray(permissions) ? permissions.filter((value): value is string => typeof value === "string") : [];

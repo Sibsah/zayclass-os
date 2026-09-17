@@ -70,6 +70,22 @@ def test_tenant_shell_declares_the_tenant_plane_and_hooks() -> None:
     assert '"loginPath": "/login"' in body
 
 
+def test_the_academics_shell_declares_the_structure_hooks() -> None:
+    """The configuration screen reserves the hooks the progressive module fills from the API."""
+    body = _render(views.tenant_academics)
+    payload = _bootstrap(views.tenant_academics)
+    assert 'data-page="tenant-academics"' in body
+    assert 'data-shell="tenant"' in body
+    assert "data-academics aria-labelledby" in body
+    assert "data-academics-loading" in body
+    assert "data-academics-body" in body
+    assert 'id="zc-academics-alert"' in body
+    assert payload["plane"] == "tenant"
+    assert payload["meUrl"] == "/api/v1/auth/me"
+    assert payload["loginPath"] == "/login"
+    assert "secret" not in payload
+
+
 def test_platform_shell_is_marked_as_the_control_plane() -> None:
     body = _render(views.platform_shell)
     assert 'data-shell="platform"' in body
@@ -292,6 +308,7 @@ _SHELLS = (
     views.tenant_login,
     views.platform_login,
     views.tenant_shell,
+    views.tenant_academics,
     views.tenant_onboarding,
     views.platform_shell,
 )

@@ -257,6 +257,33 @@ def tenant_shell(request: HttpRequest) -> HttpResponse:
     return render(request, "web/tenant_shell.html", context)
 
 
+def tenant_academics(request: HttpRequest) -> HttpResponse:
+    """The academic configuration shell. The server renders the frame; the client resolves authority.
+
+    The page carries the tenant bootstrap the shell needs to resolve the session and permissions, and
+    the structure hooks the progressive module fills from the academics and enrollment APIs. Every
+    decision those screens present is re-authorized by the API against the bound school, so hiding or
+    disabling a control here is convenience and never a control.
+    """
+    context = _base_context(request, page="tenant-academics")
+    context["bootstrap"].update(
+        {
+            "plane": "tenant",
+            "meUrl": TENANT_ME,
+            "loginUrl": TENANT_LOGIN,
+            "logoutUrl": TENANT_LOGOUT,
+            "stepUpUrl": TENANT_STEP_UP,
+            "mfaEnrollUrl": TENANT_MFA_ENROLL,
+            "mfaVerifyUrl": TENANT_MFA_VERIFY,
+            "mfaRecoveryUrl": TENANT_MFA_RECOVERY,
+            "mfaDisableUrl": TENANT_MFA_DISABLE,
+            "loginPath": "/login",
+            "shellPath": "/app/",
+        }
+    )
+    return render(request, "web/tenant_academics.html", context)
+
+
 def tenant_onboarding(request: HttpRequest) -> HttpResponse:
     """The school onboarding wizard shell. It authenticates nobody and binds no tenant.
 

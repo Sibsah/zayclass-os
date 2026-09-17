@@ -1,6 +1,8 @@
 // @generated. Edit frontend/src/*.ts, not this compiled file under web/static/web/js.
 import { clearChildren } from "./dom.js";
-export const NAV_REGISTRY = [];
+export const NAV_REGISTRY = [
+    { label: "Academics", href: "/app/academics/", permission: "academics.view_structure" },
+];
 function grantedList(permissions) {
     return Array.isArray(permissions) ? permissions.filter((value) => typeof value === "string") : [];
 }

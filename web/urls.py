@@ -19,6 +19,7 @@ urlpatterns = [
     path("claim/verify-email", views.tenant_claim_verify_email, name="tenant-claim-verify-email"),
     path("claim", views.tenant_claim, name="tenant-claim"),
     path("app/", views.tenant_shell, name="tenant-shell"),
+    path("app/academics/", views.tenant_academics, name="tenant-academics"),
     path("onboarding", views.tenant_onboarding, name="tenant-onboarding"),
     path("platform/login", views.platform_login, name="platform-login"),
     path("platform/", views.platform_shell, name="platform-shell"),

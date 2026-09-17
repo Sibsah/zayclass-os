@@ -134,9 +134,9 @@ list is a resource the parameterized pair will not cover.
 | Domain | Resources requiring the parameterized pair |
 |---|---|
 | organization | School, campus, SchoolBrand, OwnerInvitation, OwnerBootstrapSession, OwnerEmailVerification |
-| academics | session, term, department, class, arm, Subject, class-subject, teaching assignment, grading scale, assessment scheme |
+| academics | session, term, department, class, arm, Subject, class-subject, teacher assignment |
 | enrollment | Student, enrollment, guardian, guardian relationship, promotion record, staff |
-| assessment | Assessment, score, score batch |
+| assessment | Assessment, grading scale, assessment scheme, score, score batch |
 | results | Result, result version, publication, amendment, broadsheet |
 | attendance | Attendance record, correction |
 | finance | Fee structure, invoice, invoice line, payment, expense, budget, approval |
@@ -163,6 +163,15 @@ it. `role assignment` is not a business-domain resource at all: `ROLE_ASSIGNMENT
 is `TEN-002` activated by the platform-core schema, exercised by `tests/tenancy/test_rls_postgres.py`.
 This registry lists business-domain resources only.
 
+`grading scale` and `assessment scheme` were previously listed on the `academics` row. They are not
+academic-structure configuration: `../architecture/01-MODULE-BOUNDARIES.md` §5 and
+`../database/ERD.md` §2 place grading and assessment configuration under `assessment` (Prompt 11), and
+the academics module implements neither. They are moved to the `assessment` row, which is where their
+obligation belongs; nothing is dropped, and both remain future obligations that owe no evidence until
+`assessment` is present. `teaching assignment` is named `teacher assignment` here to match the
+`TeacherAssignment` model class the parameterized pair exercises; it is the same obligation under the
+model's own name.
+
 The restricted row carries an extra condition: cross-tenant isolation must hold *and* the intra-tenant
 restricted-category controls must hold. `PRM-030` onward covers the second, and neither substitutes for
 the other.
@@ -180,6 +189,7 @@ read model" in the `analytics` row is the one wildcard, and it covers every mode
 | Domain | Model | Why it is not tenant-owned |
 |---|---|---|
 | organization | Organization | The school group above `SCHOOL`. `../database/ERD.md` §1 defines no `school_id` on `ORGANIZATION`, and ADR-0004 makes group membership no access path to any school's data |
+| enrollment | RestrictionState | Not a persistent model. It is the `models.TextChoices` enumeration of the shared restriction states used by `Student`, `Guardian` and `StaffProfile`; it has no table, no `school_id` and holds no tenant data |
 
 ## 9. What this register does not cover
 

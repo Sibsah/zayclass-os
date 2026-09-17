@@ -5,7 +5,9 @@ from __future__ import annotations
 from django.http import HttpRequest  # type: ignore[import-untyped]
 from ninja import NinjaAPI
 
+from api.v1.endpoints.academics import router as academics_router
 from api.v1.endpoints.auth import router as auth_router
+from api.v1.endpoints.enrollment import router as enrollment_router
 from api.v1.endpoints.organization import router as organization_router
 from api.v1.endpoints.owner_bootstrap import router as owner_bootstrap_router
 from config.errors import configure_api
@@ -20,6 +22,8 @@ tenant_api = NinjaAPI(
 configure_api(tenant_api)
 tenant_api.add_router("/auth", auth_router)
 tenant_api.add_router("/organization", organization_router)
+tenant_api.add_router("/academics", academics_router)
+tenant_api.add_router("/enrollment", enrollment_router)
 tenant_api.add_router("/owner-bootstrap", owner_bootstrap_router)
 
 
