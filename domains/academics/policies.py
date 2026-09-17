@@ -13,6 +13,11 @@ consulted. That is a platform-wide gap rather than an academics one; this module
 checks that are decidable from the data ``PROMPT 9`` owns (a guardian's relationship to a child, a
 teacher's assignment to an offering) and the residual campus/department/class scope filtering is recorded
 as an obligation rather than treated as discharged.
+
+``require_offering_assignment`` is retained as a required control for the Prompt 11 assessment score-entry
+integration (LOW-4). Prompt 9 delivered no score-entry or score-edit consumer, so today it is exercised
+only by its tests and protects no runtime path; it must not be described as protecting one until Prompt 11
+wires it in.
 """
 
 from __future__ import annotations
@@ -53,16 +58,24 @@ def require_offering_assignment(
     now: datetime,
     academic_session_id: UUID | None = None,
 ) -> None:
-    """The acting staff member must hold an active assignment to ``offering_id``.
+    """The acting staff member must hold an active assignment to a live ``offering_id``.
 
     A staff principal is bound to a staff member by the ``User`` the profile references; a principal who
-    holds the permission but has no profile, no active assignment to this offering, or an assignment that
-    has been revoked is refused. A non-staff principal (a guardian, a student) never passes this check even
+    holds the permission but has no profile, no assignment to this offering, or an assignment that has
+    been revoked is refused. A non-staff principal (a guardian, a student) never passes this check even
     if a role somehow carried the codename: teaching authority is derived from the assignment, not from a
     permission codename alone.
+
+    Archiving is a lifecycle action, not a deletion, so a historical assignment row survives its
+    offering (LOW-2). Present authority, however, must not survive it: the assignment is honoured only
+    while the offering and the structure it references (session, class, subject, and the term when one is
+    attached) are still live. This is the smallest coherent liveness rule consistent with ADR-0017: the
+    history remains interpretable, and no bulk delete is needed to withdraw present authority.
     """
     # Imported locally so the policy module has no model import at package import time, matching the
     # local-import precedent in ``apps.ready``.
+    from django.db.models import Q  # type: ignore[import-untyped]
+
     from domains.academics.models import TeacherAssignment
 
     if principal.user is None or principal.membership is None:
@@ -70,10 +83,15 @@ def require_offering_assignment(
     if principal.membership.person_type != "staff":
         raise ForbiddenError("Not permitted")
     assigned = TeacherAssignment.objects.filter(
+        Q(term__isnull=True) | Q(term__is_archived=False),
         school_id=principal.tenant.school_id,
         subject_class_assignment_id=offering_id,
         revoked_at__isnull=True,
         staff__user=principal.user,
+        subject_class_assignment__is_archived=False,
+        subject_class_assignment__session__is_archived=False,
+        subject_class_assignment__school_class__is_archived=False,
+        subject_class_assignment__subject__is_archived=False,
     )
     if academic_session_id is not None:
         assigned = assigned.filter(subject_class_assignment__session_id=academic_session_id)

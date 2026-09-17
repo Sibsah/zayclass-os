@@ -104,6 +104,31 @@ def _find(model: type[_Model], entity_id: UUID) -> _Model:
     return cast("_Model", obj)
 
 
+def _lock_student(student_id: UUID) -> None:
+    """Serialize every placement transition for one student on the student row.
+
+    A withdrawal or promotion locks the source enrollment and then the student, always in that order,
+    so two transitions of *different* enrollments of the same student cannot both derive the student's
+    status from a stale set of active placements. The lock is held for the caller's transaction.
+    """
+    Student.objects.select_for_update().filter(id=student_id).first()
+
+
+def _sync_student_status(student_id: UUID) -> None:
+    """Derive ``Student.status`` from whether any active placement remains (LOW-5).
+
+    A student is ``INACTIVE`` only when no active ``Enrollment`` remains; withdrawing or terminally
+    transitioning one placement while another active placement exists leaves the student active. No
+    other enrollment history is rewritten.
+    """
+    has_active = Enrollment.objects.filter(
+        student_id=student_id, status=Enrollment.Status.ACTIVE
+    ).exists()
+    Student.objects.filter(id=student_id).update(
+        status=Student.Status.ACTIVE if has_active else Student.Status.INACTIVE
+    )
+
+
 def _require_reason(reason: str, message: str) -> str:
     reason = reason.strip()
     if not reason:
@@ -579,9 +604,6 @@ def enroll_student(
 ) -> Enrollment:
     """Place a student in a class for a session by creating an enrollment row."""
     authorize_tenant(principal, CREATE_STUDENT, object_school_id=_school(), now=now)
-    student = _find(Student, student_id)
-    if student.restriction_state == RestrictionState.TOMBSTONED:
-        raise ConflictError("the student is not active")
     academics_services.require_placement_targets(
         session_id=session_id, class_id=class_id, arm_id=arm_id
     )
@@ -591,6 +613,11 @@ def enroll_student(
         if campus is None:
             raise NotFoundError("not found")
     with transaction.atomic():
+        student = Student.objects.select_for_update().filter(id=student_id).first()
+        if student is None:
+            raise NotFoundError("not found")
+        if student.restriction_state == RestrictionState.TOMBSTONED:
+            raise ConflictError("the student is not active")
         try:
             enrollment: Enrollment = Enrollment.objects.create(
                 school_id=_school(),
@@ -606,6 +633,7 @@ def enroll_student(
             raise ConflictError(
                 "the student already has an active enrollment in that session"
             ) from exc
+        _sync_student_status(student.id)
     _emit(
         events_sink,
         events.ENROLLMENT_CREATED,
@@ -624,16 +652,27 @@ def withdraw_student(
     now: datetime,
     events_sink: SecurityEventSink | None = None,
 ) -> Enrollment:
-    """Withdraw a student from the school, recording the outcome instead of destroying history."""
+    """Withdraw a student from the school, recording the outcome instead of destroying history.
+
+    The source enrollment is locked before it is read, so a withdrawal and a promotion of the same
+    placement serialize: whichever commits first decides the outcome and the other is refused rather
+    than overwriting it. The student row is locked next so the derived status cannot be computed from
+    a stale set of active placements.
+    """
     authorize_tenant(principal, WITHDRAW_STUDENT, object_school_id=_school(), now=now)
     reason = _require_reason(reason, "a typed reason is required to withdraw a student")
     with transaction.atomic():
-        enrollment = _find(Enrollment, enrollment_id)
+        enrollment: Enrollment | None = (
+            Enrollment.objects.select_for_update().filter(id=enrollment_id).first()
+        )
+        if enrollment is None:
+            raise NotFoundError("not found")
         if enrollment.status != Enrollment.Status.ACTIVE:
             raise ConflictError("only an active enrollment can be withdrawn")
+        _lock_student(enrollment.student_id)
         enrollment.status = Enrollment.Status.WITHDRAWN
         enrollment.save(update_fields=["status"])
-        Student.objects.filter(id=enrollment.student_id).update(status=Student.Status.INACTIVE)
+        _sync_student_status(enrollment.student_id)
     _emit(
         events_sink,
         events.ENROLLMENT_WITHDRAWN,
@@ -658,6 +697,10 @@ def promote_enrollments(
     enrollment with the outcome; a transfer, withdrawal or graduation creates no successor. The source
     row's student, session, class, arm and enrollment date are never touched, so the prior placement is
     byte-identical afterwards apart from its status, which is the outcome itself.
+
+    A terminal outcome (transfer, withdrawal, graduation) ends the student's placement and therefore
+    requires a typed note, the same reason-mandatory rule ``withdraw_student`` enforces (LOW-1). The
+    whole run is one transaction: a refused decision rolls back every successor and record it wrote.
     """
     authorize_tenant(principal, PROMOTE_STUDENTS, object_school_id=_school(), now=now)
     require_staff_plane(principal)
@@ -684,11 +727,22 @@ def _apply_promotion(
 ) -> PromotionRecord:
     if decision.outcome not in _PROMOTION_OUTCOMES:
         raise ConflictError("unknown promotion outcome")
-    enrollment = Enrollment.objects.filter(
-        id=decision.enrollment_id, status=Enrollment.Status.ACTIVE
-    ).first()
+    # The row lock is the serialization point: a concurrent withdrawal or promotion of this same
+    # enrollment blocks until this transaction commits and then re-evaluates the ACTIVE predicate,
+    # so the two cannot both write a contradictory outcome (MEDIUM-1).
+    enrollment = (
+        Enrollment.objects.select_for_update()
+        .filter(id=decision.enrollment_id, status=Enrollment.Status.ACTIVE)
+        .first()
+    )
     if enrollment is None:
         raise NotFoundError("not found")
+    if decision.outcome in _TERMINAL:
+        _require_reason(
+            decision.note,
+            "a typed reason is required to record a terminal placement outcome",
+        )
+    _lock_student(enrollment.student_id)
 
     to_enrollment: Enrollment | None = None
     if decision.outcome in (Enrollment.Status.PROMOTED, Enrollment.Status.REPEATED):
@@ -720,11 +774,9 @@ def _apply_promotion(
 
     enrollment.status = decision.outcome
     enrollment.save(update_fields=["status"])
-    if decision.outcome in _TERMINAL:
-        Student.objects.filter(id=enrollment.student_id).update(status=Student.Status.INACTIVE)
-    return cast(
-        PromotionRecord,
-        PromotionRecord.objects.create(
+    _sync_student_status(enrollment.student_id)
+    try:
+        record: PromotionRecord = PromotionRecord.objects.create(
             school_id=_school(),
             student=enrollment.student,
             from_enrollment=enrollment,
@@ -733,8 +785,10 @@ def _apply_promotion(
             decided_by=_actor(principal),
             decided_at=now,
             note=decision.note.strip(),
-        ),
-    )
+        )
+    except IntegrityError as exc:
+        raise ConflictError("an outcome is already recorded for that enrollment") from exc
+    return record
 
 
 def _target_class_id(enrollment: Enrollment, decision: PromotionDecision) -> UUID:

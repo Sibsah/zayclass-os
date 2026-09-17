@@ -25,6 +25,7 @@ from domains.enrollment import services
 from domains.enrollment.models import (
     Enrollment,
     GuardianRelationship,
+    PromotionRecord,
     Student,
 )
 from platform_core.authorization.policies import Principal
@@ -518,7 +519,11 @@ def test_terminal_outcomes_create_no_successor(django_tx: None, outcome: str) ->
 
         records = services.promote_enrollments(
             actor,
-            decisions=[services.PromotionDecision(enrollment_id=source.id, outcome=outcome)],
+            decisions=[
+                services.PromotionDecision(
+                    enrollment_id=source.id, outcome=outcome, note="terminal outcome recorded"
+                )
+            ],
             now=NOW,
         )
         assert records[0].to_enrollment is None
@@ -698,7 +703,9 @@ def test_promotion_decisions_are_validated(django_tx: None) -> None:
             actor,
             decisions=[
                 services.PromotionDecision(
-                    enrollment_id=source.id, outcome=Enrollment.Status.GRADUATED
+                    enrollment_id=source.id,
+                    outcome=Enrollment.Status.GRADUATED,
+                    note="completed the final class",
                 )
             ],
             now=NOW,
@@ -708,7 +715,9 @@ def test_promotion_decisions_are_validated(django_tx: None) -> None:
                 actor,
                 decisions=[
                     services.PromotionDecision(
-                        enrollment_id=source.id, outcome=Enrollment.Status.GRADUATED
+                        enrollment_id=source.id,
+                        outcome=Enrollment.Status.GRADUATED,
+                        note="completed the final class",
                     )
                 ],
                 now=NOW,
@@ -759,6 +768,7 @@ def test_list_alumni_and_student_read(django_tx: None) -> None:
                         student=leaver, session=ladder.first_session
                     ).id,
                     outcome=Enrollment.Status.GRADUATED,
+                    note="completed the final class",
                 )
             ],
             now=NOW,
@@ -772,3 +782,284 @@ def test_list_alumni_and_student_read(django_tx: None) -> None:
 def academics_actor_for(school_id: UUID) -> Principal:
     """A structure actor holding the session and class codenames the ladder needs."""
     return academics_actor(school_id, (MANAGE_SESSION_AND_TERM, MANAGE_CLASS))
+
+
+# --------------------------------------------------------------------------------------------------
+# LOW-1: a terminal placement outcome is reason-mandatory, through every route
+# --------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        Enrollment.Status.TRANSFERRED,
+        Enrollment.Status.WITHDRAWN,
+        Enrollment.Status.GRADUATED,
+    ],
+)
+def test_terminal_outcomes_require_a_typed_reason(django_tx: None, outcome: str) -> None:
+    """LOW-1: recording a terminal outcome without a meaningful note is refused, and the source is
+    left active; a non-empty note is accepted."""
+    school = make_school(f"term-reason-{outcome}-{uuid4().hex[:8]}")
+    structure = academics_actor_for(school.id)
+    actor = enrollment_actor(school.id, (CREATE_STUDENT, PROMOTE_STUDENTS))
+
+    with tenant_scope(school.id):
+        ladder = _seed_ladder(structure)
+        student = _student(actor, admission=f"ADM-{uuid4().hex[:8]}")
+        source = services.enroll_student(
+            actor,
+            student_id=student.id,
+            session_id=ladder.first_session.id,
+            class_id=ladder.lower.id,
+            arm_id=ladder.arm.id,
+            enrolled_on=ENROLLED_ON,
+            now=NOW,
+        )
+
+        with pytest.raises(ConflictError):
+            services.promote_enrollments(
+                actor,
+                decisions=[services.PromotionDecision(enrollment_id=source.id, outcome=outcome)],
+                now=NOW,
+            )
+        with pytest.raises(ConflictError):
+            services.promote_enrollments(
+                actor,
+                decisions=[
+                    services.PromotionDecision(enrollment_id=source.id, outcome=outcome, note="   ")
+                ],
+                now=NOW,
+            )
+        source.refresh_from_db()
+        assert source.status == Enrollment.Status.ACTIVE
+
+        records = services.promote_enrollments(
+            actor,
+            decisions=[
+                services.PromotionDecision(
+                    enrollment_id=source.id, outcome=outcome, note="family relocated abroad"
+                )
+            ],
+            now=NOW,
+        )
+        assert records[0].note == "family relocated abroad"
+        source.refresh_from_db()
+        assert source.status == outcome
+
+
+def test_an_ordinary_promotion_does_not_require_a_reason(django_tx: None) -> None:
+    """LOW-1: a promotion with an active successor is not made reason-mandatory."""
+    school = make_school(f"promote-noreason-{uuid4().hex[:8]}")
+    structure = academics_actor_for(school.id)
+    actor = enrollment_actor(school.id, (CREATE_STUDENT, PROMOTE_STUDENTS))
+
+    with tenant_scope(school.id):
+        ladder = _seed_ladder(structure)
+        student = _student(actor, admission=f"ADM-{uuid4().hex[:8]}")
+        source = services.enroll_student(
+            actor,
+            student_id=student.id,
+            session_id=ladder.first_session.id,
+            class_id=ladder.lower.id,
+            arm_id=ladder.arm.id,
+            enrolled_on=ENROLLED_ON,
+            now=NOW,
+        )
+
+        records = services.promote_enrollments(
+            actor,
+            decisions=[
+                services.PromotionDecision(
+                    enrollment_id=source.id,
+                    outcome=Enrollment.Status.PROMOTED,
+                    to_session_id=ladder.second_session.id,
+                )
+            ],
+            now=NOW,
+        )
+        assert records[0].note == ""
+        assert records[0].to_enrollment is not None
+
+
+def test_a_refused_decision_rolls_back_the_whole_promotion_run(django_tx: None) -> None:
+    """MEDIUM-1(D): a run that writes a successor and a record and then refuses on a later decision
+    leaves no partial successor and no partial record, and the source stays active."""
+    school = make_school(f"rollback-{uuid4().hex[:8]}")
+    structure = academics_actor_for(school.id)
+    actor = enrollment_actor(school.id, (CREATE_STUDENT, PROMOTE_STUDENTS))
+
+    with tenant_scope(school.id):
+        ladder = _seed_ladder(structure)
+        student = _student(actor, admission=f"ADM-{uuid4().hex[:8]}")
+        source = services.enroll_student(
+            actor,
+            student_id=student.id,
+            session_id=ladder.first_session.id,
+            class_id=ladder.lower.id,
+            arm_id=ladder.arm.id,
+            enrolled_on=ENROLLED_ON,
+            now=NOW,
+        )
+
+        with pytest.raises(NotFoundError):
+            services.promote_enrollments(
+                actor,
+                decisions=[
+                    services.PromotionDecision(
+                        enrollment_id=source.id,
+                        outcome=Enrollment.Status.PROMOTED,
+                        to_session_id=ladder.second_session.id,
+                    ),
+                    services.PromotionDecision(
+                        enrollment_id=source.id,
+                        outcome=Enrollment.Status.PROMOTED,
+                        to_session_id=ladder.second_session.id,
+                    ),
+                ],
+                now=NOW,
+            )
+
+        source.refresh_from_db()
+        assert source.status == Enrollment.Status.ACTIVE
+        assert Enrollment.objects.filter(session=ladder.second_session).count() == 0
+        assert PromotionRecord.objects.count() == 0
+
+
+# --------------------------------------------------------------------------------------------------
+# LOW-5: Student.status is derived from the placements that remain
+# --------------------------------------------------------------------------------------------------
+
+
+def test_withdrawing_the_only_active_enrollment_deactivates_the_student(django_tx: None) -> None:
+    """LOW-5(A): no active placement remains, so the student is inactive."""
+    school = make_school(f"l5a-{uuid4().hex[:8]}")
+    structure = academics_actor_for(school.id)
+    actor = enrollment_actor(school.id, (CREATE_STUDENT, WITHDRAW_STUDENT))
+
+    with tenant_scope(school.id):
+        ladder = _seed_ladder(structure)
+        student = _student(actor, admission=f"ADM-{uuid4().hex[:8]}")
+        enrollment = services.enroll_student(
+            actor,
+            student_id=student.id,
+            session_id=ladder.first_session.id,
+            class_id=ladder.lower.id,
+            arm_id=ladder.arm.id,
+            enrolled_on=ENROLLED_ON,
+            now=NOW,
+        )
+        services.withdraw_student(
+            actor, enrollment_id=enrollment.id, reason="family relocated", now=NOW
+        )
+        assert Student.objects.get(id=student.id).status == Student.Status.INACTIVE
+
+
+def test_withdrawing_one_of_two_active_enrollments_keeps_the_student_active(
+    django_tx: None,
+) -> None:
+    """LOW-5(B): another active placement exists, so the student stays active."""
+    school = make_school(f"l5b-{uuid4().hex[:8]}")
+    structure = academics_actor_for(school.id)
+    actor = enrollment_actor(school.id, (CREATE_STUDENT, WITHDRAW_STUDENT))
+
+    with tenant_scope(school.id):
+        ladder = _seed_ladder(structure)
+        student = _student(actor, admission=f"ADM-{uuid4().hex[:8]}")
+        first = services.enroll_student(
+            actor,
+            student_id=student.id,
+            session_id=ladder.first_session.id,
+            class_id=ladder.lower.id,
+            arm_id=ladder.arm.id,
+            enrolled_on=ENROLLED_ON,
+            now=NOW,
+        )
+        services.enroll_student(
+            actor,
+            student_id=student.id,
+            session_id=ladder.second_session.id,
+            class_id=ladder.upper.id,
+            enrolled_on=date(2027, 9, 1),
+            now=NOW,
+        )
+        services.withdraw_student(
+            actor, enrollment_id=first.id, reason="left one session only", now=NOW
+        )
+        assert Student.objects.get(id=student.id).status == Student.Status.ACTIVE
+
+
+def test_terminal_promotion_with_another_active_enrollment_keeps_the_student_active(
+    django_tx: None,
+) -> None:
+    """LOW-5(C): a terminal outcome on one placement does not deactivate a student with another."""
+    school = make_school(f"l5c-{uuid4().hex[:8]}")
+    structure = academics_actor_for(school.id)
+    actor = enrollment_actor(school.id, (CREATE_STUDENT, PROMOTE_STUDENTS))
+
+    with tenant_scope(school.id):
+        ladder = _seed_ladder(structure)
+        student = _student(actor, admission=f"ADM-{uuid4().hex[:8]}")
+        first = services.enroll_student(
+            actor,
+            student_id=student.id,
+            session_id=ladder.first_session.id,
+            class_id=ladder.lower.id,
+            arm_id=ladder.arm.id,
+            enrolled_on=ENROLLED_ON,
+            now=NOW,
+        )
+        services.enroll_student(
+            actor,
+            student_id=student.id,
+            session_id=ladder.second_session.id,
+            class_id=ladder.upper.id,
+            enrolled_on=date(2027, 9, 1),
+            now=NOW,
+        )
+        services.promote_enrollments(
+            actor,
+            decisions=[
+                services.PromotionDecision(
+                    enrollment_id=first.id,
+                    outcome=Enrollment.Status.GRADUATED,
+                    note="completed the session",
+                )
+            ],
+            now=NOW,
+        )
+        assert Student.objects.get(id=student.id).status == Student.Status.ACTIVE
+
+
+def test_normal_promotion_with_an_active_successor_keeps_the_student_active(
+    django_tx: None,
+) -> None:
+    """LOW-5(D): the successor is an active placement, so the student remains active."""
+    school = make_school(f"l5d-{uuid4().hex[:8]}")
+    structure = academics_actor_for(school.id)
+    actor = enrollment_actor(school.id, (CREATE_STUDENT, PROMOTE_STUDENTS))
+
+    with tenant_scope(school.id):
+        ladder = _seed_ladder(structure)
+        student = _student(actor, admission=f"ADM-{uuid4().hex[:8]}")
+        source = services.enroll_student(
+            actor,
+            student_id=student.id,
+            session_id=ladder.first_session.id,
+            class_id=ladder.lower.id,
+            arm_id=ladder.arm.id,
+            enrolled_on=ENROLLED_ON,
+            now=NOW,
+        )
+        services.promote_enrollments(
+            actor,
+            decisions=[
+                services.PromotionDecision(
+                    enrollment_id=source.id,
+                    outcome=Enrollment.Status.PROMOTED,
+                    to_session_id=ladder.second_session.id,
+                )
+            ],
+            now=NOW,
+        )
+        assert Student.objects.get(id=student.id).status == Student.Status.ACTIVE

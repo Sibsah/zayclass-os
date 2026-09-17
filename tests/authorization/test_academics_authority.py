@@ -16,7 +16,7 @@ Every assertion runs against real PostgreSQL rows created under a bound tenant; 
 from __future__ import annotations
 
 from datetime import date
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -34,6 +34,7 @@ from domains.enrollment.models import StaffProfile
 from platform_core.authorization.policies import Principal
 from platform_core.common.errors import ForbiddenError
 from platform_core.identity.models import SchoolMembership
+from tests.academics.support import academics_actor
 from tests.organization.support import (
     NOW,
     bind,
@@ -331,3 +332,120 @@ def test_list_class_teacher_assignments_hides_revoked_and_foreign_rows(django_tx
     assert ids == {active.id}
     assert revoked.id not in ids
     assert foreign.id not in ids
+
+
+# --------------------------------------------------------------------------------------------------
+# LOW-2: a retired offering or structure must not retain present assignment authority
+# --------------------------------------------------------------------------------------------------
+
+
+def _assigned_teacher(school_id: object) -> tuple[Principal, SubjectClassAssignment, UUID]:
+    """A teacher principal, with a profile assigned to a live offering of a fresh structure."""
+    teacher_user, teacher = _staff_principal(school_id)
+    with tenant_scope(school_id):  # type: ignore[arg-type]
+        offering, _ = _structure(school_id)
+        profile = StaffProfile.objects.create(
+            school_id=school_id,
+            user_id=teacher_user.id,
+            first_name="Tunde",
+            last_name="Obi",
+        )
+        assignment = TeacherAssignment.objects.create(
+            school_id=school_id, staff=profile, subject_class_assignment=offering
+        )
+    return teacher, offering, assignment.id
+
+
+def test_an_assignment_to_an_archived_offering_is_refused_and_the_row_survives(
+    django_tx: None,
+) -> None:
+    """LOW-2/ADR-0017: archiving ends present authority but never deletes the assignment history."""
+    school = make_school(f"acad-arch-off-{uuid4().hex[:8]}")
+    teacher, offering, assignment_id = _assigned_teacher(school.id)
+    admin = academics_actor(school.id)
+    with tenant_scope(school.id):
+        require_offering_assignment(teacher, offering_id=offering.id, now=NOW)
+
+        services.archive_offering(admin, offering_id=offering.id, now=NOW)
+
+        with pytest.raises(ForbiddenError):
+            require_offering_assignment(teacher, offering_id=offering.id, now=NOW)
+        assert TeacherAssignment.objects.filter(id=assignment_id).exists()
+
+
+@pytest.mark.parametrize("target", ["session", "class", "subject"])
+def test_archiving_the_offering_structure_revokes_present_authority(
+    django_tx: None, target: str
+) -> None:
+    """LOW-2: the assignment survives, but present authority requires the whole structure to be live."""
+    school = make_school(f"acad-arch-{target}-{uuid4().hex[:8]}")
+    teacher, offering, assignment_id = _assigned_teacher(school.id)
+    admin = academics_actor(school.id)
+    with tenant_scope(school.id):
+        require_offering_assignment(teacher, offering_id=offering.id, now=NOW)
+
+        if target == "session":
+            services.archive_session(admin, session_id=offering.session_id, now=NOW)
+        elif target == "class":
+            services.archive_class(admin, class_id=offering.school_class_id, now=NOW)
+        else:
+            services.archive_subject(admin, subject_id=offering.subject_id, now=NOW)
+
+        with pytest.raises(ForbiddenError):
+            require_offering_assignment(teacher, offering_id=offering.id, now=NOW)
+        assert TeacherAssignment.objects.filter(id=assignment_id).exists()
+
+
+def test_archiving_the_assigned_term_revokes_present_authority(django_tx: None) -> None:
+    """LOW-2: an assignment bound to an archived term is not present authority."""
+    school = make_school(f"acad-arch-term-{uuid4().hex[:8]}")
+    teacher_user, teacher = _staff_principal(school.id)
+    admin = academics_actor(school.id)
+    with tenant_scope(school.id):
+        offering, _ = _structure(school.id)
+        term = services.create_term(
+            admin,
+            session_id=offering.session_id,
+            name="First Term",
+            order_index=1,
+            starts_on=date(2026, 9, 1),
+            ends_on=date(2026, 12, 15),
+            now=NOW,
+        )
+        profile = StaffProfile.objects.create(
+            school_id=school.id, user_id=teacher_user.id, first_name="Tunde", last_name="Obi"
+        )
+        assignment = TeacherAssignment.objects.create(
+            school_id=school.id,
+            staff=profile,
+            subject_class_assignment=offering,
+            term=term,
+        )
+        require_offering_assignment(teacher, offering_id=offering.id, now=NOW)
+
+        services.archive_term(admin, term_id=term.id, now=NOW)
+
+        with pytest.raises(ForbiddenError):
+            require_offering_assignment(teacher, offering_id=offering.id, now=NOW)
+        assert TeacherAssignment.objects.filter(id=assignment.id).exists()
+
+
+def test_archiving_a_term_does_not_revoke_a_term_less_assignment(django_tx: None) -> None:
+    """LOW-2: the liveness rule narrows present authority; it must not over-reach to term-less rows."""
+    school = make_school(f"acad-arch-termless-{uuid4().hex[:8]}")
+    teacher, offering, assignment_id = _assigned_teacher(school.id)
+    admin = academics_actor(school.id)
+    with tenant_scope(school.id):
+        term = services.create_term(
+            admin,
+            session_id=offering.session_id,
+            name="First Term",
+            order_index=1,
+            starts_on=date(2026, 9, 1),
+            ends_on=date(2026, 12, 15),
+            now=NOW,
+        )
+        services.archive_term(admin, term_id=term.id, now=NOW)
+
+        require_offering_assignment(teacher, offering_id=offering.id, now=NOW)
+        assert TeacherAssignment.objects.filter(id=assignment_id).exists()

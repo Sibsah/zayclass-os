@@ -15,7 +15,8 @@
 #
 # It also makes PRM-068's identity-plane clause structural: `PLATFORM_PRINCIPAL` has no row in
 # `school_membership`, so a platform principal's id can never satisfy this key. That is asserted by
-# `tests/integration/test_staff_profile_membership_fkey.py`, which introspects the built schema.
+# `tests/authorization/test_enrollment_authority.py` (the PRM-068 cases), which introspects the built
+# schema.
 #
 # The SQL is a literal record of what was done, mirroring the row-level-security migrations.
 

@@ -1717,6 +1717,10 @@ class TestD2ApplicabilityCorrection:
     def test_a_future_obligation_becomes_due_when_its_real_capability_appears(
         self, repo_copy: Path
     ) -> None:
+        # The live repository now carries the enrollment domain, so `people.staff_profile` is already
+        # present. Start from the pre-business baseline the demonstration is written against, exactly as
+        # the sibling stage-activation test does, then reintroduce the capability.
+        clear_business_artifacts(repo_copy)
         ctx = Context(repo_copy)
         loaded = applicability_engine.load_map(ctx)
         before = applicability_engine.present_capabilities(ctx, loaded)

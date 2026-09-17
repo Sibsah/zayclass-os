@@ -309,6 +309,14 @@ Never hard-code CA/exam percentages.
 
 Historical assessment configurations must remain reproducible.”
 
+Implementation note (not part of the original pack). `domains/academics/policies.py`
+`require_offering_assignment` is the object-level control PRM-020 (`docs/testing/PERMISSION_TEST_REGISTER.md`)
+requires for teacher score authority: a teacher acts on a subject offering only with a live assignment to
+it. Prompt 9 delivered the control and its tests but no score-entry consumer, so it is currently
+unexercised; this is recorded as a deferral, not as coverage of a live score path. Prompt 11 must wire it
+into every assessment score-entry and score-edit path. Until then it protects nothing at runtime and must
+not be described as doing so.
+
 PROMPT 12 — RESULTS, APPROVALS, POSITION AND BROADSHEETS
 
 This is one of your most important prompts.

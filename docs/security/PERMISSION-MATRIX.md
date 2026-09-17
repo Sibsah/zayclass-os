@@ -131,6 +131,14 @@ they do not already hold, and no principal may grant a permission outside their 
 via `GuardianRelationship`, a student to themselves. This is the permission behind the mandatory
 test "Parent A cannot access another parent's child" (TESTING).
 
+PD-058 refinement (Prompt 9): the `O` in the OWN column keeps its meaning. For the initial accepted
+Owner only, the seeded owner template is additionally granted the five Prompt 9 academics management
+codenames delivered by Prompt 9 - `manage_session_and_term`, `manage_class`, `manage_subject`,
+`manage_department` and `assign_teacher` - by an additive grant migration over the Prompt 9 seed, so the
+delivered configuration UI/API is reachable before the tenant role-management system exists. This is not
+a global restatement of `O`, it grants no future `O` codename automatically, and it deliberately does not
+grant `academics.manage_timetable`, which Prompt 9 did not deliver. See PD-058.
+
 ## 5. Enrollment
 
 | Permission | Scope | OWN | DIR | PRI | VP | ADM | HOD | TCH | BUR | HR | NAS | CON | PAR | STU |
@@ -147,6 +155,14 @@ test "Parent A cannot access another parent's child" (TESTING).
 Guardian relationship changes are MFA and reason-bound because that relationship is the sole
 basis of every parent access decision. Altering it silently would be a direct route to another
 family's child data.
+
+PD-058 refinement (Prompt 9): the `O` in the OWN column keeps its meaning. For the initial accepted
+Owner only, the seeded owner template is additionally granted the five Prompt 9 enrollment management
+codenames delivered by Prompt 9 - `create_student`, `edit_student`, `manage_guardian_relationship`,
+`withdraw_student` and `promote_students` - by an additive grant migration over the Prompt 9 seed, so the
+enrollment controls that ship with the academic configuration shell are reachable before the tenant
+role-management system exists. This is not a global restatement of `O`, grants no future `O` codename
+automatically, and touches no other enrollment codename. See PD-058.
 
 ## 6. Assessment and results
 

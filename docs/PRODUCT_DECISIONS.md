@@ -437,3 +437,25 @@ permissions/scope, and the check is evaluated for every permission in a role bun
 a role name or template - is recorded as a clarification of ADR-0013 in ADR-0024. Role-management runtime
 functionality does not exist yet; this decision records the required semantics and does not claim
 implementation. Decided 2026-09-15.
+
+PD-058
+The initial accepted School Owner must be able to operate the School-admin academic configuration that
+Prompt 9 delivered, before the later tenant role-management system exists. The Permission Matrix marks
+the Prompt 9 academics and enrollment management codenames `O` ("not in the template; commonly enabled
+by schools; safe to enable"), and `O` keeps that meaning: this is not a global redefinition of `O` and it
+is not an inference that any future `O` codename automatically belongs to the Owner. It is a narrow,
+Prompt-9-specific refinement of the seeded owner template only, effected by two additive grant
+migrations - one for the five academics management codenames (`manage_session_and_term`, `manage_class`,
+`manage_subject`, `manage_department`, `assign_teacher`) and one for the five enrollment management
+codenames (`create_student`, `edit_student`, `manage_guardian_relationship`, `withdraw_student`,
+`promote_students`) - that add `RolePermission` rows to the existing owner template on top of the Prompt
+9 seeds. The same decision grants no `platform.*` authority, no Owner-transfer or Owner-governance
+authority (PD-057), no restricted safeguarding or health authority, no future Assessment/Results
+authority, and no unrelated Prompt-10 or Prompt-11 capability; the seven read codenames the matrix marks
+`Y` are untouched, and the owner template's existing grants are untouched. Prompt 9 ships no
+role-administration surface, so without this refinement the delivered configuration UI/API is reachable
+by no real principal; a real accepted Owner can henceforth perform representative Prompt 9 configuration,
+proven by an integration test that uses the seeded template rather than a test-only role grant, with
+negative evidence that an ordinary unauthorized tenant principal is refused. A missing system owner
+template remains a provisioning defect, not an authorization failure (ADR-0023 section 4). Decided
+2026-09-17.
