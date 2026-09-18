@@ -8,12 +8,16 @@ service demands, so a pass is a permission pass rather than a test-only bypass.
 
 from __future__ import annotations
 
+import csv
+import io
 from datetime import date
 from uuid import uuid4
 
 import pytest
 
+from api.v1.endpoints import enrollment as enrollment_endpoints
 from domains.enrollment import services
+from domains.enrollment.models import StaffProfile, Student
 from platform_core.authorization.policies import Principal
 from platform_core.common.errors import ConflictError, ForbiddenError
 from tests.enrollment.support import enrollment_actor, make_membership
@@ -146,27 +150,76 @@ def test_children_of_a_guardian_are_only_active_relationships(django_tx: None) -
 
 
 def test_staff_record_create_and_sensitive_separation(django_tx: None) -> None:
-    school, actor = _school_and_actor(STAFF_MANAGE_PROFILE, STAFF_VIEW_DIRECTORY)
+    """LOW-3: ordinary profile writes need manage_profile; the sensitive subset needs its own authority.
+
+    ``staff.view_sensitive_profile`` gates both visibility and mutation of the bounded Prompt-10
+    sensitive StaffProfile subset (``date_of_birth``, ``personal_phone``). The broad directory payload
+    never carries those fields.
+    """
+    school, manager = _school_and_actor(STAFF_MANAGE_PROFILE, STAFF_VIEW_DIRECTORY)
+    privileged = enrollment_actor(
+        school.id, (STAFF_MANAGE_PROFILE, STAFF_VIEW_DIRECTORY, STAFF_VIEW_SENSITIVE)
+    )
     from tests.enrollment.support import staff_account
 
     user, _ = staff_account(school.id)
     with tenant_scope(school.id):
         profile = services.create_staff_record(
-            actor,
+            manager,
             user_id=user.id,
             first_name="Ada",
             last_name="Okafor",
             job_title="Head of Science",
             category="academic",
             employee_number=f"EMP-{uuid4().hex[:6]}",
-            date_of_birth=date(1990, 4, 4),
-            personal_phone="0805",
             now=NOW,
         )
-        found = services.get_staff_record(actor, staff_profile_id=profile.id, now=NOW)
-        assert found.job_title == "Head of Science"
+
+        # manage_profile alone edits ordinary fields.
+        updated = services.update_staff_record(
+            manager, staff_profile_id=profile.id, job_title="Head of Humanities", now=NOW
+        )
+        assert updated.job_title == "Head of Humanities"
+
+        # ...but cannot write the sensitive subset, on create or update.
         with pytest.raises(ForbiddenError):
-            services.require_sensitive_staff_read(actor, now=NOW)
+            services.update_staff_record(
+                manager, staff_profile_id=profile.id, personal_phone="0805", now=NOW
+            )
+        with pytest.raises(ForbiddenError):
+            services.update_staff_record(
+                manager, staff_profile_id=profile.id, date_of_birth=date(1990, 4, 4), now=NOW
+            )
+        with pytest.raises(ForbiddenError):
+            services.create_staff_record(
+                manager,
+                user_id=user.id,
+                first_name="No",
+                last_name="Sensitive",
+                personal_phone="0805",
+                now=NOW,
+            )
+        fresh = StaffProfile.objects.get(id=profile.id)
+        assert (fresh.personal_phone, fresh.date_of_birth) == ("", None)
+
+        # A caller holding both authorities can write the subset.
+        changed = services.update_staff_record(
+            privileged,
+            staff_profile_id=profile.id,
+            personal_phone="0806",
+            date_of_birth=date(1990, 4, 5),
+            now=NOW,
+        )
+        assert (changed.personal_phone, changed.date_of_birth) == ("0806", date(1990, 4, 5))
+
+        # The broad directory payload never reveals the sensitive subset.
+        page, _total = services.list_staff_directory(privileged, now=NOW)
+        payload = enrollment_endpoints._staff_payload(page[0])
+        assert "date_of_birth" not in payload
+        assert "personal_phone" not in payload
+
+        with pytest.raises(ForbiddenError):
+            services.require_sensitive_staff_read(manager, now=NOW)
 
 
 def test_import_preview_reports_errors_and_confirm_is_all_or_nothing(django_tx: None) -> None:
@@ -236,6 +289,84 @@ def test_export_requires_a_reason_and_never_crosses_tenants(django_tx: None) -> 
         csv_text = services.export_students_csv(actor, reason="board report", now=NOW)
         assert "MINE-1" in csv_text
         assert "OTHER-1" not in csv_text
+
+
+def test_export_neutralises_spreadsheet_formulas(django_tx: None) -> None:
+    """MEDIUM-1: every exported textual cell is inert to spreadsheet formula execution.
+
+    ``=``, ``+``, ``@`` and ``-`` leading values are the common formula/control prefixes; each is
+    neutralised in serialisation only, and the stored Student row is never mutated.
+    """
+    school, actor = _school_and_actor(EXPORT_STUDENTS, CREATE_STUDENT)
+    dangerous = {
+        "first_name": "=cmd|'/c calc'!A0",
+        "middle_name": "+SUM(1,1)",
+        "last_name": "@evil.example",
+        "gender": "-2+3",
+    }
+    with tenant_scope(school.id):
+        student = services.create_student(
+            actor,
+            admission_number=f"ADM-{uuid4().hex[:8]}",
+            first_name=dangerous["first_name"],
+            middle_name=dangerous["middle_name"],
+            last_name=dangerous["last_name"],
+            date_of_birth=date(2014, 1, 1),
+            gender=dangerous["gender"],
+            now=NOW,
+        )
+        exported = services.export_students_csv(actor, reason="board report", now=NOW)
+
+    rows = list(csv.reader(io.StringIO(exported)))
+    header = rows[0]
+    assert header == [
+        "admission_number",
+        "first_name",
+        "middle_name",
+        "last_name",
+        "date_of_birth",
+        "gender",
+        "admission_date",
+        "status",
+    ]
+    cell = dict(zip(header, rows[1], strict=True))
+    for field, value in dangerous.items():
+        assert cell[field] == "'" + value, field
+    # Ordinary values keep their exact text.
+    assert cell["admission_number"] == student.admission_number
+    assert cell["status"] == student.status
+
+    with tenant_scope(school.id):
+        stored = Student.objects.get(id=student.id)
+    for field, value in dangerous.items():
+        assert getattr(stored, field) == value, field
+
+
+def test_people_payloads_do_not_leak_internal_user_id(django_tx: None) -> None:
+    """LOW-4: list/search serialisers expose the public record id, not the identity-plane user id."""
+    school, actor = _school_and_actor(
+        MANAGE_GUARDIAN_PROFILE, VIEW_GUARDIAN_PROFILE, STAFF_MANAGE_PROFILE, STAFF_VIEW_DIRECTORY
+    )
+    from tests.enrollment.support import staff_account
+
+    staff_user, _ = staff_account(school.id)
+    with tenant_scope(school.id):
+        guardian = services.create_guardian_profile(actor, full_name="Ada", now=NOW)
+        profile = services.create_staff_record(
+            actor,
+            user_id=staff_user.id,
+            first_name="Tunde",
+            last_name="Obi",
+            now=NOW,
+        )
+        guardian_page, _total = services.list_guardians(actor, now=NOW)
+        staff_page, _staff_total = services.list_staff_directory(actor, now=NOW)
+
+    assert "user_id" not in enrollment_endpoints._guardian_profile_payload(guardian)
+    assert "user_id" not in enrollment_endpoints._guardian_payload(guardian)
+    assert "user_id" not in enrollment_endpoints._staff_payload(profile)
+    assert "user_id" not in enrollment_endpoints._guardian_profile_payload(guardian_page[0])
+    assert "user_id" not in enrollment_endpoints._staff_payload(staff_page[0])
 
 
 def test_student_new_fields_round_trip(django_tx: None) -> None:

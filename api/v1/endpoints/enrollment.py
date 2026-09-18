@@ -49,7 +49,6 @@ class StudentUpdateIn(Schema):
     date_of_birth: date | None = None
     gender: str | None = None
     admission_date: date | None = None
-    status: str | None = None
 
 
 class StaffCreateIn(Schema):
@@ -219,7 +218,6 @@ def _student_payload(student: Any) -> dict[str, Any]:
 def _staff_payload(profile: Any) -> dict[str, Any]:
     return {
         "id": str(profile.id),
-        "user_id": str(profile.user_id),
         "first_name": profile.first_name,
         "last_name": profile.last_name,
         "job_title": profile.job_title,
@@ -235,7 +233,6 @@ def _guardian_payload(guardian: Any) -> dict[str, Any]:
     return {
         "id": str(guardian.id),
         "full_name": guardian.full_name,
-        "user_id": str(guardian.user_id) if guardian.user_id is not None else None,
         "restriction_state": guardian.restriction_state,
     }
 
@@ -248,7 +245,6 @@ def _guardian_profile_payload(guardian: Any) -> dict[str, Any]:
         "phone": guardian.phone,
         "email": guardian.email,
         "address": guardian.address,
-        "user_id": str(guardian.user_id) if guardian.user_id is not None else None,
         "restriction_state": guardian.restriction_state,
     }
 
@@ -347,7 +343,6 @@ def update_student(
         date_of_birth=payload.date_of_birth,
         gender=payload.gender,
         admission_date=payload.admission_date,
-        status=payload.status,
         now=utcnow(),
     )
     return _student_payload(student)

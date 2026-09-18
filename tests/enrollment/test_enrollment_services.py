@@ -12,6 +12,7 @@ not a write permission; the staff-profile membership key is the structural half 
 
 from __future__ import annotations
 
+import inspect
 from dataclasses import dataclass
 from datetime import date
 from uuid import UUID, uuid4
@@ -123,7 +124,7 @@ def _student(actor: Principal, *, admission: str) -> Student:
 
 
 def test_student_create_update_and_duplicate_admission_number(django_tx: None) -> None:
-    """Student create/read/update, the tenant-local admission-number uniqueness and status validation."""
+    """Student create/read/update and the tenant-local admission-number uniqueness."""
     school = make_school(f"stu-{uuid4().hex[:8]}")
     actor = enrollment_actor(school.id, (CREATE_STUDENT, EDIT_STUDENT, VIEW_LIST))
 
@@ -145,15 +146,35 @@ def test_student_create_update_and_duplicate_admission_number(django_tx: None) -
             first_name="Adaeze",
             last_name="Okafor",
             date_of_birth=date(2013, 6, 1),
-            status=Student.Status.INACTIVE,
             now=NOW,
         )
-        assert (updated.first_name, updated.status) == ("Adaeze", Student.Status.INACTIVE)
-        with pytest.raises(ConflictError):
-            services.update_student(actor, student_id=student.id, status="not-a-status", now=NOW)
+        assert (updated.first_name, updated.status) == ("Adaeze", student.status)
 
         listed = services.list_students(actor, now=NOW)
         assert [row.id for row in listed] == [student.id]
+
+
+def test_ordinary_student_update_cannot_set_derived_status(django_tx: None) -> None:
+    """LOW-2: Student.status is derived by the enrollment lifecycle, never by a generic profile patch."""
+    school = make_school(f"stu-status-{uuid4().hex[:8]}")
+    actor = enrollment_actor(school.id, (CREATE_STUDENT, EDIT_STUDENT, VIEW_LIST))
+
+    with tenant_scope(school.id):
+        student = _student(actor, admission=f"ADM-{uuid4().hex[:8]}")
+        assert student.status == Student.Status.ACTIVE
+
+        updated = services.update_student(
+            actor, student_id=student.id, first_name="Renamed", now=NOW
+        )
+        assert updated.status == Student.Status.ACTIVE
+        assert Student.objects.get(id=student.id).status == Student.Status.ACTIVE
+
+    # The public service does not accept the field at all, and the public API schema does not expose it,
+    # so no ordinary People update can desynchronise status from the enrollment history.
+    assert "status" not in inspect.signature(services.update_student).parameters
+    from api.v1.endpoints.enrollment import StudentUpdateIn
+
+    assert "status" not in StudentUpdateIn.model_fields
 
 
 def test_guardian_relationship_lifecycle_is_non_destructive(django_tx: None) -> None:

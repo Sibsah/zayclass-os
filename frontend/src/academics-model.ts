@@ -108,7 +108,6 @@ export interface Student {
 
 export interface StaffProfile {
   id: string;
-  user_id: string;
   first_name: string;
   last_name: string;
   job_title: string;

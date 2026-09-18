@@ -69,7 +69,6 @@ export interface GuardianRecord {
   phone: string;
   email: string;
   address: string;
-  user_id: string | null;
   restriction_state: string;
 }
 

@@ -82,6 +82,20 @@ _DEFAULT_PAGE = 50
 # believe they exported a whole cohort when they exported an arbitrary prefix.
 _MAX_EXPORT = 5000
 
+# The fixed column order of a student export, and the leading characters a spreadsheet treats as a
+# formula/control prefix. Both are export-serialisation concerns only; see ``_csv_cell``.
+_EXPORT_COLUMNS = (
+    "admission_number",
+    "first_name",
+    "middle_name",
+    "last_name",
+    "date_of_birth",
+    "gender",
+    "admission_date",
+    "status",
+)
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
 _TERMINAL = (
     Enrollment.Status.TRANSFERRED,
     Enrollment.Status.WITHDRAWN,
@@ -328,9 +342,14 @@ def update_student(
     date_of_birth: date | None = None,
     gender: str | None = None,
     admission_date: date | None = None,
-    status: str | None = None,
     events_sink: SecurityEventSink | None = None,
 ) -> Student:
+    """Change a student's ordinary profile fields.
+
+    ``Student.status`` is deliberately not writable here: it is derived from the student's Placement
+    history by the enrollment lifecycle (``_sync_student_status``), and a generic profile edit must not
+    be able to desynchronise it from that history.
+    """
     authorize_tenant(principal, EDIT_STUDENT, object_school_id=_school(), now=now)
     with transaction.atomic():
         student = _find(Student, student_id)
@@ -353,11 +372,6 @@ def update_student(
         if admission_date is not None:
             student.admission_date = admission_date
             fields.append("admission_date")
-        if status is not None:
-            if status not in Student.Status.values:
-                raise ConflictError("unknown student status")
-            student.status = status
-            fields.append("status")
         if fields:
             student.save(update_fields=fields)
     _emit(events_sink, events.STUDENT_UPDATED, now=now, entity_id=student.id, principal=principal)
@@ -997,10 +1011,25 @@ def get_staff_record(
     return _find(StaffProfile, staff_profile_id)
 
 
-def require_sensitive_staff_read(principal: Principal, *, now: datetime) -> None:
-    """The second, narrower check for reading the sensitive subset of a staff record."""
+def _authorize_sensitive_staff(principal: Principal, *, now: datetime) -> None:
     authorize_tenant(principal, STAFF_VIEW_SENSITIVE, object_school_id=_school(), now=now)
     require_staff_plane(principal)
+
+
+def require_sensitive_staff_read(principal: Principal, *, now: datetime) -> None:
+    """The second, narrower check for reading the sensitive subset of a staff record."""
+    _authorize_sensitive_staff(principal, now=now)
+
+
+def require_sensitive_staff_write(principal: Principal, *, now: datetime) -> None:
+    """The second, narrower check for *writing* the sensitive subset of a staff record.
+
+    ``staff.view_sensitive_profile`` is the ratified codename that gates both visibility and mutation of
+    the bounded Prompt-10 sensitive StaffProfile subset (``date_of_birth`` and ``personal_phone``). It
+    confers no safeguarding, health, private HR case, query or platform access; those remain outside this
+    module. This is a pragmatic reuse of the existing permission surface, not a new authority.
+    """
+    _authorize_sensitive_staff(principal, now=now)
 
 
 def create_guardian_profile(
@@ -1110,6 +1139,8 @@ def create_staff_record(
     """
     authorize_tenant(principal, STAFF_MANAGE_PROFILE, object_school_id=_school(), now=now)
     require_staff_plane(principal)
+    if date_of_birth is not None or personal_phone.strip() != "":
+        require_sensitive_staff_write(principal, now=now)
     _require_user(user_id)
     _require_staff_membership(user_id)
     if category not in StaffProfile.Category.values:
@@ -1165,6 +1196,8 @@ def update_staff_record(
     """Change a staff employment record. A job-title change changes no authority."""
     authorize_tenant(principal, STAFF_MANAGE_PROFILE, object_school_id=_school(), now=now)
     require_staff_plane(principal)
+    if date_of_birth is not None or personal_phone is not None:
+        require_sensitive_staff_write(principal, now=now)
     with transaction.atomic():
         profile = _find(StaffProfile, staff_profile_id)
         fields: list[str] = []
@@ -1221,7 +1254,6 @@ def update_staff_record(
 # --------------------------------------------------------------------------------------------------
 
 _IMPORT_COLUMNS = ("admission_number", "first_name", "last_name", "date_of_birth")
-_IMPORT_OPTIONAL = ("middle_name", "gender", "admission_date")
 
 # A single import is bounded, and exceeding the bound is a refusal rather than a partial import.
 _MAX_IMPORT_ROWS = 5000
@@ -1385,6 +1417,19 @@ def confirm_student_import(
     return len(rows)
 
 
+def _csv_cell(value: str) -> str:
+    """Neutralise one exported CSV cell against spreadsheet formula injection.
+
+    A spreadsheet treats a cell whose first character is ``=``, ``+``, ``-``, ``@`` or a leading control
+    character (tab/CR) as a formula, even when the field was quoted by ``csv.writer``. Prefixing a single
+    apostrophe makes the cell inert text in Excel and LibreOffice. This is a serialisation-time
+    transform only: the stored value is never mutated, and ordinary text is returned unchanged.
+    """
+    if value and value[0] in _CSV_FORMULA_PREFIXES:
+        return "'" + value
+    return value
+
+
 def export_students_csv(
     principal: Principal,
     *,
@@ -1395,8 +1440,11 @@ def export_students_csv(
     """Export the school's students as CSV after step-up and a typed reason.
 
     The export is bounded and school-scoped. It returns ordinary student fields only: it never reaches
-    across tenants, and a restricted or tombstoned student is excluded. The actor and count are emitted
-    as security evidence because bulk export is how data leaves a building.
+    across tenants, and a tombstoned student is excluded. A restricted-but-not-tombstoned student is
+    still exported, because no accepted Prompt-10 decision excludes the ``RESTRICTED`` restriction state
+    from an authorized export (ADR-0017 restriction blocks destruction, not authorized reads). The actor
+    and count are emitted as security evidence because bulk export is how data leaves a building. Every
+    cell passes through ``_csv_cell`` so a value that looks like a spreadsheet formula is neutralised.
     """
     authorize_tenant(principal, EXPORT_STUDENTS, object_school_id=_school(), now=now)
     reason = _require_reason(reason, "a typed reason is required to export students")
@@ -1405,29 +1453,18 @@ def export_students_csv(
         raise ConflictError("export is too large; narrow the selection before exporting")
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(
-        [
-            "admission_number",
-            "first_name",
-            "middle_name",
-            "last_name",
-            "date_of_birth",
-            "gender",
-            "admission_date",
-            "status",
-        ]
-    )
+    writer.writerow([_csv_cell(header) for header in _EXPORT_COLUMNS])
     for student in queryset.order_by("last_name", "first_name", "id"):
         writer.writerow(
             [
-                student.admission_number,
-                student.first_name,
-                student.middle_name,
-                student.last_name,
-                student.date_of_birth.isoformat(),
-                student.gender,
-                student.admission_date.isoformat() if student.admission_date else "",
-                student.status,
+                _csv_cell(student.admission_number),
+                _csv_cell(student.first_name),
+                _csv_cell(student.middle_name),
+                _csv_cell(student.last_name),
+                _csv_cell(student.date_of_birth.isoformat()),
+                _csv_cell(student.gender),
+                _csv_cell(student.admission_date.isoformat() if student.admission_date else ""),
+                _csv_cell(student.status),
             ]
         )
     _emit(
