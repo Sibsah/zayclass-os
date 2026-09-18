@@ -1,8 +1,8 @@
 """Cross-tenant isolation for the enrollment domain's row-level-secured resources.
 
     TEN-001  - a user of School A receives nothing for a School B object, exercised per resource: the
-               Student, guardian, guardian relationship, staff employment record, enrollment and
-               promotion record.
+               Student, guardian, guardian relationship, staff employment record, enrollment,
+               promotion record and person document.
     TEN-002  - creating or mutating a row carrying another school's ``school_id`` fails: the
                ``WITH CHECK`` half refuses an insert for School B while School A is bound, and the
                ``USING`` half makes an update or delete of School B's row affect nothing.
@@ -27,6 +27,7 @@ _TABLES = (
     "staff_profile",
     "enrollment",
     "promotion_record",
+    "person_document",
 )
 
 _COUNT_SQL = {
@@ -36,6 +37,7 @@ _COUNT_SQL = {
     "staff_profile": "SELECT count(*) FROM staff_profile WHERE id = %s",
     "enrollment": "SELECT count(*) FROM enrollment WHERE id = %s",
     "promotion_record": "SELECT count(*) FROM promotion_record WHERE id = %s",
+    "person_document": "SELECT count(*) FROM person_document WHERE id = %s",
 }
 
 _MUTATIONS = (
@@ -68,6 +70,11 @@ _MUTATIONS = (
         "promotion_record",
         "UPDATE promotion_record SET school_id = %s WHERE id = %s",
         "DELETE FROM promotion_record WHERE id = %s",
+    ),
+    (
+        "person_document",
+        "UPDATE person_document SET school_id = %s WHERE id = %s",
+        "DELETE FROM person_document WHERE id = %s",
     ),
 )
 
@@ -154,33 +161,35 @@ def _seed_structure(conn: psycopg.Connection, school_id: object) -> dict[str, ob
         owned["student"] = uuid4()
         cursor.execute(
             "INSERT INTO student "
-            "(id, school_id, admission_number, first_name, last_name, date_of_birth, status, "
-            "restriction_state) "
-            "VALUES (%s, %s, %s, %s, %s, '2015-01-01', 'active', 'active')",
+            "(id, school_id, admission_number, first_name, last_name, date_of_birth, "
+            "middle_name, gender, status, restriction_state) "
+            "VALUES (%s, %s, %s, %s, %s, '2015-01-01', '', '', 'active', 'active')",
             [owned["student"], school_id, "A-001", "First", "Pupil"],
         )
         student_two = uuid4()
         cursor.execute(
             "INSERT INTO student "
-            "(id, school_id, admission_number, first_name, last_name, date_of_birth, status, "
-            "restriction_state) "
-            "VALUES (%s, %s, %s, %s, %s, '2014-01-01', 'active', 'active')",
+            "(id, school_id, admission_number, first_name, last_name, date_of_birth, "
+            "middle_name, gender, status, restriction_state) "
+            "VALUES (%s, %s, %s, %s, %s, '2014-01-01', '', '', 'active', 'active')",
             [student_two, school_id, "A-002", "Second", "Pupil"],
         )
         owned["_student_second"] = student_two
 
         owned["guardian"] = uuid4()
         cursor.execute(
-            "INSERT INTO guardian (id, school_id, user_id, full_name, restriction_state) "
-            "VALUES (%s, %s, NULL, %s, 'active')",
+            "INSERT INTO guardian "
+            "(id, school_id, user_id, full_name, phone, email, address, restriction_state) "
+            "VALUES (%s, %s, NULL, %s, '', '', '', 'active')",
             [owned["guardian"], school_id, "Parent One"],
         )
         owned["guardian_relationship"] = uuid4()
         cursor.execute(
             "INSERT INTO guardian_relationship "
             "(id, school_id, student_id, guardian_id, relationship, is_primary_contact, "
-            "may_receive_communication, may_authorize_pickup, is_active) "
-            "VALUES (%s, %s, %s, %s, %s, true, true, true, true)",
+            "is_emergency_contact, may_receive_communication, may_authorize_pickup, "
+            "is_active) "
+            "VALUES (%s, %s, %s, %s, %s, true, true, true, true, true)",
             [
                 owned["guardian_relationship"],
                 school_id,
@@ -193,9 +202,21 @@ def _seed_structure(conn: psycopg.Connection, school_id: object) -> dict[str, ob
         cursor.execute(
             "INSERT INTO staff_profile "
             "(id, school_id, user_id, person_type, first_name, last_name, department_id, "
-            "employment_status, restriction_state) "
-            "VALUES (%s, %s, %s, 'staff', %s, %s, NULL, 'active', 'active')",
+            "job_title, category, employee_number, personal_phone, employment_status, "
+            "restriction_state) "
+            "VALUES (%s, %s, %s, 'staff', %s, %s, NULL, '', 'academic', '', '', "
+            "'active', 'active')",
             [owned["staff_profile"], school_id, staff_user, "Staff", "Member"],
+        )
+        owned["person_document"] = uuid4()
+        cursor.execute(
+            "INSERT INTO person_document "
+            "(id, school_id, student_id, guardian_id, staff_profile_id, title, category, "
+            "object_key, content_type, size_bytes, classification, uploaded_by, uploaded_at, "
+            "revoked_at, revoked_reason) "
+            "VALUES (%s, %s, %s, NULL, NULL, 'Birth certificate', 'identity', %s, "
+            "'application/pdf', 128, 'SC-2', NULL, now(), NULL, '')",
+            [owned["person_document"], school_id, owned["student"], f"doc-{uuid4().hex}"],
         )
         owned["enrollment"] = uuid4()
         cursor.execute(
@@ -285,31 +306,35 @@ def test_creating_an_enrollment_row_for_another_school_is_refused(
         (
             "student",
             "INSERT INTO student "
-            "(id, school_id, admission_number, first_name, last_name, date_of_birth, status, "
-            "restriction_state) "
-            "VALUES (%s, %s, 'R-001', 'Rogue', 'Student', '2015-01-01', 'active', 'active')",
+            "(id, school_id, admission_number, first_name, last_name, date_of_birth, "
+            "middle_name, gender, status, restriction_state) "
+            "VALUES (%s, %s, 'R-001', 'Rogue', 'Student', '2015-01-01', '', '', 'active', 'active')",
             [uuid4(), school_b],
         ),
         (
             "guardian",
-            "INSERT INTO guardian (id, school_id, user_id, full_name, restriction_state) "
-            "VALUES (%s, %s, NULL, 'Rogue Guardian', 'active')",
+            "INSERT INTO guardian "
+            "(id, school_id, user_id, full_name, phone, email, address, restriction_state) "
+            "VALUES (%s, %s, NULL, 'Rogue Guardian', '', '', '', 'active')",
             [uuid4(), school_b],
         ),
         (
             "guardian_relationship",
             "INSERT INTO guardian_relationship "
             "(id, school_id, student_id, guardian_id, relationship, is_primary_contact, "
-            "may_receive_communication, may_authorize_pickup, is_active) "
-            "VALUES (%s, %s, %s, %s, 'Father', false, false, false, true)",
+            "is_emergency_contact, may_receive_communication, may_authorize_pickup, "
+            "is_active) "
+            "VALUES (%s, %s, %s, %s, 'Father', false, false, false, false, true)",
             [uuid4(), school_b, owned["student"], owned["guardian"]],
         ),
         (
             "staff_profile",
             "INSERT INTO staff_profile "
             "(id, school_id, user_id, person_type, first_name, last_name, department_id, "
-            "employment_status, restriction_state) "
-            "VALUES (%s, %s, %s, 'staff', 'Rogue', 'Teacher', NULL, 'active', 'active')",
+            "job_title, category, employee_number, personal_phone, employment_status, "
+            "restriction_state) "
+            "VALUES (%s, %s, %s, 'staff', 'Rogue', 'Teacher', NULL, '', 'academic', "
+            "'', '', 'active', 'active')",
             [uuid4(), school_b, owned["_spare_staff_user"]],
         ),
         (
@@ -339,6 +364,16 @@ def test_creating_an_enrollment_row_for_another_school_is_refused(
                 owned["_student_second"],
                 owned["_enrollment_second"],
             ],
+        ),
+        (
+            "person_document",
+            "INSERT INTO person_document "
+            "(id, school_id, student_id, guardian_id, staff_profile_id, title, category, "
+            "object_key, content_type, size_bytes, classification, uploaded_by, uploaded_at, "
+            "revoked_at, revoked_reason) "
+            "VALUES (%s, %s, %s, NULL, NULL, 'Rogue', '', %s, 'application/pdf', 1, 'SC-2', "
+            "NULL, now(), NULL, '')",
+            [uuid4(), school_b, owned["_student_second"], f"rogue-{uuid4().hex}"],
         ),
     )
     for table, statement, params in attempts:

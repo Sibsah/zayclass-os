@@ -58,8 +58,11 @@ class Student(TenantOwnedModel):
 
     admission_number = models.CharField(max_length=64)
     first_name = models.CharField(max_length=128)
+    middle_name = models.CharField(max_length=128, blank=True, default="")
     last_name = models.CharField(max_length=128)
     date_of_birth = models.DateField()
+    gender = models.CharField(max_length=32, blank=True, default="")
+    admission_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=32, choices=Status.choices, default=Status.ACTIVE)
     restriction_state = models.CharField(
         max_length=32, choices=RestrictionState.choices, default=RestrictionState.ACTIVE
@@ -87,20 +90,37 @@ class Guardian(TenantOwnedModel):
     """A guardian in one school. ERD.md section 3, ``GUARDIAN``.
 
     ``user_id`` is a nullable tenant principal: a guardian may not yet have an account, and when one
-    exists it is a tenant ``USER``, never a control-plane principal. Cross-school parent identity is
-    future work (PROMPT 10); nothing here shares a guardian across schools.
+    exists it is a tenant ``USER``, never a control-plane principal. One person may hold a guardian
+    record in more than one school, but each record is a separate tenant-owned row and there is no link
+    between them, so cross-school parent identity is possible without School A ever seeing School B's
+    link, contact data or children. ``phone``/``email``/
+    ``address`` are the guardian's own contact data, classified CONFIDENTIAL (ASSUME-BREACH.md
+    section 10): they are read and written only through the sensitive guardian-profile authority and
+    never returned in a list.
     """
 
     user = models.ForeignKey(
         "identity.User", null=True, blank=True, on_delete=models.PROTECT, related_name="guardians"
     )
     full_name = models.CharField(max_length=255)
+    phone = models.CharField(max_length=32, blank=True, default="")
+    email = models.EmailField(blank=True, default="")
+    address = models.TextField(blank=True, default="")
     restriction_state = models.CharField(
         max_length=32, choices=RestrictionState.choices, default=RestrictionState.ACTIVE
     )
 
     class Meta:
         db_table = "guardian"
+        constraints: ClassVar[list[Any]] = [
+            # One guardian record per tenant user, so a parent with several children has one identity
+            # in the school and several relationships, not several near-duplicate guardian rows.
+            models.UniqueConstraint(
+                fields=["school", "user"],
+                condition=Q(user__isnull=False),
+                name="guardian_school_user_uniq",
+            ),
+        ]
         indexes: ClassVar[list[Any]] = [
             models.Index(fields=["school", "id"], name="guardian_school_id_idx"),
             models.Index(fields=["school", "restriction_state"], name="guardian_restriction_idx"),
@@ -120,6 +140,11 @@ class GuardianRelationship(TenantOwnedModel):
     stops granting it without the row being deleted, so the record of who was once related to a child
     survives. It is an addition beyond the columns ``ERD.md`` section 3 lists, recorded as such, and it
     is the reason the uniqueness constraints are partial on live links.
+
+    ``is_emergency_contact`` is the "emergency contact" designation PROMPT 10 requires, held on the
+    relationship rather than on the guardian so that the same person can be the emergency contact for
+    one child and not another. It is a designation, not health data: the restricted health module owns
+    medical emergency contact information (MASTER_PRODUCT_SPEC.md HEALTH) and is deliberately untouched.
     """
 
     student = models.ForeignKey(
@@ -130,6 +155,7 @@ class GuardianRelationship(TenantOwnedModel):
     )
     relationship = models.CharField(max_length=64)
     is_primary_contact = models.BooleanField(default=False)
+    is_emergency_contact = models.BooleanField(default=False)
     may_receive_communication = models.BooleanField(default=False)
     may_authorize_pickup = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
@@ -165,7 +191,21 @@ class StaffProfile(TenantOwnedModel):
     only to carry that key; the check constraint pins it to ``staff``.
 
     No column here carries platform status and no write confers ``platform.*`` authority (PRM-066).
+
+    ``job_title`` and ``category`` are descriptive tenant data, never authorization: authority comes
+    from the membership's role assignments (ADR-0013), so renaming a job title changes nothing a
+    principal may do. ``category`` is the academic/non-academic split PROMPT 10 requires; it does not
+    grant or remove a single permission. ``employee_number`` is the school's own staff identifier.
+
+    ``date_of_birth`` and ``personal_phone`` are the sensitive subset PROMPT 10 gates behind
+    ``staff.view_sensitive_profile`` (PERMISSION-MATRIX.md section 5.1). The ordinary directory codename
+    does not read them. They are StaffProfile-owned identity data and carry no restricted health,
+    safeguarding or HR meaning.
     """
+
+    class Category(models.TextChoices):  # type: ignore[misc]
+        ACADEMIC = "academic"
+        NON_ACADEMIC = "non_academic"
 
     user = models.ForeignKey(
         "identity.User", on_delete=models.PROTECT, related_name="staff_profiles"
@@ -173,6 +213,11 @@ class StaffProfile(TenantOwnedModel):
     person_type = models.CharField(max_length=32, default="staff", editable=False)
     first_name = models.CharField(max_length=128)
     last_name = models.CharField(max_length=128)
+    job_title = models.CharField(max_length=128, blank=True, default="")
+    category = models.CharField(max_length=32, choices=Category.choices, default=Category.ACADEMIC)
+    employee_number = models.CharField(max_length=64, blank=True, default="")
+    date_of_birth = models.DateField(null=True, blank=True)
+    personal_phone = models.CharField(max_length=32, blank=True, default="")
     department = models.ForeignKey(
         "academics.Department",
         null=True,
@@ -190,6 +235,13 @@ class StaffProfile(TenantOwnedModel):
         constraints: ClassVar[list[Any]] = [
             models.UniqueConstraint(
                 fields=["school", "user"], name="staff_profile_school_user_uniq"
+            ),
+            # An employee number, when a school uses one, is unique within that school. The empty
+            # string is "not set", so many staff without a number are allowed.
+            models.UniqueConstraint(
+                fields=["school", "employee_number"],
+                condition=~Q(employee_number=""),
+                name="staff_profile_school_employee_number_uniq",
             ),
             # The target of the composite foreign key a teacher assignment uses to guarantee same-school
             # staff (ADR-0003). ``id`` is already unique on its own; the pair is what the key needs.
@@ -315,4 +367,65 @@ class PromotionRecord(TenantOwnedModel):
         indexes: ClassVar[list[Any]] = [
             models.Index(fields=["school", "id"], name="promotion_record_school_id_idx"),
             models.Index(fields=["school", "student"], name="promotion_record_student_idx"),
+        ]
+
+
+class PersonDocument(TenantOwnedModel):
+    """A document held against exactly one person, with its metadata and a private object key.
+
+    PROMPT 10 owns People documents. The binary lives in private object storage; this row is the
+    tenant-owned record of what was stored, by whom, and whether it has been revoked. The three
+    nullable subject keys plus the check constraint keep a document attached to exactly one Student,
+    Guardian or StaffProfile, so a document never silently spans people and every document inherits a
+    tenant and an object authorization decision.
+
+    Documents are ``SC-2`` CONFIDENTIAL (ASSUME-BREACH.md section 10): reached only through tenant +
+    permission + object authorization and a short-lived server-signed reference, never a public URL.
+    Revocation is non-destructive (ADR-0017): ``revoked_at``/``revoked_reason`` end access while the
+    metadata record survives for audit. The ``object_key`` is server-generated and tenant-prefixed;
+    a client never chooses it.
+    """
+
+    class Classification(models.TextChoices):  # type: ignore[misc]
+        CONFIDENTIAL = "SC-2"
+
+    student = models.ForeignKey(
+        Student, null=True, blank=True, on_delete=models.PROTECT, related_name="documents"
+    )
+    guardian = models.ForeignKey(
+        Guardian, null=True, blank=True, on_delete=models.PROTECT, related_name="documents"
+    )
+    staff_profile = models.ForeignKey(
+        StaffProfile, null=True, blank=True, on_delete=models.PROTECT, related_name="documents"
+    )
+    title = models.CharField(max_length=255)
+    category = models.CharField(max_length=64, blank=True, default="")
+    object_key = models.CharField(max_length=512)
+    content_type = models.CharField(max_length=255)
+    size_bytes = models.PositiveBigIntegerField()
+    classification = models.CharField(
+        max_length=16, choices=Classification.choices, default=Classification.CONFIDENTIAL
+    )
+    uploaded_by = models.UUIDField(null=True, blank=True)
+    uploaded_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_reason = models.TextField(blank=True, default="")
+
+    class Meta:
+        db_table = "person_document"
+        constraints: ClassVar[list[Any]] = [
+            models.CheckConstraint(
+                condition=(
+                    Q(student__isnull=False, guardian__isnull=True, staff_profile__isnull=True)
+                    | Q(student__isnull=True, guardian__isnull=False, staff_profile__isnull=True)
+                    | Q(student__isnull=True, guardian__isnull=True, staff_profile__isnull=False)
+                ),
+                name="person_document_one_subject",
+            ),
+        ]
+        indexes: ClassVar[list[Any]] = [
+            models.Index(fields=["school", "id"], name="person_document_school_id_idx"),
+            models.Index(fields=["school", "student"], name="person_document_student_idx"),
+            models.Index(fields=["school", "guardian"], name="person_document_guardian_idx"),
+            models.Index(fields=["school", "staff_profile"], name="person_document_staff_idx"),
         ]

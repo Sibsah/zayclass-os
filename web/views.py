@@ -284,6 +284,32 @@ def tenant_academics(request: HttpRequest) -> HttpResponse:
     return render(request, "web/tenant_academics.html", context)
 
 
+def tenant_people(request: HttpRequest) -> HttpResponse:
+    """The People shell: students, guardians and staff for the bound school.
+
+    The server renders the frame; the client resolves authority from the same session and permission
+    set the shell already fetched. Every read and write is re-authorized by the API against the bound
+    school, so hiding a control here is convenience and never a control.
+    """
+    context = _base_context(request, page="tenant-people")
+    context["bootstrap"].update(
+        {
+            "plane": "tenant",
+            "meUrl": TENANT_ME,
+            "loginUrl": TENANT_LOGIN,
+            "logoutUrl": TENANT_LOGOUT,
+            "stepUpUrl": TENANT_STEP_UP,
+            "mfaEnrollUrl": TENANT_MFA_ENROLL,
+            "mfaVerifyUrl": TENANT_MFA_VERIFY,
+            "mfaRecoveryUrl": TENANT_MFA_RECOVERY,
+            "mfaDisableUrl": TENANT_MFA_DISABLE,
+            "loginPath": "/login",
+            "shellPath": "/app/",
+        }
+    )
+    return render(request, "web/tenant_people.html", context)
+
+
 def tenant_onboarding(request: HttpRequest) -> HttpResponse:
     """The school onboarding wizard shell. It authenticates nobody and binds no tenant.
 

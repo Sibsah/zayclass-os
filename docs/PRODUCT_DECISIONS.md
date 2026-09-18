@@ -459,3 +459,28 @@ proven by an integration test that uses the seeded template rather than a test-o
 negative evidence that an ordinary unauthorized tenant principal is refused. A missing system owner
 template remains a provisioning defect, not an authorization failure (ADR-0023 section 4). Decided
 2026-09-17.
+
+PD-059
+Prompt 10 delivers production-grade Student, Guardian and Staff management, which requires a permission
+surface the Permission Matrix did not yet name. The canonical People surface is declared in the new
+`PERMISSION-MATRIX.md` section 5.1: `enrollment.view_guardian_profile`, `enrollment.manage_guardian_profile`,
+`enrollment.import_students` and `enrollment.export_students`; the foundational staff namespace
+`staff.view_directory`, `staff.manage_profile` and `staff.view_sensitive_profile`; and the person-document
+pair `documents.view_person_document` and `documents.manage_person_document`. Foundational StaffProfile and
+directory management deliberately uses `staff.*` rather than the `hr.*` namespace, which stays reserved for
+genuine HR workflows; `hr.*`, `admissions.*` and `pickup.*` are not otherwise reinterpreted. Guardian
+profile editing (`manage_guardian_profile`) is distinct from and never implies relationship authority
+(`manage_guardian_relationship`, already canonical in section 5), because only a relationship grants or
+removes a guardian's access to a child. Person-document authority sits in the already established
+`documents` module namespace rather than a new Document Center. Bulk import and bulk export are both
+sensitive, MFA-gated, step-up, reason-bound and audited; import always runs
+template → upload → validation → preview → explicit confirmation → controlled transactional import, and
+export is bounded and tenant-scoped. Following PD-058, the seeded initial Owner template receives an
+additive grant of exactly these Prompt-10 management codenames - `manage_guardian_profile`,
+`import_students`, `export_students`, `staff.manage_profile`, `staff.view_sensitive_profile`,
+`documents.manage_person_document` - by an additive grant migration over the Prompt 10 seed, so the
+delivered People-management API is reachable before tenant role administration exists. There is no global
+reinterpretation of `O`, no `platform.*`, ownership-transfer, safeguarding, health, unrestricted HR or
+unrelated finance/results/exam authority, and no future `O` codename is granted automatically. The `Y`
+rows in section 5.1 remain template defaults and are not granted here. Prompt 10 ships no role-administration
+surface, so this is the minimum additive grant. Decided 2026-09-18.

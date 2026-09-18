@@ -16,6 +16,7 @@ export interface NavEntry {
 
 export const NAV_REGISTRY: readonly NavEntry[] = [
   { label: "Academics", href: "/app/academics/", permission: "academics.view_structure" },
+  { label: "People", href: "/app/people/", permission: "enrollment.view_student_list" },
 ];
 
 function grantedList(permissions: unknown): string[] {

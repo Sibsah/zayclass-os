@@ -78,3 +78,29 @@ def seed_staff_profile(
             now=NOW,
             department_id=department_id,
         )
+
+
+class MemoryDocumentStore:
+    """An in-memory ``PersonDocumentStorage`` for the unit suites.
+
+    It records the keys it was asked to write so a test can assert the key is server-generated and
+    tenant-prefixed, and it mints a clearly-fake reference rather than a real signed URL. No test
+    asserts a provider behaviour; the provider boundary is not what these suites are proving.
+    """
+
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+        self.keys: list[str] = []
+        self.removed: list[str] = []
+
+    def put(self, key: str, data: bytes, content_type: str) -> int:
+        self.objects[key] = data
+        self.keys.append(key)
+        return len(data)
+
+    def sign_download(self, key: str, content_type: str, ttl_seconds: int) -> str:
+        return f"memory://{key}?ttl={ttl_seconds}"
+
+    def remove(self, key: str) -> None:
+        self.objects.pop(key, None)
+        self.removed.append(key)

@@ -97,8 +97,11 @@ export interface Student {
   id: string;
   admission_number: string;
   first_name: string;
+  middle_name: string;
   last_name: string;
   date_of_birth: string;
+  gender: string;
+  admission_date: string | null;
   status: string;
   restriction_state: string;
 }
@@ -108,6 +111,9 @@ export interface StaffProfile {
   user_id: string;
   first_name: string;
   last_name: string;
+  job_title: string;
+  category: string;
+  employee_number: string;
   department_id: string | null;
   employment_status: string;
   restriction_state: string;

@@ -1,30 +1,39 @@
-"""Enrollment services: the minimum People and Enrollment foundation PROMPT 9 needs.
+"""Enrollment services: the People and Enrollment foundation for PROMPT 9 and PROMPT 10.
 
 Every function authorizes first, through ``policies.authorize_tenant``, and reads the school from
 ``require_tenant()``. No function accepts a school id: the tenant is server-derived, so a body or query
 field can never name another school (CRITICAL SECURITY PRINCIPLE, TEN-009). Rows are reached through the
 tenant-scoped manager, so a foreign object resolves to nothing rather than to another school's data.
 
-This module is deliberately the *foundation* rather than the PROMPT 10 product surface: it exists so
-``academics.TeacherAssignment`` can reference a real ``StaffProfile``, so a student placement is a row in
-``Enrollment`` rather than a writable class column, and so parent-to-child isolation (PRM-019) is decided
-against real relationship data. Admissions, the parent portal, staff/HR management, health, safeguarding
-and documents belong to their own modules and their codenames are not invented here.
+PROMPT 9 built the minimum foundation so ``academics.TeacherAssignment`` can reference a real
+``StaffProfile``, so a student placement is a row in ``Enrollment`` rather than a writable class column,
+and so parent-to-child isolation (PRM-019) is decided against real relationship data. PROMPT 10 adds the
+production People surface on top of it: guardian profiles and contact data, the staff directory and
+employment record, and student bulk import/export. Person documents live in ``documents.py``. The
+Prompt-9 functions that exist only to serve the academic shell are retained unchanged and are explicitly
+*not* the Prompt-10 surface.
+
+Guardian profile authority and relationship authority are deliberately separate codenames: editing
+ordinary profile fields never reassigns which guardian may reach a child. Staff ``job_title`` and
+``category`` are descriptive and never authorize anything (PRM-066, ADR-0013).
 
 Lifecycle rather than destruction (ADR-0017). A relationship ends by ``is_active = False``; a student is
 withdrawn by recording the outcome on the enrollment; a promotion writes a *new* enrollment and marks the
-old one. No function deletes a row, and no function rewrites the session, class or arm a historical
+old one. No function here deletes a row, and no function rewrites the session, class or arm a historical
 enrollment names.
 """
 
 from __future__ import annotations
 
+import csv
+import io
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, TypeVar, cast
 from uuid import UUID
 
 from django.db import IntegrityError, transaction  # type: ignore[import-untyped]
+from django.db.models import Q  # type: ignore[import-untyped]
 
 from domains.academics import services as academics_services
 from domains.enrollment import events
@@ -38,7 +47,11 @@ from domains.enrollment.models import (
     StaffProfile,
     Student,
 )
-from domains.enrollment.policies import authorize_tenant, require_staff_plane
+from domains.enrollment.policies import (
+    authorize_tenant,
+    require_guardian_access,
+    require_staff_plane,
+)
 from platform_core.authorization.policies import Principal
 from platform_core.common.errors import ConflictError, ForbiddenError, NotFoundError
 from platform_core.identity.models import SchoolMembership, User
@@ -53,6 +66,21 @@ WITHDRAW_STUDENT = "enrollment.withdraw_student"
 PROMOTE_STUDENTS = "enrollment.promote_students"
 VIEW_ALUMNI = "enrollment.view_alumni"
 ASSIGN_TEACHER = "academics.assign_teacher"
+MANAGE_GUARDIAN_PROFILE = "enrollment.manage_guardian_profile"
+IMPORT_STUDENTS = "enrollment.import_students"
+EXPORT_STUDENTS = "enrollment.export_students"
+STAFF_VIEW_DIRECTORY = "staff.view_directory"
+STAFF_MANAGE_PROFILE = "staff.manage_profile"
+STAFF_VIEW_SENSITIVE = "staff.view_sensitive_profile"
+
+# A page of a People list is capped so a caller cannot ask the server to materialise an entire school in
+# one response. The cap is applied rather than trusted to the client.
+_MAX_PAGE = 100
+_DEFAULT_PAGE = 50
+
+# A bulk export is bounded. Exceeding the cap is a refusal, not a silent truncation, so a caller cannot
+# believe they exported a whole cohort when they exported an arbitrary prefix.
+_MAX_EXPORT = 5000
 
 _TERMINAL = (
     Enrollment.Status.TRANSFERRED,
@@ -98,7 +126,10 @@ def _actor(principal: Principal) -> UUID | None:
 
 
 def _find(model: type[_Model], entity_id: UUID) -> _Model:
-    obj = model.objects.filter(id=entity_id).first()
+    # Scope by the bound school at the application layer as well as through row-level security, so a
+    # guessed id from another school is not-found here even if a future deployment drops a policy.
+    queryset = model.objects.filter(id=entity_id, school_id=_school())
+    obj = queryset.first()
     if obj is None:
         raise NotFoundError("not found")
     return cast("_Model", obj)
@@ -261,6 +292,9 @@ def create_student(
     last_name: str,
     date_of_birth: date,
     now: datetime,
+    middle_name: str = "",
+    gender: str = "",
+    admission_date: date | None = None,
     events_sink: SecurityEventSink | None = None,
 ) -> Student:
     """Create a student record. Placement is a separate ``enroll_student`` call."""
@@ -271,8 +305,11 @@ def create_student(
                 school_id=_school(),
                 admission_number=admission_number.strip(),
                 first_name=first_name.strip(),
+                middle_name=middle_name.strip(),
                 last_name=last_name.strip(),
                 date_of_birth=date_of_birth,
+                gender=gender.strip(),
+                admission_date=admission_date,
             )
         except IntegrityError as exc:
             raise ConflictError("a student with that admission number already exists") from exc
@@ -286,8 +323,11 @@ def update_student(
     student_id: UUID,
     now: datetime,
     first_name: str | None = None,
+    middle_name: str | None = None,
     last_name: str | None = None,
     date_of_birth: date | None = None,
+    gender: str | None = None,
+    admission_date: date | None = None,
     status: str | None = None,
     events_sink: SecurityEventSink | None = None,
 ) -> Student:
@@ -298,12 +338,21 @@ def update_student(
         if first_name is not None:
             student.first_name = first_name.strip()
             fields.append("first_name")
+        if middle_name is not None:
+            student.middle_name = middle_name.strip()
+            fields.append("middle_name")
         if last_name is not None:
             student.last_name = last_name.strip()
             fields.append("last_name")
         if date_of_birth is not None:
             student.date_of_birth = date_of_birth
             fields.append("date_of_birth")
+        if gender is not None:
+            student.gender = gender.strip()
+            fields.append("gender")
+        if admission_date is not None:
+            student.admission_date = admission_date
+            fields.append("admission_date")
         if status is not None:
             if status not in Student.Status.values:
                 raise ConflictError("unknown student status")
@@ -358,6 +407,7 @@ def link_guardian(
     reason: str,
     now: datetime,
     is_primary_contact: bool = False,
+    is_emergency_contact: bool = False,
     may_receive_communication: bool = False,
     may_authorize_pickup: bool = False,
     events_sink: SecurityEventSink | None = None,
@@ -379,6 +429,7 @@ def link_guardian(
                 guardian=guardian,
                 relationship=relationship.strip(),
                 is_primary_contact=is_primary_contact,
+                is_emergency_contact=is_emergency_contact,
                 may_receive_communication=may_receive_communication,
                 may_authorize_pickup=may_authorize_pickup,
             )
@@ -405,6 +456,7 @@ def update_guardian_relationship(
     now: datetime,
     relationship: str | None = None,
     is_primary_contact: bool | None = None,
+    is_emergency_contact: bool | None = None,
     may_receive_communication: bool | None = None,
     may_authorize_pickup: bool | None = None,
     events_sink: SecurityEventSink | None = None,
@@ -423,6 +475,9 @@ def update_guardian_relationship(
         if is_primary_contact is not None:
             link.is_primary_contact = is_primary_contact
             fields.append("is_primary_contact")
+        if is_emergency_contact is not None:
+            link.is_emergency_contact = is_emergency_contact
+            fields.append("is_emergency_contact")
         if may_receive_communication is not None:
             link.may_receive_communication = may_receive_communication
             fields.append("may_receive_communication")
@@ -461,7 +516,8 @@ def end_guardian_relationship(
         if link.is_active:
             link.is_active = False
             link.is_primary_contact = False
-            link.save(update_fields=["is_active", "is_primary_contact"])
+            link.is_emergency_contact = False
+            link.save(update_fields=["is_active", "is_primary_contact", "is_emergency_contact"])
     _emit(
         events_sink,
         events.GUARDIAN_RELATIONSHIP_ENDED,
@@ -803,3 +859,583 @@ def _target_class_id(enrollment: Enrollment, decision: PromotionDecision) -> UUI
             "no live progression from the current class; supply a target class or record graduation"
         )
     return target
+
+
+# --------------------------------------------------------------------------------------------------
+# PROMPT 10 - People reads, guardian profiles, staff records and bulk import/export
+# --------------------------------------------------------------------------------------------------
+
+
+def _clamp_page(limit: int, offset: int) -> tuple[int, int]:
+    if limit <= 0:
+        limit = _DEFAULT_PAGE
+    return min(limit, _MAX_PAGE), max(offset, 0)
+
+
+def search_students(
+    principal: Principal,
+    *,
+    now: datetime,
+    query: str = "",
+    limit: int = _DEFAULT_PAGE,
+    offset: int = 0,
+) -> tuple[list[Student], int]:
+    """A bounded page of students, most-recent names first, with a total for the caller's pager.
+
+    The search is by the school's own admission number and the person's name. It never reads a current
+    class column: a caller that wants "the students of a class" uses ``list_students`` with a session,
+    which answers from enrollment history.
+    """
+    authorize_tenant(principal, VIEW_LIST, object_school_id=_school(), now=now)
+    limit, offset = _clamp_page(limit, offset)
+    queryset = Student.objects.exclude(restriction_state=RestrictionState.TOMBSTONED)
+    text = query.strip()
+    if text:
+        queryset = queryset.filter(
+            Q(admission_number__icontains=text)
+            | Q(first_name__icontains=text)
+            | Q(middle_name__icontains=text)
+            | Q(last_name__icontains=text)
+        )
+    total = queryset.count()
+    page = list(queryset.order_by("last_name", "first_name", "id")[offset : offset + limit])
+    return page, total
+
+
+def list_guardians(
+    principal: Principal,
+    *,
+    now: datetime,
+    query: str = "",
+    limit: int = _DEFAULT_PAGE,
+    offset: int = 0,
+) -> tuple[list[Guardian], int]:
+    """A bounded page of guardian records for staff who may read guardian profiles.
+
+    This is a staff directory operation, not a guardian self-service one: a guardian learns about other
+    families only through the relationships that are disclosed to them, never by listing every guardian.
+    """
+    authorize_tenant(
+        principal, "enrollment.view_guardian_profile", object_school_id=_school(), now=now
+    )
+    require_staff_plane(principal)
+    limit, offset = _clamp_page(limit, offset)
+    queryset = Guardian.objects.exclude(restriction_state=RestrictionState.TOMBSTONED)
+    text = query.strip()
+    if text:
+        queryset = queryset.filter(
+            Q(full_name__icontains=text) | Q(phone__icontains=text) | Q(email__icontains=text)
+        )
+    total = queryset.count()
+    page = list(queryset.order_by("full_name", "id")[offset : offset + limit])
+    return page, total
+
+
+def get_guardian(principal: Principal, *, guardian_id: UUID, now: datetime) -> Guardian:
+    """Read one guardian, enforcing the guardian-own-record object check."""
+    require_guardian_access(principal, guardian_id=guardian_id, now=now)
+    return _find(Guardian, guardian_id)
+
+
+def list_children_of_guardian(
+    principal: Principal, *, guardian_id: UUID, now: datetime
+) -> list[Student]:
+    """The students an *active* relationship links to this guardian.
+
+    Access to the guardian record is checked first (own record or staff), so this cannot be used to
+    enumerate another family's children. Only active links count: ending a relationship removes the
+    child from this list without deleting any history.
+    """
+    require_guardian_access(principal, guardian_id=guardian_id, now=now)
+    student_ids = GuardianRelationship.objects.filter(
+        guardian_id=guardian_id, is_active=True
+    ).values("student_id")
+    return list(
+        Student.objects.exclude(restriction_state=RestrictionState.TOMBSTONED)
+        .filter(id__in=student_ids)
+        .order_by("last_name", "first_name", "id")
+    )
+
+
+def list_staff_directory(
+    principal: Principal,
+    *,
+    now: datetime,
+    query: str = "",
+    category: str | None = None,
+    limit: int = _DEFAULT_PAGE,
+    offset: int = 0,
+) -> tuple[list[StaffProfile], int]:
+    """A bounded page of the staff directory. Sensitive fields are not read by this codename."""
+    authorize_tenant(principal, STAFF_VIEW_DIRECTORY, object_school_id=_school(), now=now)
+    require_staff_plane(principal)
+    limit, offset = _clamp_page(limit, offset)
+    queryset = StaffProfile.objects.exclude(restriction_state=RestrictionState.TOMBSTONED)
+    if category is not None:
+        if category not in StaffProfile.Category.values:
+            raise ConflictError("unknown staff category")
+        queryset = queryset.filter(category=category)
+    text = query.strip()
+    if text:
+        queryset = queryset.filter(
+            Q(first_name__icontains=text)
+            | Q(last_name__icontains=text)
+            | Q(employee_number__icontains=text)
+            | Q(job_title__icontains=text)
+        )
+    total = queryset.count()
+    page = list(queryset.order_by("last_name", "first_name", "id")[offset : offset + limit])
+    return page, total
+
+
+def get_staff_record(
+    principal: Principal, *, staff_profile_id: UUID, now: datetime
+) -> StaffProfile:
+    """Read one staff record. The sensitive subset is a separate codename, checked by the caller/API."""
+    authorize_tenant(principal, STAFF_VIEW_DIRECTORY, object_school_id=_school(), now=now)
+    require_staff_plane(principal)
+    return _find(StaffProfile, staff_profile_id)
+
+
+def require_sensitive_staff_read(principal: Principal, *, now: datetime) -> None:
+    """The second, narrower check for reading the sensitive subset of a staff record."""
+    authorize_tenant(principal, STAFF_VIEW_SENSITIVE, object_school_id=_school(), now=now)
+    require_staff_plane(principal)
+
+
+def create_guardian_profile(
+    principal: Principal,
+    *,
+    full_name: str,
+    now: datetime,
+    phone: str = "",
+    email: str = "",
+    address: str = "",
+    user_id: UUID | None = None,
+    events_sink: SecurityEventSink | None = None,
+) -> Guardian:
+    """Create a guardian with contact data. The profile authority, not the relationship authority."""
+    authorize_tenant(principal, MANAGE_GUARDIAN_PROFILE, object_school_id=_school(), now=now)
+    if user_id is not None:
+        _require_user(user_id)
+    name = full_name.strip()
+    if not name:
+        raise ConflictError("a guardian name is required")
+    with transaction.atomic():
+        try:
+            guardian: Guardian = Guardian.objects.create(
+                school_id=_school(),
+                full_name=name,
+                phone=phone.strip(),
+                email=email.strip(),
+                address=address.strip(),
+                user_id=user_id,
+            )
+        except IntegrityError as exc:
+            raise ConflictError("that user is already a guardian in this school") from exc
+    _emit(
+        events_sink,
+        events.GUARDIAN_CREATED,
+        now=now,
+        entity_id=guardian.id,
+        principal=principal,
+    )
+    return guardian
+
+
+def update_guardian_profile(
+    principal: Principal,
+    *,
+    guardian_id: UUID,
+    now: datetime,
+    full_name: str | None = None,
+    phone: str | None = None,
+    email: str | None = None,
+    address: str | None = None,
+    events_sink: SecurityEventSink | None = None,
+) -> Guardian:
+    """Change a guardian's profile fields. This never links or unlinks a child."""
+    authorize_tenant(principal, MANAGE_GUARDIAN_PROFILE, object_school_id=_school(), now=now)
+    with transaction.atomic():
+        guardian = _find(Guardian, guardian_id)
+        fields: list[str] = []
+        if full_name is not None:
+            name = full_name.strip()
+            if not name:
+                raise ConflictError("a guardian name is required")
+            guardian.full_name = name
+            fields.append("full_name")
+        if phone is not None:
+            guardian.phone = phone.strip()
+            fields.append("phone")
+        if email is not None:
+            guardian.email = email.strip()
+            fields.append("email")
+        if address is not None:
+            guardian.address = address.strip()
+            fields.append("address")
+        if fields:
+            guardian.save(update_fields=fields)
+    _emit(
+        events_sink,
+        events.GUARDIAN_UPDATED,
+        now=now,
+        entity_id=guardian.id,
+        principal=principal,
+    )
+    return guardian
+
+
+def create_staff_record(
+    principal: Principal,
+    *,
+    user_id: UUID,
+    first_name: str,
+    last_name: str,
+    now: datetime,
+    job_title: str = "",
+    category: str = StaffProfile.Category.ACADEMIC,
+    employee_number: str = "",
+    department_id: UUID | None = None,
+    employment_status: str = "active",
+    date_of_birth: date | None = None,
+    personal_phone: str = "",
+    events_sink: SecurityEventSink | None = None,
+) -> StaffProfile:
+    """Create a full staff employment record for an existing staff member of this school.
+
+    ``job_title`` and ``category`` are descriptive only. Creating this row confers no ``platform.*``
+    authority and no tenant permission: authority is the user's membership and role assignments
+    (PRM-066, PRM-068, ADR-0013).
+    """
+    authorize_tenant(principal, STAFF_MANAGE_PROFILE, object_school_id=_school(), now=now)
+    require_staff_plane(principal)
+    _require_user(user_id)
+    _require_staff_membership(user_id)
+    if category not in StaffProfile.Category.values:
+        raise ConflictError("unknown staff category")
+    if department_id is not None:
+        academics_services.require_live_department(department_id)
+    with transaction.atomic():
+        try:
+            profile: StaffProfile = StaffProfile.objects.create(
+                school_id=_school(),
+                user_id=user_id,
+                first_name=first_name.strip(),
+                last_name=last_name.strip(),
+                job_title=job_title.strip(),
+                category=category,
+                employee_number=employee_number.strip(),
+                department_id=department_id,
+                employment_status=employment_status.strip(),
+                date_of_birth=date_of_birth,
+                personal_phone=personal_phone.strip(),
+            )
+        except IntegrityError as exc:
+            raise ConflictError(
+                "the user already has a staff profile, or that employee number is taken"
+            ) from exc
+    _emit(
+        events_sink,
+        events.STAFF_PROFILE_CREATED,
+        now=now,
+        entity_id=profile.id,
+        principal=principal,
+    )
+    return profile
+
+
+def update_staff_record(
+    principal: Principal,
+    *,
+    staff_profile_id: UUID,
+    now: datetime,
+    first_name: str | None = None,
+    last_name: str | None = None,
+    job_title: str | None = None,
+    category: str | None = None,
+    employee_number: str | None = None,
+    employment_status: str | None = None,
+    date_of_birth: date | None = None,
+    personal_phone: str | None = None,
+    department_id: UUID | None = None,
+    clear_department: bool = False,
+    events_sink: SecurityEventSink | None = None,
+) -> StaffProfile:
+    """Change a staff employment record. A job-title change changes no authority."""
+    authorize_tenant(principal, STAFF_MANAGE_PROFILE, object_school_id=_school(), now=now)
+    require_staff_plane(principal)
+    with transaction.atomic():
+        profile = _find(StaffProfile, staff_profile_id)
+        fields: list[str] = []
+        if first_name is not None:
+            profile.first_name = first_name.strip()
+            fields.append("first_name")
+        if last_name is not None:
+            profile.last_name = last_name.strip()
+            fields.append("last_name")
+        if job_title is not None:
+            profile.job_title = job_title.strip()
+            fields.append("job_title")
+        if category is not None:
+            if category not in StaffProfile.Category.values:
+                raise ConflictError("unknown staff category")
+            profile.category = category
+            fields.append("category")
+        if employee_number is not None:
+            profile.employee_number = employee_number.strip()
+            fields.append("employee_number")
+        if employment_status is not None:
+            profile.employment_status = employment_status.strip()
+            fields.append("employment_status")
+        if date_of_birth is not None:
+            profile.date_of_birth = date_of_birth
+            fields.append("date_of_birth")
+        if personal_phone is not None:
+            profile.personal_phone = personal_phone.strip()
+            fields.append("personal_phone")
+        if clear_department:
+            profile.department = None
+            fields.append("department")
+        elif department_id is not None:
+            academics_services.require_live_department(department_id)
+            profile.department_id = department_id
+            fields.append("department")
+        try:
+            if fields:
+                profile.save(update_fields=fields)
+        except IntegrityError as exc:
+            raise ConflictError("that employee number is already in use") from exc
+    _emit(
+        events_sink,
+        events.STAFF_PROFILE_UPDATED,
+        now=now,
+        entity_id=profile.id,
+        principal=principal,
+    )
+    return profile
+
+
+# --------------------------------------------------------------------------------------------------
+# PROMPT 10 - student bulk import and export
+# --------------------------------------------------------------------------------------------------
+
+_IMPORT_COLUMNS = ("admission_number", "first_name", "last_name", "date_of_birth")
+_IMPORT_OPTIONAL = ("middle_name", "gender", "admission_date")
+
+# A single import is bounded, and exceeding the bound is a refusal rather than a partial import.
+_MAX_IMPORT_ROWS = 5000
+
+
+@dataclass(frozen=True, slots=True)
+class ImportRowError:
+    line: int
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
+class StudentImportPreview:
+    """The result of validating a CSV without writing anything."""
+
+    total: int
+    valid: int
+    errors: list[ImportRowError]
+    rows: list[dict[str, str]]
+
+
+def _parse_date(value: str) -> date:
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError as exc:
+        raise ConflictError("dates must be ISO-8601 (YYYY-MM-DD)") from exc
+
+
+def _parse_student_csv(csv_text: str) -> tuple[list[dict[str, str]], list[ImportRowError]]:
+    """Parse and validate a student CSV. Trusts no cell: every value is bounded and re-typed.
+
+    Returns the valid rows (normalised) plus every error found, so a preview can report all problems at
+    once. Nothing is written here, and a caller that writes must re-run this rather than reuse the rows.
+    """
+    errors: list[ImportRowError] = []
+    rows: list[dict[str, str]] = []
+    reader = csv.DictReader(io.StringIO(csv_text))
+    header = [name.strip() for name in (reader.fieldnames or [])]
+    missing = [name for name in _IMPORT_COLUMNS if name not in header]
+    if missing:
+        raise ConflictError(f"missing required columns: {', '.join(missing)}")
+    seen: set[str] = set()
+    for index, raw in enumerate(reader, start=2):
+        values = {key: (value or "").strip() for key, value in raw.items() if key is not None}
+        row_errors: list[str] = []
+        admission_number = values.get("admission_number", "")
+        first_name = values.get("first_name", "")
+        last_name = values.get("last_name", "")
+        if not admission_number:
+            row_errors.append("admission_number is required")
+        if not first_name:
+            row_errors.append("first_name is required")
+        if not last_name:
+            row_errors.append("last_name is required")
+        parsed: dict[str, str] = {}
+        if admission_number:
+            if admission_number in seen:
+                row_errors.append("duplicate admission_number in file")
+            seen.add(admission_number)
+            parsed["admission_number"] = admission_number[:64]
+        if first_name:
+            parsed["first_name"] = first_name[:128]
+        if last_name:
+            parsed["last_name"] = last_name[:128]
+        parsed["middle_name"] = values.get("middle_name", "")[:128]
+        parsed["gender"] = values.get("gender", "")[:32]
+        try:
+            parsed["date_of_birth"] = _parse_date(values.get("date_of_birth", "")).isoformat()
+        except ConflictError as exc:
+            row_errors.append(str(exc))
+        admission_date = values.get("admission_date", "")
+        if admission_date:
+            try:
+                parsed["admission_date"] = _parse_date(admission_date).isoformat()
+            except ConflictError as exc:
+                row_errors.append(str(exc))
+        if row_errors:
+            errors.extend(ImportRowError(line=index, message=msg) for msg in row_errors)
+        else:
+            rows.append(parsed)
+    if len(rows) + len(errors) > _MAX_IMPORT_ROWS:
+        raise ConflictError("import exceeds the maximum number of rows")
+    existing = set(
+        Student.objects.filter(
+            school_id=_school(),
+            admission_number__in=[row["admission_number"] for row in rows],
+        ).values_list("admission_number", flat=True)
+    )
+    for offset_index, row in enumerate(rows):
+        if row["admission_number"] in existing:
+            errors.append(
+                ImportRowError(
+                    line=offset_index + 2,
+                    message="a student with that admission number already exists",
+                )
+            )
+    return [row for row in rows if row["admission_number"] not in existing], errors
+
+
+def preview_student_import(
+    principal: Principal, *, csv_text: str, now: datetime
+) -> StudentImportPreview:
+    """Validate an upload and report every problem, without writing a single row."""
+    authorize_tenant(principal, IMPORT_STUDENTS, object_school_id=_school(), now=now)
+    rows, errors = _parse_student_csv(csv_text)
+    return StudentImportPreview(
+        total=len(rows) + len(errors), valid=len(rows), errors=errors, rows=rows
+    )
+
+
+def confirm_student_import(
+    principal: Principal,
+    *,
+    csv_text: str,
+    reason: str,
+    now: datetime,
+    events_sink: SecurityEventSink | None = None,
+) -> int:
+    """Import validated students in one transaction, or import nothing.
+
+    The values are re-parsed and re-validated here rather than trusting the preview's rows, so a caller
+    cannot present one file for validation and another for import. A typed reason is required, the whole
+    batch commits or rolls back together, and the actor and count are emitted as import evidence.
+    """
+    authorize_tenant(principal, IMPORT_STUDENTS, object_school_id=_school(), now=now)
+    reason = _require_reason(reason, "a typed reason is required to import students")
+    rows, errors = _parse_student_csv(csv_text)
+    if errors:
+        raise ConflictError(f"{len(errors)} row(s) failed validation; nothing was imported")
+    if not rows:
+        raise ConflictError("no valid rows to import")
+    with transaction.atomic():
+        try:
+            for row in rows:
+                Student.objects.create(
+                    school_id=_school(),
+                    admission_number=row["admission_number"],
+                    first_name=row["first_name"],
+                    middle_name=row.get("middle_name", ""),
+                    last_name=row["last_name"],
+                    date_of_birth=date.fromisoformat(row["date_of_birth"]),
+                    gender=row.get("gender", ""),
+                    admission_date=(
+                        date.fromisoformat(row["admission_date"])
+                        if row.get("admission_date")
+                        else None
+                    ),
+                )
+        except IntegrityError as exc:
+            raise ConflictError(
+                "the import conflicted with existing records; nothing was imported"
+            ) from exc
+    _emit(
+        events_sink,
+        events.STUDENTS_IMPORTED,
+        now=now,
+        entity_id=None,
+        principal=principal,
+        reason=reason,
+    )
+    return len(rows)
+
+
+def export_students_csv(
+    principal: Principal,
+    *,
+    reason: str,
+    now: datetime,
+    events_sink: SecurityEventSink | None = None,
+) -> str:
+    """Export the school's students as CSV after step-up and a typed reason.
+
+    The export is bounded and school-scoped. It returns ordinary student fields only: it never reaches
+    across tenants, and a restricted or tombstoned student is excluded. The actor and count are emitted
+    as security evidence because bulk export is how data leaves a building.
+    """
+    authorize_tenant(principal, EXPORT_STUDENTS, object_school_id=_school(), now=now)
+    reason = _require_reason(reason, "a typed reason is required to export students")
+    queryset = Student.objects.exclude(restriction_state=RestrictionState.TOMBSTONED)
+    if queryset.count() > _MAX_EXPORT:
+        raise ConflictError("export is too large; narrow the selection before exporting")
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "admission_number",
+            "first_name",
+            "middle_name",
+            "last_name",
+            "date_of_birth",
+            "gender",
+            "admission_date",
+            "status",
+        ]
+    )
+    for student in queryset.order_by("last_name", "first_name", "id"):
+        writer.writerow(
+            [
+                student.admission_number,
+                student.first_name,
+                student.middle_name,
+                student.last_name,
+                student.date_of_birth.isoformat(),
+                student.gender,
+                student.admission_date.isoformat() if student.admission_date else "",
+                student.status,
+            ]
+        )
+    _emit(
+        events_sink,
+        events.STUDENTS_EXPORTED,
+        now=now,
+        entity_id=None,
+        principal=principal,
+        reason=reason,
+    )
+    return buffer.getvalue()

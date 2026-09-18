@@ -6,6 +6,7 @@ import { renderNav, renderPermissions } from "./navigation.js";
 import { applySession, renderSessions } from "./sessions.js";
 import { initSecurityCard } from "./mfa.js";
 import { initAcademics } from "./academics.js";
+import { initPeople } from "./people.js";
 import { initUserMenu } from "./account-menu.js";
 /** Logout --------------------------------------------------------------------------------------- */
 export function initLogout(config, menu) {
@@ -72,6 +73,9 @@ export async function initShell(config) {
             // The screen reuses the permission set this call already resolved, so it never re-fetches the
             // session. Like the navigation, the gating it does is convenience; the API is authoritative.
             initAcademics(config, context.permissions);
+        }
+        if (document.querySelector("[data-people]") !== null) {
+            initPeople(config, context.permissions);
         }
     }
     catch {

@@ -138,8 +138,10 @@ def _seed_staff(conn: psycopg.Connection, school_id: object) -> object:
         cursor.execute(
             "INSERT INTO staff_profile "
             "(id, school_id, user_id, person_type, first_name, last_name, department_id, "
-            "employment_status, restriction_state) "
-            "VALUES (%s, %s, %s, 'staff', 'Staff', 'Member', NULL, 'active', 'active')",
+            "job_title, category, employee_number, personal_phone, employment_status, "
+            "restriction_state) "
+            "VALUES (%s, %s, %s, 'staff', 'Staff', 'Member', NULL, '', 'academic', '', '', "
+            "'active', 'active')",
             [staff_id, school_id, user_id],
         )
     return staff_id

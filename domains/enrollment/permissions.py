@@ -4,9 +4,11 @@ The canonical set is fixed by ``docs/security/PERMISSION-MATRIX.md`` section 5. 
 ``is_sensitive`` and ``[U]`` to ``requires_step_up``; ``[R]`` is reason-mandatory and is enforced in
 ``services.py`` because it is a property of the payload rather than of the authority.
 
-This module declares only the codenames PROMPT 9's minimum People foundation needs. The broader Student,
-Guardian and Staff product (admissions, health, documents, import/export, parent portal) belongs to
-PROMPT 10 and its codenames are not invented here.
+PROMPT 9 declares the minimum People and Enrollment foundation its academic shell needs. PROMPT 10
+adds the production-grade People codenames - guardian profile contact data, the staff directory and
+employment record, sensitive staff fields, people import and People documents - declared in
+``PERMISSION-MATRIX.md`` section 5.1 and registered on top of the Prompt 9 rows here. No existing
+codename is redefined.
 
 The ``student`` scope on ``view_student_profile`` is the authority behind PRM-019 and SEC-002: a guardian
 reaches a child only through an active ``GuardianRelationship``, and a student only their own record.
@@ -97,5 +99,71 @@ ENROLLMENT_PERMISSIONS: tuple[PermissionSpec, ...] = (
         domain="enrollment",
         scope_kind="none",
         description="Read the list of students who have left or graduated",
+    ),
+    # PROMPT 10 People management. Declared here because the People records live in this domain; the
+    # ``staff.*`` and ``documents.*`` codenames carry their own domain label for the same registry.
+    PermissionSpec(
+        "enrollment.view_guardian_profile",
+        domain="enrollment",
+        scope_kind="none",
+        is_sensitive=True,
+        requires_step_up=True,
+        step_up_max_age=STEP_UP_MAX_AGE,
+        description=(
+            "Read a guardian profile including their contact data (CONFIDENTIAL, ASSUME-BREACH.md "
+            "section 10)"
+        ),
+    ),
+    _step_up(
+        "enrollment.manage_guardian_profile",
+        scope_kind="none",
+        description="Create or change a guardian profile and contact data",
+    ),
+    _step_up(
+        "enrollment.import_students",
+        scope_kind="none",
+        sensitive=True,
+        description="Import student and guardian records through a validated, previewed batch",
+    ),
+    _step_up(
+        "enrollment.export_students",
+        scope_kind="none",
+        sensitive=True,
+        reason_required=True,
+        description=(
+            "Export People records; MFA, step-up and a typed reason because bulk export is how a "
+            "breach leaves a building"
+        ),
+    ),
+    PermissionSpec(
+        "staff.view_directory",
+        domain="staff",
+        scope_kind="none",
+        description="Read the school's staff directory of employment records",
+    ),
+    _step_up(
+        "staff.manage_profile",
+        scope_kind="none",
+        description="Create or change a staff employment record",
+    ),
+    PermissionSpec(
+        "staff.view_sensitive_profile",
+        domain="staff",
+        scope_kind="none",
+        is_sensitive=True,
+        description="Read the sensitive fields of a staff employment record",
+    ),
+    PermissionSpec(
+        "documents.view_person_document",
+        domain="documents",
+        scope_kind="none",
+        description="Read a person document's metadata and a short-lived reference",
+    ),
+    _step_up(
+        "documents.manage_person_document",
+        scope_kind="none",
+        sensitive=True,
+        reason_required=True,
+        description="Attach or revoke a document held against a person",
     ),
 )

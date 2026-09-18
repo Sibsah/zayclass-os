@@ -164,6 +164,40 @@ enrollment controls that ship with the academic configuration shell are reachabl
 role-management system exists. This is not a global restatement of `O`, grants no future `O` codename
 automatically, and touches no other enrollment codename. See PD-058.
 
+## 5.1 People — students, guardians and staff (Prompt 10)
+
+Prompt 10 delivers production-grade Student, Guardian and Staff management. The codenames below were not
+present when the matrix was first written; they are declared here as the canonical People permission
+surface and follow the PD-058 additive-owner-grant pattern (now PD-059). The reservation of `hr.*`,
+`admissions.*` and `pickup.*` for later modules is untouched: foundational StaffProfile/directory
+management belongs to a canonical `staff.*` namespace, not to `hr.*`, and `hr.*` remains reserved for
+genuine HR workflows. `enrollment.manage_guardian_relationship` already exists in section 5 and is
+unchanged; it remains the distinct, stronger authority for linking, unlinking or ending a relationship,
+and `enrollment.manage_guardian_profile` never implies it. Person-document authority uses the already
+established `documents` module namespace (`docs/architecture/01-MODULE-BOUNDARIES.md`). No codename here grants
+access to exam-question files, safeguarding evidence, health records, finance documents, private staff
+queries or platform/control-plane data.
+
+| Permission | Scope | OWN | DIR | PRI | VP | ADM | HOD | TCH | BUR | HR | NAS | CON | PAR | STU |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `enrollment.view_guardian_profile` **[M][U]** | student | Y | O | Y | Y | Y | S | S | O | | | C | S | S |
+| `enrollment.manage_guardian_profile` **[U]** | none | O | | O | | Y | | | | | | | | |
+| `enrollment.import_students` **[M][U][R]** | none | O | | | | Y | | | | | | | | |
+| `enrollment.export_students` **[M][U][R]** | none | O | O | O | | O | | | O | O | | | | |
+| `staff.view_directory` | none | Y | Y | Y | Y | Y | S | | | Y | O | C | | |
+| `staff.manage_profile` **[U]** | department | O | | | | Y | | | | Y | | | | |
+| `staff.view_sensitive_profile` **[M]** | none | | | | | | | | | Y | | | | |
+| `documents.view_person_document` | none | Y | O | Y | Y | Y | S | | O | Y | | C | | |
+| `documents.manage_person_document` **[M][U][R]** | none | O | | Y | | Y | | | | O | | | | |
+
+`enrollment.view_guardian_profile` reaches a guardian's own record only for the guardian themselves, and a
+staff principal otherwise; that object check is `policies.require_guardian_access`, the same family as
+`enrollment.view_student_profile` (section 5). `staff.view_sensitive_profile` is the only codename that
+reads the sensitive subset of a `STAFF_PROFILE`; it is deliberately not held by `ADM` and does not extend
+to any restricted category. Every export and bulk import is MFA, step-up, reason-bound and audited
+(section 12). Prompt 10 ships no role-administration surface, so only the additive Owner grant below is
+reachable in the delivered configuration.
+
 ## 6. Assessment and results
 
 The highest-integrity area in the product (RESULT SECURITY, RESULT INTEGRITY).

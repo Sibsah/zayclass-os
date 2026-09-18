@@ -135,7 +135,7 @@ list is a resource the parameterized pair will not cover.
 |---|---|
 | organization | School, campus, SchoolBrand, OwnerInvitation, OwnerBootstrapSession, OwnerEmailVerification |
 | academics | session, term, department, class, arm, Subject, class-subject, teacher assignment |
-| enrollment | Student, enrollment, guardian, guardian relationship, promotion record, staff |
+| enrollment | Student, enrollment, guardian, guardian relationship, promotion record, staff, person document |
 | assessment | Assessment, grading scale, assessment scheme, score, score batch |
 | results | Result, result version, publication, amendment, broadsheet |
 | attendance | Attendance record, correction |
