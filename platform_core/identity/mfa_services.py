@@ -94,8 +94,13 @@ def _account_label(owner: User | PlatformPrincipal) -> str:
     return str(owner.email)
 
 
-def _otpauth_uri(*, secret: str, account: str, issuer: str) -> str:
-    """Build an RFC 6238 provisioning URI. ``issuer`` comes from branding, never a kernel literal."""
+def totp_otpauth_uri(*, secret: str, account: str, issuer: str) -> str:
+    """Build an RFC 6238 provisioning URI. ``issuer`` comes from branding, never a kernel literal.
+
+    Public because the operator bootstrap ceremony (``platform_bootstrap.py``) renders the same URI
+    before any session or owner record exists, and one URI builder is what keeps the two flows (browser
+    enrollment and local ceremony) from drifting apart.
+    """
     label = quote(f"{issuer}:{account}", safe="")
     params = urlencode(
         {
@@ -145,7 +150,7 @@ def initiate_totp_enrollment(
         ).save()
     return EnrollmentMaterial(
         secret=secret,
-        otpauth_uri=_otpauth_uri(secret=secret, account=_account_label(owner), issuer=issuer),
+        otpauth_uri=totp_otpauth_uri(secret=secret, account=_account_label(owner), issuer=issuer),
     )
 
 

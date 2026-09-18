@@ -111,8 +111,11 @@ def _subscription(
     plan: Plan,
     licensed_quantity: int = 10,
     requires_prepayment: bool = True,
+    actors: list[PlatformPrincipal] | None = None,
 ) -> Subscription:
-    principal, _ = _platform_actor(PROVISION)
+    principal, actor = _platform_actor(PROVISION)
+    if actors is not None:
+        actors.append(actor)
     return services.create_subscription(
         principal,
         school_id=school.id,
@@ -123,8 +126,16 @@ def _subscription(
     )
 
 
-def _record(subscription: Subscription, *, amount: int, reference: str) -> SaaSPayment:
-    principal, _ = _platform_actor(RECORD)
+def _record(
+    subscription: Subscription,
+    *,
+    amount: int,
+    reference: str,
+    actors: list[PlatformPrincipal] | None = None,
+) -> SaaSPayment:
+    principal, actor = _platform_actor(RECORD)
+    if actors is not None:
+        actors.append(actor)
     return services.record_payment(
         principal,
         subscription_id=subscription.id,
@@ -774,23 +785,31 @@ def _committed_plan() -> Plan:
     )
 
 
-def _committed_subscription(slug: str) -> tuple[School, Plan, Subscription, SaaSPayment]:
+def _committed_subscription(
+    slug: str,
+) -> tuple[School, Plan, Subscription, SaaSPayment, list[PlatformPrincipal]]:
     """Commit a per-student subscription and an unverified payment so a second connection can see it.
 
     A concurrency case drives the real service from two threads, each with its own connection, so the
-    rows must be committed. The caller removes them in ``finally``.
+    rows must be committed. The caller removes them in ``finally``, together with the control-plane
+    actors this committed work created (``_subscription`` and ``_record`` mint their own principals),
+    so the shared control plane is left exactly as it was found.
     """
+    actors: list[PlatformPrincipal] = []
     school = School.objects.create(
         name=f"School {slug}",
         slug=f"conc-{slug}-{uuid4().hex[:8]}",
         status=School.Status.ACTIVE,
     )
     plan = _committed_plan()
-    subscription = _subscription(school=school, plan=plan, licensed_quantity=10)
+    subscription = _subscription(school=school, plan=plan, licensed_quantity=10, actors=actors)
     payment = _record(
-        subscription, amount=_UNIT_PRICE * 10, reference=f"bank-{slug}-{uuid4().hex[:8]}"
+        subscription,
+        amount=_UNIT_PRICE * 10,
+        reference=f"bank-{slug}-{uuid4().hex[:8]}",
+        actors=actors,
     )
-    return school, plan, subscription, payment
+    return school, plan, subscription, payment, actors
 
 
 def _remove_committed(school: School, plan: Plan, subscription: Subscription) -> None:
@@ -803,10 +822,22 @@ def _remove_committed(school: School, plan: Plan, subscription: Subscription) ->
     School.objects.filter(id=school.id).delete()
 
 
+def _remove_platform_actors(actors: list[PlatformPrincipal]) -> None:
+    """Delete the control-plane actors a committing concurrency case created.
+
+    These cases must commit so a second connection can see their rows, and they therefore leave the
+    test database behind. The platform plane is control-plane state other suites treat as disposable
+    (``tests/security`` bootstraps only against an uninitialised control plane), so a committing case
+    owns its actors and removes them, exactly as it removes its committed subscription.
+    """
+    if actors:
+        PlatformPrincipal.objects.filter(id__in=[actor.id for actor in actors]).delete()
+
+
 def test_two_concurrent_verifications_cannot_double_credit() -> None:
     """PD-052: the money guard is a row lock, not a hope. Two threads verify one payment; exactly one
     billed period exists and the invoice is paid once."""
-    school, plan, subscription, payment = _committed_subscription("verify-race")
+    school, plan, subscription, payment, actors = _committed_subscription("verify-race")
     barrier = threading.Barrier(2)
     results: list[SaaSPayment] = []
     errors: list[BaseException] = []
@@ -814,7 +845,8 @@ def test_two_concurrent_verifications_cannot_double_credit() -> None:
     def attempt() -> None:
         close_old_connections()
         try:
-            principal, _ = _platform_actor(VERIFY)
+            principal, actor = _platform_actor(VERIFY)
+            actors.append(actor)
             barrier.wait(timeout=10)
             results.append(services.verify_payment(principal, payment_id=payment.id, now=NOW))
         except BaseException as exc:
@@ -836,15 +868,18 @@ def test_two_concurrent_verifications_cannot_double_credit() -> None:
         assert invoice.status == SaaSInvoice.Status.PAID
     finally:
         _remove_committed(school, plan, subscription)
+        _remove_platform_actors(actors)
 
 
 def test_two_concurrent_redemptions_cannot_both_succeed() -> None:
     """The code is single-use under a real race: one thread redeems, the other sees the committed
     ``redeemed`` state and fails with the same generic error as every invalid code."""
-    school, plan, subscription, payment = _committed_subscription("redeem-race")
-    verifier, _ = _platform_actor(VERIFY)
+    school, plan, subscription, payment, actors = _committed_subscription("redeem-race")
+    verifier, verifier_actor = _platform_actor(VERIFY)
+    actors.append(verifier_actor)
     services.verify_payment(verifier, payment_id=payment.id, now=NOW)
-    officer, _ = _platform_actor(PROVISION)
+    officer, officer_actor = _platform_actor(PROVISION)
+    actors.append(officer_actor)
     plaintext, row = services.generate_activation_code(
         officer, subscription_id=subscription.id, now=NOW
     )
@@ -881,3 +916,4 @@ def test_two_concurrent_redemptions_cannot_both_succeed() -> None:
         assert row.status == SubscriptionActivationCode.Status.REDEEMED
     finally:
         _remove_committed(school, plan, subscription)
+        _remove_platform_actors(actors)

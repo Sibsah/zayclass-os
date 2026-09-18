@@ -109,6 +109,13 @@
       "detect": "file",
       "path": "platform_core/identity/owner_bootstrap.py"
     },
+    "identity.platform_bootstrap": {
+      "detect": "symbol",
+      "path": "platform_core/identity/platform_bootstrap.py",
+      "symbols": [
+        "establish_initial_platform_owner"
+      ]
+    },
     "authorization.scope": {
       "detect": "file",
       "path": "platform_core/authorization/scope.py"
@@ -1506,6 +1513,15 @@
         "identity.owner_bootstrap"
       ],
       "evidence": "tests/authorization"
+    },
+    {
+      "ids": [
+        "SEC-068"
+      ],
+      "when": [
+        "identity.platform_bootstrap"
+      ],
+      "evidence": "tests/security"
     }
   ]
 }

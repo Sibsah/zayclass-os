@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-Status: **All twenty-five ADRs are Accepted.** ADR-0001 to ADR-0015 were Accepted on 2026-09-03 at
+Status: **All twenty-six ADRs are Accepted.** ADR-0001 to ADR-0015 were Accepted on 2026-09-03 at
 Architecture Phase sign-off (`../architecture/14-ACCEPTANCE-CRITERIA.md` §7). ADR-0016 to ADR-0022 were
 already Accepted, because they implement recorded product decisions PD-031 to PD-037 and did not depend on
 the phase gate. ADR-0023 is **Accepted** as explicit founder sign-off (2026-09-12) on the initial-owner
@@ -10,6 +10,10 @@ ceiling and owner-governance decision that implements PD-057; it amends ADR-0013
 reaffirms ADR-0013 and ADR-0023. ADR-0025 is **Accepted** as explicit founder sign-off (2026-09-15) on the
 owner-invitation bootstrap context that runs ADR-0023 §1 event 2 before any `SCHOOL_MEMBERSHIP` exists; it
 clarifies ADR-0023 and amends neither ADR-0023, ADR-0013 nor ADR-0016.
+
+ADR-0026 is **Accepted** as explicit founder sign-off (2026-09-18) on the operator-only local bootstrap
+of the first platform principal and its Platform Owner authority; it reaffirms ADR-0013, ADR-0016 and
+ADR-0023 and amends none of them.
 
 Accepted means binding: an implementation that contradicts one of these is wrong, and the remedy is a new
 superseding ADR rather than a divergent module. What sign-off did *not* do is make anything operational.
@@ -54,6 +58,7 @@ The spec requires this artifact: "Produce ADRs" (DEVELOPMENT RULE, item 3).
 | ADR-0023 | Initial school owner provisioning and invitation trust bootstrap | Accepted (founder sign-off 2026-09-12) |
 | ADR-0024 | Role-delegation ceiling and owner governance | Accepted (founder sign-off 2026-09-15); amends ADR-0013 |
 | ADR-0025 | Owner-invitation bootstrap context for the pre-membership first owner | Accepted (founder sign-off 2026-09-15); clarifies ADR-0023 |
+| ADR-0026 | Operator-only local bootstrap of the first platform principal | Accepted (founder sign-off 2026-09-18) |
 
 ADR-0016 is Accepted, and the contradiction it once carried against `../database/ERD.md` is closed. The
 ADR required a separate platform principal type; the ERD had implemented a boolean discriminator, which
@@ -92,6 +97,7 @@ items those decisions answer are in `../architecture/13-CONTRADICTIONS-AND-ASSUM
 | Hosting capability as a launch gate | PD-037 | ADR-0022, gated by `../deployment/PRODUCTION-READINESS.md` |
 | Multiple owners, owner transfer, last-owner invariant, delegation ceiling | PD-057 | ADR-0024, amending ADR-0013 |
 | Pre-membership first-owner bootstrap surface (ADR-0023 §1 event 2) | Founder decision 2026-09-15 (D2); no PD number assigned | ADR-0025, clarifying ADR-0023 |
+| First control-plane principal root of trust (not an escalated item) | Founder decision 2026-09-18 (D3); no PD number assigned | ADR-0026, reaffirming ADR-0016 |
 
 Two conditions attached to those approvals remain open: C-01.1, a written retention schedule from
 legal/DPO authority, which holds audit pruning disabled until it exists; and C-02.1,

@@ -256,6 +256,31 @@ class RecoveryCode(models.Model):  # type: ignore[misc]
         ]
 
 
+class PlatformBootstrapState(models.Model):  # type: ignore[misc]
+    """A singleton marker that initial control-plane authority has been established (ADR-0026).
+
+    The row's absence is "the first platform principal bootstrap has never completed"; its presence,
+    with the fixed sentinel key, is permanent. Eligibility is therefore not "no ``PLATFORM_PRINCIPAL``
+    rows exist", a condition deleting a principal would re-satisfy. The fixed primary key makes the
+    database itself permit at most one row, so the singleton primary-key insert is what serialises
+    concurrent bootstrap attempts: exactly one can commit.
+
+    ``platform_principal`` records the initial principal but is ``SET_NULL`` so that deleting or
+    deactivating that principal never removes, and so never re-enables, the consumed marker.
+    """
+
+    INITIAL_AUTHORITY_KEY = "initial_platform_authority"
+
+    key = models.CharField(max_length=64, primary_key=True)
+    platform_principal = models.ForeignKey(
+        PlatformPrincipal, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    established_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "platform_bootstrap_state"
+
+
 class PasswordResetToken(models.Model):  # type: ignore[misc]
     """A single-use, expiring password reset token, stored only as a keyed hash.
 

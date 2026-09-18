@@ -179,7 +179,10 @@ Throttle counters live in Redis with tenant-prefixed keys.
 - Optional IP allow-listing for platform authentication, configurable per deployment.
 - Shorter session lifetimes and lower step-up age thresholds.
 - No self-service registration; platform principals are provisioned by an existing platform
-  administrator, and the action is audited.
+  administrator, and the action is audited. The *first* platform principal is the one case an
+  existing administrator cannot perform, so it is established by the operator-only local bootstrap
+  command described in `../decisions/ADR-0026-first-platform-principal-bootstrap.md`: run on the
+  application host, never over HTTP, once, and permanently consumed afterwards.
 - Impersonation requires a live support grant and is visibly indicated in the tenant UI while
   active (PLATFORM SUPPORT).
 

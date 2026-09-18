@@ -106,8 +106,17 @@ school name alongside the platform brand. Delete the row when you are finished i
   failure message.
 
 Signing in for the MFA screens needs an account and a session in the local database. There is no
-seed account and none is provided here; create one through the tenancy and identity services if you
-want to exercise those flows end to end.
+seed account and none is provided here.
+
+The control plane now has one supported, operator-only local route from empty to usable:
+`python3 manage.py bootstrap_platform_owner`, run on the application host or container shell as
+recorded in `docs/decisions/ADR-0026-first-platform-principal-bootstrap.md`. It establishes the first
+`PLATFORM_PRINCIPAL`, its confirmed TOTP factor and its Platform Owner authority, once, and refuses
+afterwards. Run it locally, not over the network, and enrol the displayed one-time secret in an
+authenticator when prompted; the secret is shown once and is never stored in plaintext. After it
+succeeds you can exercise the platform sign-in and MFA screens, and provision further accounts
+through the tenancy and identity services. Tenant accounts still have no seed and must be created
+through those services.
 
 ## 8. What is intentionally not implemented
 
