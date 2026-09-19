@@ -22,6 +22,25 @@
 
     <div id="zc-onboarding-alert" class="zc-alert zc-alert--error" role="alert" hidden></div>
 
+    <section class="zc-card" data-stepup-panel aria-labelledby="zc-stepup-heading" hidden>
+      <h2 id="zc-stepup-heading" class="zc-card__title">Confirm it's you</h2>
+      <p class="zc-muted">
+        Changing your school's setup needs a fresh confirmation. Enter the current code from your
+        authenticator app to continue.
+      </p>
+      <div class="zc-form">
+        <div class="zc-field">
+          <label class="zc-label" for="zc-stepup-code">Current authentication code</label>
+          <input class="zc-input" id="zc-stepup-code" type="text" inputmode="numeric"
+                 autocomplete="one-time-code" pattern="[0-9 ]*">
+        </div>
+        <button class="zc-button zc-button--quiet" type="button" data-stepup-cancel>Cancel</button>
+        <button class="zc-button zc-button--primary" type="button" data-stepup-submit>
+          Confirm and continue
+        </button>
+      </div>
+    </section>
+
     <nav class="zc-onboarding__nav" aria-label="Setup steps">
       <ol class="zc-steps">
         <li class="zc-steps__item" data-step-indicator="activate">

@@ -130,8 +130,13 @@ def test_the_onboarding_shell_names_the_organization_endpoints_and_steps() -> No
     assert payload["academicsTermsUrl"] == "/api/v1/academics/terms"
     assert payload["academicsClassesUrl"] == "/api/v1/academics/classes"
     assert payload["academicsSubjectsUrl"] == "/api/v1/academics/subjects"
+    assert payload["stepUpUrl"] == "/api/v1/auth/step-up"
     assert payload["loginPath"] == "/login"
     assert "data-onboarding" in body
+    assert "data-stepup-panel" in body
+    assert 'id="zc-stepup-code"' in body
+    assert "data-stepup-submit" in body
+    assert "data-stepup-cancel" in body
     for step in ("activate", "identity", "appearance", "academics", "review", "finish"):
         assert f'data-step="{step}"' in body
         assert f'data-step-indicator="{step}"' in body

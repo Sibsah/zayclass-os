@@ -348,6 +348,7 @@ def tenant_onboarding(request: HttpRequest) -> HttpResponse:
             "academicsTermsUrl": TENANT_ACADEMICS_TERMS,
             "academicsClassesUrl": TENANT_ACADEMICS_CLASSES,
             "academicsSubjectsUrl": TENANT_ACADEMICS_SUBJECTS,
+            "stepUpUrl": TENANT_STEP_UP,
             "loginPath": "/login",
             "shellPath": "/app/",
         }

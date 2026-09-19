@@ -39,14 +39,25 @@ test("the request body carries the code and the input is cleared the moment it r
 });
 
 test("the wizard calls the committed organization endpoints and never sends a logo key", () => {
-  assert.match(controllerCode, /apiFetch\(activationUrl,\s*\{\s*method:\s*"POST"/);
-  assert.match(controllerCode, /apiFetch\(profileUrl,\s*\{\s*method:\s*"PATCH"/);
-  assert.match(controllerCode, /apiFetch\(brandingUrl,\s*\{\s*method:\s*"PUT"/);
-  assert.match(controllerCode, /apiFetch\(completeUrl,\s*\{\s*method:\s*"POST"/);
+  assert.match(controllerCode, /sensitiveFetch\(activationUrl,\s*\{\s*method:\s*"POST"/);
+  assert.match(controllerCode, /sensitiveFetch\(profileUrl,\s*\{\s*method:\s*"PATCH"/);
+  assert.match(controllerCode, /sensitiveFetch\(brandingUrl,\s*\{\s*method:\s*"PUT"/);
+  assert.match(controllerCode, /sensitiveFetch\(completeUrl,\s*\{\s*method:\s*"POST"/);
   // The logo travels only as a multipart field to the dedicated upload route: never a JSON body field,
   // never a storage key and never a query parameter, so the client cannot name an object.
   assert.match(controllerCode, /method:\s*"POST",\s*formData:\s*form/);
   assert.equal(controllerCode.includes("logo_key"), false);
+});
+
+test("a sensitive save confirms a current code before it retries, never weakening the step-up", () => {
+  // Every configuration write runs through the wrapper, which prompts for a fresh code on the server's
+  // 403 and retries once. The prompt posts to the committed step-up route; the API still authorizes.
+  assert.match(controllerCode, /async function sensitiveFetch/);
+  assert.match(controllerCode, /await requestStepUp\(\)/);
+  assert.match(controllerCode, /apiFetch\(stepUpUrl,\s*\{\s*method:\s*"POST"/);
+  assert.match(template, /data-stepup-panel/);
+  assert.match(template, /id="zc-stepup-code"/);
+  assert.match(template, /data-stepup-submit/);
 });
 
 test("no authorization decision is made from a permission codename or a role name", () => {

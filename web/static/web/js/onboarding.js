@@ -20,7 +20,7 @@
  */
 import { clearAlert, clearChildren, setAlert } from "./dom.js";
 import { apiFetch } from "./http.js";
-import { onboardingFailureMessage } from "./errors.js";
+import { errorCode, onboardingFailureMessage, securityFailureMessage } from "./errors.js";
 import { readActivationCode } from "./activation-code.js";
 import { channelsFromInputs, fromCanonicalColour, toCanonicalColour, } from "./colour.js";
 import { ONBOARDING_STEPS, brandContrastWarning, brandDraftFromApi, brandPayload, emptyBrandDraft, emptyProfileDraft, formatAddress, isOnboardingStep, profileDraftFromApi, profilePayload, stepFromActivationState, stepIndex, validateProfile, } from "./onboarding-model.js";
@@ -101,6 +101,11 @@ export function initOnboarding(config) {
     const logoPreview = root.querySelector("[data-logo-preview]");
     const logoRemove = root.querySelector("[data-logo-remove]");
     const logoStatus = root.querySelector("[data-logo-status]");
+    const stepUpUrl = config.stepUpUrl;
+    const stepUpPanel = root.querySelector("[data-stepup-panel]");
+    const stepUpCode = root.querySelector("#zc-stepup-code");
+    const stepUpSubmit = root.querySelector("[data-stepup-submit]");
+    const stepUpCancel = root.querySelector("[data-stepup-cancel]");
     const sections = new Map();
     for (const definition of ONBOARDING_STEPS) {
         const section = root.querySelector('[data-step="' + definition.key + '"]');
@@ -135,6 +140,90 @@ export function initOnboarding(config) {
     let subjects = [];
     function sessionExpired() {
         window.location.assign(config.loginPath ?? "/login");
+    }
+    // Step-up ----------------------------------------------------------------------------------------
+    //
+    // Every write in this wizard changes school configuration, and the permission matrix marks those
+    // operations [U]: a current authenticator code must confirm them. Sign-in is not step-up, so the
+    // first sensitive save is denied until the code is confirmed here, and the server's uniform denial
+    // gives no reason to branch on. The panel is the confirmation the wizard was missing; the API still
+    // decides every permission and lifecycle rule on its own.
+    let resolveStepUp = null;
+    function settleStepUp(confirmed) {
+        if (resolveStepUp !== null) {
+            const resolve = resolveStepUp;
+            resolveStepUp = null;
+            resolve(confirmed);
+        }
+    }
+    function requestStepUp() {
+        if (stepUpPanel === null || stepUpCode === null || typeof stepUpUrl !== "string") {
+            return Promise.resolve(false);
+        }
+        stepUpPanel.hidden = false;
+        stepUpCode.value = "";
+        stepUpCode.focus();
+        return new Promise((resolve) => {
+            resolveStepUp = resolve;
+        });
+    }
+    /** Run a sensitive write, confirming a current code once if the server demands fresh auth. */
+    async function sensitiveFetch(url, options = {}) {
+        const first = await apiFetch(url, options);
+        if (first.status !== 403 || typeof stepUpUrl !== "string") {
+            return first;
+        }
+        if (!(await requestStepUp())) {
+            return first;
+        }
+        return apiFetch(url, options);
+    }
+    if (stepUpSubmit !== null && typeof stepUpUrl === "string") {
+        stepUpSubmit.addEventListener("click", () => {
+            void (async () => {
+                const code = stepUpCode === null ? "" : stepUpCode.value.trim();
+                if (code === "") {
+                    setAlert(alertBox, "Enter the current code from your authenticator app.", "error");
+                    stepUpCode?.focus();
+                    return;
+                }
+                setBusy(stepUpSubmit, true, "Confirm and continue");
+                try {
+                    const result = await apiFetch(stepUpUrl, { method: "POST", body: { code } });
+                    if (result.ok) {
+                        if (stepUpCode !== null) {
+                            stepUpCode.value = "";
+                        }
+                        if (stepUpPanel !== null) {
+                            stepUpPanel.hidden = true;
+                        }
+                        clearAlert(alertBox);
+                        settleStepUp(true);
+                        return;
+                    }
+                    if (result.status === 401 || result.status === 404) {
+                        sessionExpired();
+                        return;
+                    }
+                    setAlert(alertBox, securityFailureMessage(result.status, errorCode(result.data), "That code was not accepted."), "error");
+                }
+                catch {
+                    setAlert(alertBox, "The server could not be reached. Check your connection and try again.", "error");
+                }
+                finally {
+                    setBusy(stepUpSubmit, false, "Confirm and continue");
+                }
+            })();
+        });
+    }
+    if (stepUpCancel !== null) {
+        stepUpCancel.addEventListener("click", () => {
+            if (stepUpPanel !== null) {
+                stepUpPanel.hidden = true;
+            }
+            clearAlert(alertBox);
+            settleStepUp(false);
+        });
     }
     function renderPreview() {
         if (previewName !== null) {
@@ -405,7 +494,7 @@ export function initOnboarding(config) {
                 setBusy(submit, true, "Activate school");
                 const code = parsed.cleaned;
                 try {
-                    const result = await apiFetch(activationUrl, { method: "POST", body: { code } });
+                    const result = await sensitiveFetch(activationUrl, { method: "POST", body: { code } });
                     // The plaintext is cleared as soon as the request returns, on success or failure, and the
                     // local never leaves this handler.
                     if (input !== null) {
@@ -466,7 +555,7 @@ export function initOnboarding(config) {
                 }
                 setBusy(submit, true, "Save and continue");
                 try {
-                    const result = await apiFetch(profileUrl, { method: "PATCH", body: profilePayload(draft) });
+                    const result = await sensitiveFetch(profileUrl, { method: "PATCH", body: profilePayload(draft) });
                     if (result.ok) {
                         if (result.data !== null && typeof result.data === "object") {
                             profile = profileDraftFromApi(result.data);
@@ -550,7 +639,7 @@ export function initOnboarding(config) {
                 const form = new FormData();
                 form.append("logo", file, file.name);
                 try {
-                    const result = await apiFetch(logoUploadUrl, { method: "POST", formData: form });
+                    const result = await sensitiveFetch(logoUploadUrl, { method: "POST", formData: form });
                     if (result.ok && result.data !== null && typeof result.data === "object") {
                         brand = brandDraftFromApi(result.data);
                         logoNonce += 1;
@@ -585,7 +674,7 @@ export function initOnboarding(config) {
                 setLogoStatus("Removing…");
                 logoRemove.disabled = true;
                 try {
-                    const result = await apiFetch(logoDeleteUrl, { method: "DELETE" });
+                    const result = await sensitiveFetch(logoDeleteUrl, { method: "DELETE" });
                     if (result.ok) {
                         brand.logoUrl = "";
                         logoNonce += 1;
@@ -634,7 +723,7 @@ export function initOnboarding(config) {
                 }
                 setBusy(submit, true, "Save and continue");
                 try {
-                    const result = await apiFetch(brandingUrl, { method: "PUT", body: brandPayload(brand) });
+                    const result = await sensitiveFetch(brandingUrl, { method: "PUT", body: brandPayload(brand) });
                     if (result.ok) {
                         if (result.data !== null && typeof result.data === "object") {
                             brand = brandDraftFromApi(result.data);
@@ -787,7 +876,7 @@ export function initOnboarding(config) {
     async function submitAcademics(url, body, button, idleLabel, form) {
         setBusy(button, true, idleLabel);
         try {
-            const result = await apiFetch(url, { method: "POST", body });
+            const result = await sensitiveFetch(url, { method: "POST", body });
             if (result.ok) {
                 form.reset();
                 await loadAcademics();
@@ -937,7 +1026,7 @@ export function initOnboarding(config) {
                 }
                 setBusy(finishButton, true, "Finish setup");
                 try {
-                    const result = await apiFetch(completeUrl, { method: "POST" });
+                    const result = await sensitiveFetch(completeUrl, { method: "POST" });
                     if (result.ok) {
                         revealDone();
                         return;
