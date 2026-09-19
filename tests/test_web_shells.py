@@ -125,11 +125,21 @@ def test_the_onboarding_shell_names_the_organization_endpoints_and_steps() -> No
     assert payload["profileUrl"] == "/api/v1/organization/profile"
     assert payload["brandingUrl"] == "/api/v1/organization/branding"
     assert payload["onboardingCompleteUrl"] == "/api/v1/organization/onboarding/complete"
+    assert payload["academicsOverviewUrl"] == "/api/v1/academics/overview"
+    assert payload["academicsSessionsUrl"] == "/api/v1/academics/sessions"
+    assert payload["academicsTermsUrl"] == "/api/v1/academics/terms"
+    assert payload["academicsClassesUrl"] == "/api/v1/academics/classes"
+    assert payload["academicsSubjectsUrl"] == "/api/v1/academics/subjects"
     assert payload["loginPath"] == "/login"
     assert "data-onboarding" in body
-    for step in ("activate", "information", "branding", "review", "finish"):
+    for step in ("activate", "identity", "appearance", "academics", "review", "finish"):
         assert f'data-step="{step}"' in body
         assert f'data-step-indicator="{step}"' in body
+
+
+def test_the_shell_bootstrap_names_the_dashboard_endpoint() -> None:
+    payload = _bootstrap(views.tenant_shell)
+    assert payload["dashboardUrl"] == "/api/v1/organization/dashboard"
 
 
 def test_the_onboarding_shell_never_exposes_internal_identity_or_the_slug() -> None:

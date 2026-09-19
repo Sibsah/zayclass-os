@@ -91,10 +91,11 @@ def seed_two_schools(connection: psycopg.Connection) -> TwoSchools:
             cursor.execute(
                 "INSERT INTO school "
                 "(id, name, slug, status, timezone, default_currency, custom_domain, "
-                "official_email, official_phone, official_website, address_line_1, address_line_2, "
+                "official_email, official_phone, official_website, mission_statement, "
+                "address_line_1, address_line_2, "
                 "address_locality, address_region, address_postal_code, address_country_code) "
                 "VALUES (%s, %s, %s, 'active', 'Africa/Lagos', 'NGN', '', "
-                "'', '', '', '', '', '', '', '', '')",
+                "'', '', '', '', '', '', '', '', '', '')",
                 [school_id, f"School {slug.upper()}", f"rls-{slug}-{school_id}"],
             )
         set_tenant(cursor, school_a)

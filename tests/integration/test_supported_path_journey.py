@@ -324,3 +324,19 @@ def test_supported_founder_journey(django_tx: None) -> None:
         response = get(tenant, "/api/v1/enrollment/enrollments", server_name=host)
         assert response.status_code == 200, response.content
         assert response.json()["enrollments"], "the listing was empty after a successful placement"
+
+        # --- the owner dashboard composes the bound-tenant reads into one summary ---
+        response = get(tenant, "/api/v1/organization/dashboard", server_name=host)
+        assert response.status_code == 200, response.content
+        dashboard = response.json()
+        assert dashboard["school"]["slug"] == slug
+        assert dashboard["current_session"]["name"] == "2026/2027"
+        assert dashboard["current_term"]["name"] == "First Term"
+        metrics = {item["key"]: item["value"] for item in dashboard["metrics"]}
+        assert metrics == {
+            "students": 1,
+            "staff": 1,
+            "guardians": 1,
+            "classes": 1,
+            "subjects": 1,
+        }

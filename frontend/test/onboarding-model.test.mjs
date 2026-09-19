@@ -33,18 +33,18 @@ function validProfile() {
 }
 
 test("the activation state decides where a returning school resumes", () => {
-  assert.equal(stepFromActivationState({ onboarding: true }), "information");
+  assert.equal(stepFromActivationState({ onboarding: true }), "identity");
   assert.equal(stepFromActivationState({ can_redeem: true }), "activate");
   assert.equal(stepFromActivationState({ active: true, onboarding: true }), "finish");
   assert.equal(stepFromActivationState({}), "activate");
 });
 
 test("the step helpers move within bounds and never step off either end", () => {
-  assert.equal(stepAfter("activate"), "information");
-  assert.equal(stepBefore("information"), "activate");
+  assert.equal(stepAfter("activate"), "identity");
+  assert.equal(stepBefore("identity"), "activate");
   assert.equal(stepBefore("activate"), "activate");
   assert.equal(stepAfter("finish"), "finish");
-  assert.equal(isOnboardingStep("branding"), true);
+  assert.equal(isOnboardingStep("appearance"), true);
   assert.equal(isOnboardingStep("unknown"), false);
 });
 
@@ -88,6 +88,7 @@ test("the review rows come from a fixed allow-list with no internal identity", (
   const labels = rows.map((row) => row.label);
   assert.deepEqual(labels, [
     "School name",
+    "Mission statement",
     "Official email",
     "Official phone",
     "Official website",

@@ -37,6 +37,7 @@ PROVISION = "platform.provision_tenant"
 COMPLETE = "organization.complete_onboarding"
 VIEW = "organization.view_school_profile"
 CONFIGURE = "organization.configure_school"
+MANAGE_BRANDING = "organization.manage_branding"
 
 
 def _subscription(school: School) -> tuple[Principal, Subscription]:
@@ -283,3 +284,34 @@ def test_changing_the_name_still_cannot_move_the_slug(django_tx: None) -> None:
         updated = services.configure_school(principal, now=NOW, name="Renamed Official")
     assert updated.name == "Renamed Official"
     assert updated.slug == slug
+
+
+def test_mission_and_motto_are_independent_optional_identity_fields(django_tx: None) -> None:
+    """Neither, motto only, mission only, or both are all valid combinations.
+
+    The mission lives on ``School`` and the motto on ``SchoolBrand``; setting or clearing one never
+    touches the other, and an empty mission clears it rather than storing whitespace.
+    """
+    school = make_school(f"identity-{uuid4().hex[:8]}")
+    principal = _activation_principal(school.id, (CONFIGURE, MANAGE_BRANDING))
+    with tenant_scope(school.id):
+        # Neither supplied: both are optional and default to the empty string.
+        assert School.objects.get(id=school.id).mission_statement == ""
+
+        # Motto only.
+        brand = services.manage_branding(principal, now=NOW, motto="  Learn and grow  ")
+        assert brand.motto == "Learn and grow"
+        assert School.objects.get(id=school.id).mission_statement == ""
+
+        # Mission only.
+        updated = services.configure_school(principal, now=NOW, mission_statement="  To serve  ")
+        assert updated.mission_statement == "To serve"
+        assert services.manage_branding(principal, now=NOW).motto == "Learn and grow"
+
+        # Both, then clearing the mission leaves the motto intact.
+        brand = services.manage_branding(principal, now=NOW, motto="Motto text")
+        updated = services.configure_school(principal, now=NOW, mission_statement="Mission text")
+        assert (updated.mission_statement, brand.motto) == ("Mission text", "Motto text")
+        cleared = services.configure_school(principal, now=NOW, mission_statement="   ")
+        assert cleared.mission_statement == ""
+        assert services.manage_branding(principal, now=NOW).motto == "Motto text"
