@@ -50,6 +50,7 @@ erDiagram
         string official_email
         string official_phone
         string official_website
+        string mission_statement "institutional mission; may be empty"
         string address_line_1
         string address_line_2 "nullable"
         string address_locality "city or town"
@@ -89,13 +90,17 @@ here so the model does not inherit the list's shape by accident.
 
 - **Institutional identity and contact** live on `SCHOOL`: the canonical school name (`SCHOOL.name`,
   which is both the official name and the ordinary display name), the official email, the official
-  phone, the official website, and the school's official school-level address. These are the school's
-  institutional contact data, not a person's, and not a credential.
+  phone, the official website, the mission statement and the school's official school-level address.
+  These are the school's institutional contact data, not a person's, and not a credential.
 - **Branding and presentation assets** are `SCHOOL_BRAND`: the logo, motto, and the primary and
   secondary colours. Branding does not carry the institutional contact fields, and contact fields are
   not moved into `SCHOOL_BRAND` for convenience. `SCHOOL_BRAND` is the presentation layer that
   onboarding configures; `SCHOOL` is the record the platform and other tenants' services identify the
   school by.
+
+The mission statement (`SCHOOL.mission_statement`, PD-060) is institutional identity and is distinct
+from the presentation motto (`SCHOOL_BRAND.motto`): either, both or neither may be supplied. Mission
+statement is not a colour choice, logo key, CSS or markup; it is plain text.
 
 There is one persisted school name. `SCHOOL.name` is the canonical official and display name, and no
 separate legal-name or trading-name field is defined, because no repository requirement establishes two

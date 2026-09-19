@@ -490,3 +490,43 @@ no `platform.*`, ownership-transfer, safeguarding, health, unrestricted HR or un
 finance/results/exam authority, and no future `O` codename is granted automatically. Prompt 10 ships no
 role-administration surface, so this is the minimum surface the Owner needs. Decided 2026-09-18,
 clarified 2026-09-18 to align the prose with the implementation the review confirmed.
+
+PD-060
+The founder-guided onboarding slice and the initial Owner dashboard introduce two product surfaces that
+need a recorded basis. First, a school's mission statement is institutional identity and lives on SCHOOL
+as `mission_statement`, beside the official contact and address fields, distinct from
+`SchoolBrand.motto`, which is presentation branding (ERD.md section 1). Either, both or neither may be
+supplied; like the contact fields, the optional value uses the empty string rather than a third null
+state, and an empty value clears it. A logo key is never accepted from this field: it holds plain text
+only, never a storage key, CSS or markup. Second, the initial Owner dashboard is a composed read that
+summarises already-implemented domains: the school profile and brand from the organization domain, the
+academics structure behind `academics.view_structure`, and the Students, Guardians and Staff counts from
+the enrollment domain behind the same read codenames the individual list services already require
+(`enrollment.view_student_list`, `enrollment.view_guardian_profile` and `staff.view_directory`, the last
+two also requiring the staff plane). Each metric is authorized independently and omitted when the caller
+lacks its codename, rather than refused or fabricated as zero, so one unavailable count cannot fail the
+others and a caller is never shown a number it could not read directly; a count that is genuinely zero is
+reported as zero. Every value comes from the bound tenant context produced by tenant resolution, so the
+dashboard exposes no cross-tenant aggregate and accepts no school id from the request. No new permission
+codenames are introduced by either surface, no role-name check is added, and academics configuration
+remains optional during onboarding. Decided 2026-09-19.
+
+PD-061
+Guided initial onboarding covers only the school's own starting academic structure: the current
+AcademicSession, its Terms/periods, Classes, optional Arms/Streams and Subjects. Departments, progression
+rules, Subject Offerings, teacher and class-teacher assignments, Students, Guardians, Staff, Results,
+Attendance and Finance are deliberately excluded from mandatory onboarding and stay manageable in their
+owning surfaces after onboarding, so onboarding is initial setup and never a freeze on later
+configuration. All configured concepts remain renameable, extendable and archivable later under the
+existing lifecycle rules, and no change rewrites historical Enrollment. "Add another School" means
+provisioning another genuine School tenant with an independent tenant boundary, branding, address,
+academics, People, permission set and entitlement, never a campus, a branch field, a copied address row
+or shared tenant data. A human identity may hold Owner standing in more than one School, but that standing
+is established only through the accepted provisioning and Owner-establishment trust model; authority is
+never copied automatically from an identity or email, and one School's Owner standing never confers
+`platform.provision_tenant` or any platform authority. Tenant-initiated creation of another School is not
+authorized in this slice, so no working "Add another School" control is presented; the workflow is
+recorded as future product work rather than implemented by a security bypass. Active-school switching
+likewise requires an authorized selection mechanism on the accepted session architecture, which does not
+exist yet; until it does, multi-School access is reached only through each School's own resolved host, and
+no browser-selected school id is ever trusted as authority. Decided 2026-09-19.
