@@ -1,7 +1,7 @@
 // @generated. Edit frontend/src/*.ts, not this compiled file under web/static/web/js.
 
 /**
- * The school onboarding wizard: Activate, School information, Branding, Review, Finish.
+ * The school onboarding wizard: Activate, School identity, Appearance, Academics, Review, Finish.
  *
  * It is progressive enhancement only. The server renders the frame and every field is functional
  * without this module; the module resolves the school's activation state from the API and moves between
@@ -20,7 +20,7 @@
  *     there, so a wrong or hostile file cannot reach storage from this page.
  */
 
-import { clearAlert, setAlert } from "./dom.js";
+import { clearAlert, clearChildren, setAlert } from "./dom.js";
 import { apiFetch } from "./http.js";
 import { onboardingFailureMessage } from "./errors.js";
 import { readActivationCode } from "./activation-code.js";
@@ -37,10 +37,10 @@ import {
   brandPayload,
   emptyBrandDraft,
   emptyProfileDraft,
+  formatAddress,
   isOnboardingStep,
   profileDraftFromApi,
   profilePayload,
-  profileReviewRows,
   stepFromActivationState,
   stepIndex,
   validateProfile,
@@ -61,6 +61,7 @@ interface ProfileField {
 
 const PROFILE_FIELDS: readonly ProfileField[] = [
   { key: "name", input: "name" },
+  { key: "mission", input: "mission_statement" },
   { key: "officialEmail", input: "official_email" },
   { key: "officialPhone", input: "official_phone" },
   { key: "officialWebsite", input: "official_website" },
@@ -78,6 +79,54 @@ interface ColourControls {
   green: HTMLInputElement | null;
   blue: HTMLInputElement | null;
   swatch: HTMLElement | null;
+}
+
+interface SessionOut {
+  id: string;
+  name: string;
+  starts_on: string;
+  ends_on: string;
+  is_current: boolean;
+}
+
+interface TermOut {
+  id: string;
+  name: string;
+  order_index: number;
+  starts_on: string;
+  ends_on: string;
+}
+
+interface ClassOut {
+  id: string;
+  name: string;
+  order_index: number;
+}
+
+interface ArmOut {
+  id: string;
+  class_id: string;
+  name: string;
+}
+
+interface SubjectOut {
+  id: string;
+  name: string;
+  code: string;
+}
+
+function asRecordArray(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? (value.filter((item) => item !== null && typeof item === "object") as Record<string, unknown>[]) : [];
+}
+
+function str(record: Record<string, unknown>, key: string): string {
+  const candidate = record[key];
+  return typeof candidate === "string" ? candidate : "";
+}
+
+function num(record: Record<string, unknown>, key: string): number {
+  const candidate = record[key];
+  return typeof candidate === "number" ? candidate : 0;
 }
 
 function inputByName(root: ParentNode, name: string): HTMLInputElement | null {
@@ -115,6 +164,11 @@ export function initOnboarding(config: BootstrapConfig): void {
   const brandingUrl = config.brandingUrl;
   const brandingLogoUrl = config.brandingLogoUrl;
   const completeUrl = config.onboardingCompleteUrl;
+  const academicsOverviewUrl = config.academicsOverviewUrl;
+  const academicsSessionsUrl = config.academicsSessionsUrl;
+  const academicsTermsUrl = config.academicsTermsUrl;
+  const academicsClassesUrl = config.academicsClassesUrl;
+  const academicsSubjectsUrl = config.academicsSubjectsUrl;
 
   const alertBox = document.getElementById("zc-onboarding-alert");
   const loading = root.querySelector<HTMLElement>("[data-onboarding-loading]");
@@ -161,6 +215,11 @@ export function initOnboarding(config: BootstrapConfig): void {
   let profile: ProfileDraft = emptyProfileDraft();
   let brand: BrandDraft = emptyBrandDraft();
   let logoNonce = 0;
+  let sessions: SessionOut[] = [];
+  let terms: TermOut[] = [];
+  let classes: ClassOut[] = [];
+  let arms: ArmOut[] = [];
+  let subjects: SubjectOut[] = [];
 
   function sessionExpired(): void {
     window.location.assign(config.loginPath ?? "/login");
@@ -279,24 +338,36 @@ export function initOnboarding(config: BootstrapConfig): void {
   }
 
   function renderReview(): void {
-    const rows = profileReviewRows(profile);
-    const targets: ReadonlyArray<[string, string]> = [
-      ["[data-review-name]", rows[0]?.value ?? ""],
-      ["[data-review-email]", rows[1]?.value ?? ""],
-      ["[data-review-phone]", rows[2]?.value ?? ""],
-      ["[data-review-website]", rows[3]?.value ?? ""],
-      ["[data-review-address]", rows[4]?.value ?? ""],
-    ];
-    for (const [selector, value] of targets) {
-      const element = root.querySelector<HTMLElement>(selector);
-      if (element !== null) {
-        element.textContent = value;
-      }
-    }
+    setReviewText("[data-review-name]", profile.name.trim() || "Not provided");
+    setReviewText("[data-review-mission]", profile.mission.trim() || "Not provided");
+    setReviewText("[data-review-email]", profile.officialEmail.trim() || "Not provided");
+    setReviewText("[data-review-phone]", profile.officialPhone.trim() || "Not provided");
+    setReviewText("[data-review-website]", profile.officialWebsite.trim() || "Not provided");
+    setReviewText("[data-review-address]", formatAddress(profile));
     const motto = root.querySelector<HTMLElement>("[data-review-motto]");
     if (motto !== null) {
       motto.textContent = brand.motto.trim() || "Not provided";
     }
+    const current = currentSession();
+    setReviewText("[data-review-session]", current === null ? "Not set up" : current.name);
+    setReviewText(
+      "[data-review-terms]",
+      terms.length === 0 ? "Not set up" : terms.map((term) => term.name).join(", "),
+    );
+    setReviewText(
+      "[data-review-classes]",
+      classes.length === 0 ? "Not set up" : classes.map((item) => item.name).join(", "),
+    );
+    setReviewText(
+      "[data-review-arms]",
+      arms.length === 0 ? "None" : arms.map((item) => item.name).join(", "),
+    );
+    setReviewText(
+      "[data-review-subjects]",
+      subjects.length === 0
+        ? "Not set up"
+        : subjects.map((item) => item.name + " (" + item.code + ")").join(", "),
+    );
     const logoImage = root.querySelector<HTMLImageElement>("[data-review-logo]");
     const logoText = root.querySelector<HTMLElement>("[data-review-logo-text]");
     if (logoImage !== null && logoText !== null) {
@@ -325,6 +396,13 @@ export function initOnboarding(config: BootstrapConfig): void {
     const secondarySwatch = root.querySelector<HTMLElement>("[data-review-secondary-swatch]");
     if (secondarySwatch !== null) {
       secondarySwatch.style.backgroundColor = toCanonicalColour(brand.secondary);
+    }
+  }
+
+  function setReviewText(selector: string, value: string): void {
+    const element = root.querySelector<HTMLElement>(selector);
+    if (element !== null) {
+      element.textContent = value;
     }
   }
 
@@ -403,6 +481,7 @@ export function initOnboarding(config: BootstrapConfig): void {
       }
       renderProfileFields();
       renderBrandFields();
+      void loadAcademics();
 
       if (!activation.ok || activation.data === null || typeof activation.data !== "object") {
         setAlert(alertBox, onboardingFailureMessage(activation.status, activation.retryAfter), "error");
@@ -513,7 +592,7 @@ export function initOnboarding(config: BootstrapConfig): void {
         }
         profile = draft;
         if (typeof profileUrl !== "string") {
-          showStep("branding", true);
+          showStep("appearance", true);
           return;
         }
         setBusy(submit, true, "Save and continue");
@@ -523,7 +602,7 @@ export function initOnboarding(config: BootstrapConfig): void {
             if (result.data !== null && typeof result.data === "object") {
               profile = profileDraftFromApi(result.data);
             }
-            showStep("branding", true);
+            showStep("appearance", true);
             return;
           }
           if (result.status === 401 || result.status === 404) {
@@ -698,7 +777,7 @@ export function initOnboarding(config: BootstrapConfig): void {
         brand.motto = mottoInput === null ? brand.motto : mottoInput.value;
         if (typeof brandingUrl !== "string") {
           renderReview();
-          showStep("review", true);
+          showStep("academics", true);
           return;
         }
         setBusy(submit, true, "Save and continue");
@@ -709,7 +788,7 @@ export function initOnboarding(config: BootstrapConfig): void {
               brand = brandDraftFromApi(result.data);
             }
             renderReview();
-            showStep("review", true);
+            showStep("academics", true);
             return;
           }
           if (result.status === 401 || result.status === 404) {
@@ -727,6 +806,343 @@ export function initOnboarding(config: BootstrapConfig): void {
           setBusy(submit, false, "Save and continue");
         }
       })();
+    });
+  }
+
+  // Initial academics -----------------------------------------------------------------------------
+
+  const overviewEndpoint =
+    typeof academicsOverviewUrl === "string" ? academicsOverviewUrl : null;
+  const sessionsEndpoint =
+    typeof academicsSessionsUrl === "string" ? academicsSessionsUrl : null;
+  const termsEndpoint = typeof academicsTermsUrl === "string" ? academicsTermsUrl : null;
+  const classesEndpoint = typeof academicsClassesUrl === "string" ? academicsClassesUrl : null;
+  const subjectsEndpoint =
+    typeof academicsSubjectsUrl === "string" ? academicsSubjectsUrl : null;
+  const endpoints =
+    overviewEndpoint !== null &&
+    sessionsEndpoint !== null &&
+    termsEndpoint !== null &&
+    classesEndpoint !== null &&
+    subjectsEndpoint !== null
+      ? {
+          overview: overviewEndpoint,
+          sessions: sessionsEndpoint,
+          terms: termsEndpoint,
+          classes: classesEndpoint,
+          subjects: subjectsEndpoint,
+        }
+      : null;
+
+  function currentSession(): SessionOut | null {
+    for (const item of sessions) {
+      if (item.is_current) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  function renderChips(
+    listSelector: string,
+    emptySelector: string,
+    values: string[],
+    empty: boolean,
+  ): void {
+    const list = root.querySelector<HTMLElement>(listSelector);
+    if (list !== null) {
+      clearChildren(list);
+      for (const value of values) {
+        const item = document.createElement("li");
+        item.className = "zc-tag";
+        item.textContent = value;
+        list.appendChild(item);
+      }
+    }
+    const note = root.querySelector<HTMLElement>(emptySelector);
+    if (note !== null) {
+      note.hidden = !empty;
+    }
+  }
+
+  function renderArmSelect(): void {
+    const select = root.querySelector<HTMLSelectElement>("[data-arm-class]");
+    if (select === null) {
+      return;
+    }
+    clearChildren(select);
+    for (const item of classes) {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = item.name;
+      select.appendChild(option);
+    }
+    select.disabled = classes.length === 0;
+  }
+
+  function renderAcademics(): void {
+    renderChips(
+      "[data-academics-sessions]",
+      "[data-academics-sessions-empty]",
+      sessions.map((item) => (item.is_current ? item.name + " (current)" : item.name)),
+      sessions.length === 0,
+    );
+    renderChips(
+      "[data-academics-terms]",
+      "[data-academics-terms-empty]",
+      terms.map((item) => item.name),
+      terms.length === 0,
+    );
+    renderChips(
+      "[data-academics-classes]",
+      "[data-academics-classes-empty]",
+      classes.map((item) => item.name),
+      classes.length === 0,
+    );
+    renderChips(
+      "[data-academics-subjects]",
+      "[data-academics-subjects-empty]",
+      subjects.map((item) => item.name + " (" + item.code + ")"),
+      subjects.length === 0,
+    );
+    renderArmSelect();
+  }
+
+  async function loadAcademics(): Promise<void> {
+    if (endpoints === null) {
+      return;
+    }
+    try {
+      const overview = await apiFetch(endpoints.overview);
+      if (overview.status === 401 || overview.status === 404) {
+        return;
+      }
+      if (!overview.ok || overview.data === null || typeof overview.data !== "object") {
+        return;
+      }
+      const data = overview.data as Record<string, unknown>;
+      sessions = asRecordArray(data.sessions).map((record) => ({
+        id: str(record, "id"),
+        name: str(record, "name"),
+        starts_on: str(record, "starts_on"),
+        ends_on: str(record, "ends_on"),
+        is_current: record.is_current === true,
+      }));
+      classes = asRecordArray(data.classes).map((record) => ({
+        id: str(record, "id"),
+        name: str(record, "name"),
+        order_index: num(record, "order_index"),
+      }));
+      arms = asRecordArray(data.arms).map((record) => ({
+        id: str(record, "id"),
+        class_id: str(record, "class_id"),
+        name: str(record, "name"),
+      }));
+      subjects = asRecordArray(data.subjects).map((record) => ({
+        id: str(record, "id"),
+        name: str(record, "name"),
+        code: str(record, "code"),
+      }));
+      terms = [];
+      const current = currentSession();
+      if (current !== null) {
+        const listing = await apiFetch(endpoints.sessions + "/" + current.id + "/terms");
+        if (listing.ok && listing.data !== null && typeof listing.data === "object") {
+          const payload = listing.data as Record<string, unknown>;
+          terms = asRecordArray(payload.terms).map((record) => ({
+            id: str(record, "id"),
+            name: str(record, "name"),
+            order_index: num(record, "order_index"),
+            starts_on: str(record, "starts_on"),
+            ends_on: str(record, "ends_on"),
+          }));
+        }
+      }
+      renderAcademics();
+      renderReview();
+    } catch {
+      // The academics step is a secondary read during setup; a failure here leaves the form usable and
+      // the create calls will surface their own errors.
+    }
+  }
+
+  function inputValue(selector: string): string {
+    const element = root.querySelector<HTMLInputElement>(selector);
+    return element === null ? "" : element.value.trim();
+  }
+
+  async function submitAcademics(
+    url: string,
+    body: Record<string, unknown>,
+    button: HTMLButtonElement | null,
+    idleLabel: string,
+    form: HTMLFormElement,
+  ): Promise<void> {
+    setBusy(button, true, idleLabel);
+    try {
+      const result = await apiFetch(url, { method: "POST", body });
+      if (result.ok) {
+        form.reset();
+        await loadAcademics();
+        return;
+      }
+      if (result.status === 401 || result.status === 404) {
+        sessionExpired();
+        return;
+      }
+      setAlert(alertBox, onboardingFailureMessage(result.status, result.retryAfter), "error");
+    } catch {
+      setAlert(
+        alertBox,
+        "The server could not be reached. Check your connection and try again.",
+        "error",
+      );
+    } finally {
+      setBusy(button, false, idleLabel);
+    }
+  }
+
+  const sessionForm = root.querySelector<HTMLFormElement>("[data-session-form]");
+  if (sessionForm !== null && endpoints !== null) {
+    const submit = sessionForm.querySelector<HTMLButtonElement>("[data-session-submit]");
+    sessionForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void (async () => {
+        clearAlert(alertBox);
+        const name = inputValue("#zc-session-name");
+        const startsOn = inputValue("#zc-session-start");
+        const endsOn = inputValue("#zc-session-end");
+        if (name === "" || startsOn === "" || endsOn === "") {
+          setAlert(alertBox, "Enter the session name and both dates.", "error");
+          return;
+        }
+        await submitAcademics(
+          endpoints.sessions,
+          { name, starts_on: startsOn, ends_on: endsOn, is_current: true },
+          submit,
+          "Create session",
+          sessionForm,
+        );
+      })();
+    });
+  }
+
+  const termForm = root.querySelector<HTMLFormElement>("[data-term-form]");
+  if (termForm !== null && endpoints !== null) {
+    const submit = termForm.querySelector<HTMLButtonElement>("[data-term-submit]");
+    termForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void (async () => {
+        clearAlert(alertBox);
+        const current = currentSession();
+        if (current === null) {
+          setAlert(alertBox, "Create the current session before adding periods.", "error");
+          return;
+        }
+        const name = inputValue("#zc-term-name");
+        const order = inputValue("#zc-term-order");
+        const startsOn = inputValue("#zc-term-start");
+        const endsOn = inputValue("#zc-term-end");
+        if (name === "" || startsOn === "" || endsOn === "" || order === "") {
+          setAlert(alertBox, "Enter the period name, order and both dates.", "error");
+          return;
+        }
+        await submitAcademics(
+          endpoints.terms,
+          {
+            session_id: current.id,
+            name,
+            order_index: Number(order),
+            starts_on: startsOn,
+            ends_on: endsOn,
+          },
+          submit,
+          "Add period",
+          termForm,
+        );
+      })();
+    });
+  }
+
+  const classForm = root.querySelector<HTMLFormElement>("[data-class-form]");
+  if (classForm !== null && endpoints !== null) {
+    const submit = classForm.querySelector<HTMLButtonElement>("[data-class-submit]");
+    classForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void (async () => {
+        clearAlert(alertBox);
+        const name = inputValue("#zc-class-name");
+        const order = inputValue("#zc-class-order");
+        if (name === "" || order === "") {
+          setAlert(alertBox, "Enter the class name and its order.", "error");
+          return;
+        }
+        await submitAcademics(
+          endpoints.classes,
+          { name, order_index: Number(order) },
+          submit,
+          "Add class",
+          classForm,
+        );
+      })();
+    });
+  }
+
+  const armForm = root.querySelector<HTMLFormElement>("[data-arm-form]");
+  if (armForm !== null && endpoints !== null) {
+    const submit = armForm.querySelector<HTMLButtonElement>("[data-arm-submit]");
+    armForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void (async () => {
+        clearAlert(alertBox);
+        const select = root.querySelector<HTMLSelectElement>("[data-arm-class]");
+        const classId = select === null ? "" : select.value;
+        const name = inputValue("#zc-arm-name");
+        if (classId === "" || name === "") {
+          setAlert(alertBox, "Choose a class and enter the arm or stream name.", "error");
+          return;
+        }
+        await submitAcademics(
+          endpoints.classes + "/" + classId + "/arms",
+          { name },
+          submit,
+          "Add arm/stream",
+          armForm,
+        );
+      })();
+    });
+  }
+
+  const subjectForm = root.querySelector<HTMLFormElement>("[data-subject-form]");
+  if (subjectForm !== null && endpoints !== null) {
+    const submit = subjectForm.querySelector<HTMLButtonElement>("[data-subject-submit]");
+    subjectForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void (async () => {
+        clearAlert(alertBox);
+        const name = inputValue("#zc-subject-name");
+        const code = inputValue("#zc-subject-code");
+        if (name === "" || code === "") {
+          setAlert(alertBox, "Enter both the subject name and a short code.", "error");
+          return;
+        }
+        await submitAcademics(
+          endpoints.subjects,
+          { name, code },
+          submit,
+          "Add subject",
+          subjectForm,
+        );
+      })();
+    });
+  }
+
+  const academicsContinue = root.querySelector<HTMLButtonElement>("[data-academics-continue]");
+  if (academicsContinue !== null) {
+    academicsContinue.addEventListener("click", () => {
+      clearAlert(alertBox);
+      renderReview();
+      showStep("review", true);
     });
   }
 

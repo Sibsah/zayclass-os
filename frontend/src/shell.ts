@@ -3,10 +3,11 @@
 import { setAlert, setText } from "./dom.js";
 import { apiFetch } from "./http.js";
 import { initialOf } from "./format.js";
-import { renderNav, renderPermissions } from "./navigation.js";
+import { renderNav, renderPermissions, renderQuickActions } from "./navigation.js";
 import { applySession, renderSessions } from "./sessions.js";
 import { initSecurityCard } from "./mfa.js";
 import { initAcademics } from "./academics.js";
+import { initDashboard } from "./dashboard.js";
 import { initPeople } from "./people.js";
 import { initUserMenu, type MenuController } from "./account-menu.js";
 import type { BootstrapConfig, MeContext } from "./bootstrap.js";
@@ -79,6 +80,7 @@ export async function initShell(config: BootstrapConfig): Promise<void> {
 
     renderPermissions(document.querySelector("[data-permission-list]"), context.permissions);
     renderNav(document.querySelector("[data-nav]"), context.permissions);
+    renderQuickActions(document.querySelector("[data-quick-actions]"), context.permissions);
     applySession(context.session);
     initSecurityCard(config, context);
     if (document.querySelector("[data-academics]") !== null) {
@@ -88,6 +90,11 @@ export async function initShell(config: BootstrapConfig): Promise<void> {
     }
     if (document.querySelector("[data-people]") !== null) {
       initPeople(config, context.permissions);
+    }
+    if (document.querySelector("[data-dashboard]") !== null) {
+      // The dashboard fetches its own summary; it is a secondary read, so a failure is contained by
+      // the module and never blocks the rest of the workspace from loading.
+      void initDashboard(config);
     }
   } catch {
     setAlert(

@@ -15,8 +15,8 @@
       <p class="zc-eyebrow">School setup</p>
       <h1 class="zc-page-title">Set up your school</h1>
       <p class="zc-lead">
-        A few short steps to activate your school, record its official details and choose how it looks.
-        Only a person who can manage this school can complete them.
+        A few short steps to activate your school, record its official identity and appearance, and set
+        up its first academic session. Only a person who can manage this school can complete them.
       </p>
     </div>
 
@@ -27,17 +27,20 @@
         <li class="zc-steps__item" data-step-indicator="activate">
           <span class="zc-steps__index" aria-hidden="true">1</span> Activate
         </li>
-        <li class="zc-steps__item" data-step-indicator="information">
-          <span class="zc-steps__index" aria-hidden="true">2</span> School information
+        <li class="zc-steps__item" data-step-indicator="identity">
+          <span class="zc-steps__index" aria-hidden="true">2</span> School identity
         </li>
-        <li class="zc-steps__item" data-step-indicator="branding">
-          <span class="zc-steps__index" aria-hidden="true">3</span> Branding
+        <li class="zc-steps__item" data-step-indicator="appearance">
+          <span class="zc-steps__index" aria-hidden="true">3</span> Appearance
+        </li>
+        <li class="zc-steps__item" data-step-indicator="academics">
+          <span class="zc-steps__index" aria-hidden="true">4</span> Academics
         </li>
         <li class="zc-steps__item" data-step-indicator="review">
-          <span class="zc-steps__index" aria-hidden="true">4</span> Review
+          <span class="zc-steps__index" aria-hidden="true">5</span> Review
         </li>
         <li class="zc-steps__item" data-step-indicator="finish">
-          <span class="zc-steps__index" aria-hidden="true">5</span> Finish
+          <span class="zc-steps__index" aria-hidden="true">6</span> Finish
         </li>
       </ol>
     </nav>
@@ -67,12 +70,13 @@
       </form>
     </section>
 
-    <section class="zc-card zc-step" data-step="information" tabindex="-1"
+    <section class="zc-card zc-step" data-step="identity" tabindex="-1"
              aria-labelledby="zc-step-info-heading" hidden>
-      <h2 id="zc-step-info-heading" class="zc-card__title" tabindex="-1">School information</h2>
+      <h2 id="zc-step-info-heading" class="zc-card__title" tabindex="-1">School identity</h2>
       <p class="zc-muted">
-        The official details for your school. These are contact details, not a sign-in identity. The web
-        address your school was created with is not shown here and does not change.
+        The official identity and contact details for your school. These are contact details, not a
+        sign-in identity. The web address your school was created with is not shown here and does not
+        change when the name does.
       </p>
       <form class="zc-form" data-profile-form novalidate>
         <div class="zc-field">
@@ -80,6 +84,15 @@
           <input class="zc-input" id="zc-profile-name" name="name" type="text"
                  autocomplete="organization" required>
           <p class="zc-hint">The name families, staff and students will see.</p>
+        </div>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-profile-mission">Mission statement</label>
+          <textarea class="zc-input" id="zc-profile-mission" name="mission_statement" rows="3"
+                    maxlength="2000"></textarea>
+          <p class="zc-hint">
+            Optional. What your school is for. This is separate from your motto, which is set with the
+            school's appearance.
+          </p>
         </div>
         <div class="zc-field">
           <label class="zc-label" for="zc-profile-email">Official email</label>
@@ -141,9 +154,9 @@
       </form>
     </section>
 
-    <section class="zc-card zc-step" data-step="branding" tabindex="-1"
+    <section class="zc-card zc-step" data-step="appearance" tabindex="-1"
              aria-labelledby="zc-step-branding-heading" hidden>
-      <h2 id="zc-step-branding-heading" class="zc-card__title" tabindex="-1">Branding</h2>
+      <h2 id="zc-step-branding-heading" class="zc-card__title" tabindex="-1">Appearance</h2>
       <p class="zc-muted">
         Choose how your school appears to families and staff. Each colour is recorded exactly as you set
         it. Your colours are yours; they never change the platform's own identity.
@@ -152,7 +165,7 @@
         <div class="zc-field">
           <label class="zc-label" for="zc-brand-motto">Motto</label>
           <input class="zc-input" id="zc-brand-motto" name="motto" type="text" maxlength="120">
-          <p class="zc-hint">Optional. Shown with your school name.</p>
+          <p class="zc-hint">Optional. Shown with your school name. This is separate from the mission statement.</p>
         </div>
 
         <div class="zc-colours">
@@ -249,12 +262,151 @@
         </div>
 
         <div class="zc-actions zc-actions--split">
-          <button class="zc-button zc-button--quiet" type="button" data-goto="information">Back</button>
+          <button class="zc-button zc-button--quiet" type="button" data-goto="identity">Back</button>
           <button class="zc-button zc-button--primary" type="submit" data-branding-submit>
             Save and continue
           </button>
         </div>
       </form>
+    </section>
+
+    <section class="zc-card zc-step" data-step="academics" tabindex="-1"
+             aria-labelledby="zc-step-academics-heading" hidden>
+      <h2 id="zc-step-academics-heading" class="zc-card__title" tabindex="-1">Initial academics</h2>
+      <p class="zc-muted">
+        Set up the school's first academic session, its periods, classes, optional arms or streams, and
+        subjects. Your school defines these names; you can add to or change them later from Academics.
+        You can also skip this and set it up later.
+      </p>
+
+      <div class="zc-subsection">
+        <div class="zc-subsection__head">
+          <h3 class="zc-subsection__title">Current session</h3>
+        </div>
+        <ul class="zc-tags" data-academics-sessions></ul>
+        <p class="zc-empty" data-academics-sessions-empty hidden>
+          No session yet. Create the session the school is currently in.
+        </p>
+        <form class="zc-form" data-session-form novalidate>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-session-name">Session name</label>
+            <input class="zc-input" id="zc-session-name" name="name" type="text" maxlength="255"
+                   autocomplete="off">
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-session-start">Starts on</label>
+            <input class="zc-input" id="zc-session-start" name="starts_on" type="date">
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-session-end">Ends on</label>
+            <input class="zc-input" id="zc-session-end" name="ends_on" type="date">
+          </div>
+          <button class="zc-button zc-button--quiet" type="submit" data-session-submit>
+            Create session
+          </button>
+        </form>
+      </div>
+
+      <div class="zc-subsection">
+        <div class="zc-subsection__head">
+          <h3 class="zc-subsection__title">Periods (terms)</h3>
+        </div>
+        <ul class="zc-tags" data-academics-terms></ul>
+        <p class="zc-empty" data-academics-terms-empty hidden>
+          No periods yet. Add the periods your session is divided into.
+        </p>
+        <form class="zc-form" data-term-form novalidate>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-term-name">Period name</label>
+            <input class="zc-input" id="zc-term-name" name="name" type="text" maxlength="255"
+                   autocomplete="off" placeholder="For example, a term or semester name">
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-term-order">Order</label>
+            <input class="zc-input" id="zc-term-order" name="order_index" type="number" min="1"
+                   max="20" step="1" inputmode="numeric" value="1">
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-term-start">Starts on</label>
+            <input class="zc-input" id="zc-term-start" name="starts_on" type="date">
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-term-end">Ends on</label>
+            <input class="zc-input" id="zc-term-end" name="ends_on" type="date">
+          </div>
+          <button class="zc-button zc-button--quiet" type="submit" data-term-submit>Add period</button>
+        </form>
+      </div>
+
+      <div class="zc-subsection">
+        <div class="zc-subsection__head">
+          <h3 class="zc-subsection__title">Classes</h3>
+        </div>
+        <ul class="zc-tags" data-academics-classes></ul>
+        <p class="zc-empty" data-academics-classes-empty hidden>
+          No classes yet. Add the classes your school teaches, in the order they progress.
+        </p>
+        <form class="zc-form" data-class-form novalidate>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-class-name">Class name</label>
+            <input class="zc-input" id="zc-class-name" name="name" type="text" maxlength="255"
+                   autocomplete="off">
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-class-order">Order</label>
+            <input class="zc-input" id="zc-class-order" name="order_index" type="number" min="1"
+                   max="99" step="1" inputmode="numeric">
+          </div>
+          <button class="zc-button zc-button--quiet" type="submit" data-class-submit>Add class</button>
+        </form>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-arm-class">Class for a new arm or stream</label>
+          <select class="zc-input" id="zc-arm-class" data-arm-class></select>
+        </div>
+        <form class="zc-form" data-arm-form novalidate>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-arm-name">Arm or stream name</label>
+            <input class="zc-input" id="zc-arm-name" name="name" type="text" maxlength="255"
+                   autocomplete="off">
+          </div>
+          <button class="zc-button zc-button--quiet" type="submit" data-arm-submit>
+            Add arm/stream
+          </button>
+        </form>
+      </div>
+
+      <div class="zc-subsection">
+        <div class="zc-subsection__head">
+          <h3 class="zc-subsection__title">Subjects</h3>
+        </div>
+        <ul class="zc-tags" data-academics-subjects></ul>
+        <p class="zc-empty" data-academics-subjects-empty hidden>
+          No subjects yet. Add the subjects your school teaches.
+        </p>
+        <form class="zc-form" data-subject-form novalidate>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-subject-name">Subject name</label>
+            <input class="zc-input" id="zc-subject-name" name="name" type="text" maxlength="255"
+                   autocomplete="off">
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-subject-code">Subject code</label>
+            <input class="zc-input" id="zc-subject-code" name="code" type="text" maxlength="64"
+                   autocomplete="off">
+            <p class="zc-hint">A short code that is unique in your school, for example MTH.</p>
+          </div>
+          <button class="zc-button zc-button--quiet" type="submit" data-subject-submit>
+            Add subject
+          </button>
+        </form>
+      </div>
+
+      <div class="zc-actions zc-actions--split">
+        <button class="zc-button zc-button--quiet" type="button" data-goto="appearance">Back</button>
+        <button class="zc-button zc-button--primary" type="button" data-academics-continue>
+          Continue to review
+        </button>
+      </div>
     </section>
 
     <section class="zc-card zc-step" data-step="review" tabindex="-1"
@@ -267,6 +419,10 @@
         <div class="zc-review__row">
           <dt class="zc-review__term">School name</dt>
           <dd class="zc-review__value" data-review-name></dd>
+        </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Mission statement</dt>
+          <dd class="zc-review__value" data-review-mission></dd>
         </div>
         <div class="zc-review__row">
           <dt class="zc-review__term">Official email</dt>
@@ -309,13 +465,36 @@
             <code data-review-secondary-text></code>
           </dd>
         </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Current session</dt>
+          <dd class="zc-review__value" data-review-session></dd>
+        </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Periods</dt>
+          <dd class="zc-review__value" data-review-terms></dd>
+        </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Classes</dt>
+          <dd class="zc-review__value" data-review-classes></dd>
+        </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Arms or streams</dt>
+          <dd class="zc-review__value" data-review-arms></dd>
+        </div>
+        <div class="zc-review__row">
+          <dt class="zc-review__term">Subjects</dt>
+          <dd class="zc-review__value" data-review-subjects></dd>
+        </div>
       </dl>
       <div class="zc-actions zc-actions--split">
-        <button class="zc-button zc-button--quiet" type="button" data-goto="information">
-          Edit information
+        <button class="zc-button zc-button--quiet" type="button" data-goto="identity">
+          Edit identity
         </button>
-        <button class="zc-button zc-button--quiet" type="button" data-goto="branding">
-          Edit branding
+        <button class="zc-button zc-button--quiet" type="button" data-goto="appearance">
+          Edit appearance
+        </button>
+        <button class="zc-button zc-button--quiet" type="button" data-goto="academics">
+          Edit academics
         </button>
         <button class="zc-button zc-button--primary" type="button" data-goto="finish">
           Looks right

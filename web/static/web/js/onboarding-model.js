@@ -10,18 +10,19 @@
  * cannot leak into the review screen by construction.
  */
 import { contrastWarning, fromCanonicalColour, toCanonicalColour, } from "./colour.js";
-/** The five steps, in order. The labels are the only onboarding vocabulary a person sees. */
+/** The six steps, in order. The labels are the only onboarding vocabulary a person sees. */
 export const ONBOARDING_STEPS = [
     { key: "activate", label: "Activate" },
-    { key: "information", label: "School information" },
-    { key: "branding", label: "Branding" },
+    { key: "identity", label: "School identity" },
+    { key: "appearance", label: "Appearance" },
+    { key: "academics", label: "Academics" },
     { key: "review", label: "Review" },
     { key: "finish", label: "Finish" },
 ];
 /**
  * Where to resume from the server's activation state.
  *
- * A school in onboarding resumes at the information step rather than being asked for a code again,
+ * A school in onboarding resumes at the identity step rather than being asked for a code again,
  * which is what makes a lost redemption response recoverable: the durable read decides, never a
  * re-POST of the code. An active school is already finished.
  */
@@ -30,7 +31,7 @@ export function stepFromActivationState(state) {
         return "finish";
     }
     if (state.onboarding === true) {
-        return "information";
+        return "identity";
     }
     return "activate";
 }
@@ -51,6 +52,7 @@ export function stepBefore(step) {
 export function emptyProfileDraft() {
     return {
         name: "",
+        mission: "",
         officialEmail: "",
         officialPhone: "",
         officialWebsite: "",
@@ -74,6 +76,7 @@ export function profileDraftFromApi(school) {
     }
     const record = school;
     draft.name = text(record, "name");
+    draft.mission = text(record, "mission_statement");
     draft.officialEmail = text(record, "official_email");
     draft.officialPhone = text(record, "official_phone");
     draft.officialWebsite = text(record, "official_website");
@@ -100,6 +103,10 @@ export function validateProfile(draft) {
     const email = draft.officialEmail.trim();
     if (email !== "" && !EMAIL.test(email)) {
         errors.officialEmail = "Enter a valid email address, or leave it blank.";
+    }
+    const mission = draft.mission.trim();
+    if (mission.length > 2000) {
+        errors.mission = "The mission statement is too long.";
     }
     const phone = draft.officialPhone.trim();
     if (phone !== "") {
@@ -136,6 +143,7 @@ function isHttpUrl(candidate) {
 export function profilePayload(draft) {
     return {
         name: draft.name.trim(),
+        mission_statement: draft.mission.trim(),
         official_email: draft.officialEmail.trim(),
         official_phone: draft.officialPhone.trim(),
         official_website: draft.officialWebsite.trim(),
@@ -167,6 +175,7 @@ export function formatAddress(draft) {
 export function profileReviewRows(draft) {
     return [
         { label: "School name", value: draft.name.trim() },
+        { label: "Mission statement", value: draft.mission.trim() || "Not provided" },
         { label: "Official email", value: draft.officialEmail.trim() || "Not provided" },
         { label: "Official phone", value: draft.officialPhone.trim() || "Not provided" },
         { label: "Official website", value: draft.officialWebsite.trim() || "Not provided" },

@@ -57,17 +57,17 @@
         <p class="zc-muted" data-school-line></p>
       </section>
 
-      <section class="zc-card" aria-labelledby="zc-workspace-heading">
-        <h2 id="zc-workspace-heading" class="zc-card__title">Your workspace</h2>
-        <p class="zc-muted">
-          Modules appear here as the platform is delivered. This shell shows only what the security
-          foundation supports today; it contains no sample student, result, fee or message data.
+      <section class="zc-card" aria-labelledby="zc-dashboard-heading" data-dashboard>
+        <h2 id="zc-dashboard-heading" class="zc-card__title">At a glance</h2>
+        <p class="zc-muted" data-dashboard-status>Loading your school summary…</p>
+        <div class="zc-alert zc-alert--error" role="alert" data-dashboard-alert hidden></div>
+        <p class="zc-muted" data-dashboard-academic hidden></p>
+        <ul class="zc-tags" data-dashboard-metrics hidden></ul>
+        <p class="zc-empty" data-dashboard-empty hidden>
+          No summary is available for your account yet. As modules are delivered, their figures will
+          appear here.
         </p>
-        <div class="zc-placeholder" aria-hidden="true">
-          <div class="zc-skeleton zc-skeleton--line"></div>
-          <div class="zc-skeleton zc-skeleton--line"></div>
-          <div class="zc-skeleton zc-skeleton--line zc-skeleton--short"></div>
-        </div>
+        <div class="zc-actions" data-quick-actions hidden></div>
       </section>
 
       <section class="zc-card" aria-labelledby="zc-capabilities-heading">

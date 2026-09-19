@@ -18,18 +18,25 @@ import {
   type ColourChannels,
 } from "./colour.js";
 
-export type OnboardingStep = "activate" | "information" | "branding" | "review" | "finish";
+export type OnboardingStep =
+  | "activate"
+  | "identity"
+  | "appearance"
+  | "academics"
+  | "review"
+  | "finish";
 
 export interface OnboardingStepDefinition {
   key: OnboardingStep;
   label: string;
 }
 
-/** The five steps, in order. The labels are the only onboarding vocabulary a person sees. */
+/** The six steps, in order. The labels are the only onboarding vocabulary a person sees. */
 export const ONBOARDING_STEPS: readonly OnboardingStepDefinition[] = [
   { key: "activate", label: "Activate" },
-  { key: "information", label: "School information" },
-  { key: "branding", label: "Branding" },
+  { key: "identity", label: "School identity" },
+  { key: "appearance", label: "Appearance" },
+  { key: "academics", label: "Academics" },
   { key: "review", label: "Review" },
   { key: "finish", label: "Finish" },
 ];
@@ -44,7 +51,7 @@ export interface ActivationState {
 /**
  * Where to resume from the server's activation state.
  *
- * A school in onboarding resumes at the information step rather than being asked for a code again,
+ * A school in onboarding resumes at the identity step rather than being asked for a code again,
  * which is what makes a lost redemption response recoverable: the durable read decides, never a
  * re-POST of the code. An active school is already finished.
  */
@@ -53,7 +60,7 @@ export function stepFromActivationState(state: ActivationState): OnboardingStep 
     return "finish";
   }
   if (state.onboarding === true) {
-    return "information";
+    return "identity";
   }
   return "activate";
 }
@@ -78,6 +85,7 @@ export function stepBefore(step: OnboardingStep): OnboardingStep {
 
 export interface ProfileDraft {
   name: string;
+  mission: string;
   officialEmail: string;
   officialPhone: string;
   officialWebsite: string;
@@ -94,6 +102,7 @@ export type ProfileErrors = Partial<Record<keyof ProfileDraft, string>>;
 export function emptyProfileDraft(): ProfileDraft {
   return {
     name: "",
+    mission: "",
     officialEmail: "",
     officialPhone: "",
     officialWebsite: "",
@@ -119,6 +128,7 @@ export function profileDraftFromApi(school: unknown): ProfileDraft {
   }
   const record = school as Record<string, unknown>;
   draft.name = text(record, "name");
+  draft.mission = text(record, "mission_statement");
   draft.officialEmail = text(record, "official_email");
   draft.officialPhone = text(record, "official_phone");
   draft.officialWebsite = text(record, "official_website");
@@ -148,6 +158,11 @@ export function validateProfile(draft: ProfileDraft): ProfileErrors {
   const email = draft.officialEmail.trim();
   if (email !== "" && !EMAIL.test(email)) {
     errors.officialEmail = "Enter a valid email address, or leave it blank.";
+  }
+
+  const mission = draft.mission.trim();
+  if (mission.length > 2000) {
+    errors.mission = "The mission statement is too long.";
   }
 
   const phone = draft.officialPhone.trim();
@@ -187,6 +202,7 @@ function isHttpUrl(candidate: string): boolean {
 export function profilePayload(draft: ProfileDraft): Record<string, string> {
   return {
     name: draft.name.trim(),
+    mission_statement: draft.mission.trim(),
     official_email: draft.officialEmail.trim(),
     official_phone: draft.officialPhone.trim(),
     official_website: draft.officialWebsite.trim(),
@@ -225,6 +241,7 @@ export function formatAddress(draft: ProfileDraft): string {
 export function profileReviewRows(draft: ProfileDraft): ReviewRow[] {
   return [
     { label: "School name", value: draft.name.trim() },
+    { label: "Mission statement", value: draft.mission.trim() || "Not provided" },
     { label: "Official email", value: draft.officialEmail.trim() || "Not provided" },
     { label: "Official phone", value: draft.officialPhone.trim() || "Not provided" },
     { label: "Official website", value: draft.officialWebsite.trim() || "Not provided" },

@@ -1,8 +1,22 @@
 // @generated. Edit frontend/src/*.ts, not this compiled file under web/static/web/js.
 import { clearChildren } from "./dom.js";
 export const NAV_REGISTRY = [
+    { label: "Dashboard", href: "/app/", permission: null },
     { label: "Academics", href: "/app/academics/", permission: "academics.view_structure" },
     { label: "People", href: "/app/people/", permission: "enrollment.view_student_list" },
+];
+/**
+ * Dashboard quick actions. Each is a convenience link into the surface that already owns the action and
+ * is shown only when the same codename the server requires is present. The API remains authoritative:
+ * hiding an action grants nothing, and a visible action still fails closed without the permission.
+ */
+export const QUICK_ACTIONS = [
+    { label: "Add Student", href: "/app/people/", permission: "enrollment.create_student" },
+    { label: "Add Guardian", href: "/app/people/", permission: "enrollment.manage_guardian_profile" },
+    { label: "Add Staff", href: "/app/people/", permission: "staff.manage_profile" },
+    { label: "Add Class", href: "/app/academics/", permission: "academics.manage_class" },
+    { label: "Add Subject", href: "/app/academics/", permission: "academics.manage_subject" },
+    { label: "Configure Academics", href: "/app/academics/", permission: "academics.view_structure" },
 ];
 function grantedList(permissions) {
     return Array.isArray(permissions) ? permissions.filter((value) => typeof value === "string") : [];
@@ -54,4 +68,20 @@ export function renderPermissions(container, permissions) {
         item.textContent = permission;
         container.appendChild(item);
     });
+}
+export function renderQuickActions(container, permissions) {
+    if (container === null) {
+        return;
+    }
+    clearChildren(container);
+    const granted = grantedList(permissions);
+    const visible = QUICK_ACTIONS.filter((entry) => entry.permission === null || granted.includes(entry.permission));
+    for (const entry of visible) {
+        const link = document.createElement("a");
+        link.className = "zc-button zc-button--quiet";
+        link.href = entry.href;
+        link.textContent = entry.label;
+        container.appendChild(link);
+    }
+    container.hidden = visible.length === 0;
 }
