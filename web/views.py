@@ -36,6 +36,12 @@ TENANT_ACTIVATION = "/api/v1/organization/activation"
 TENANT_PROFILE = "/api/v1/organization/profile"
 TENANT_BRANDING = "/api/v1/organization/branding"
 TENANT_ONBOARDING_COMPLETE = "/api/v1/organization/onboarding/complete"
+TENANT_DASHBOARD = "/api/v1/organization/dashboard"
+TENANT_ACADEMICS_OVERVIEW = "/api/v1/academics/overview"
+TENANT_ACADEMICS_SESSIONS = "/api/v1/academics/sessions"
+TENANT_ACADEMICS_TERMS = "/api/v1/academics/terms"
+TENANT_ACADEMICS_CLASSES = "/api/v1/academics/classes"
+TENANT_ACADEMICS_SUBJECTS = "/api/v1/academics/subjects"
 PLATFORM_ME = "/platform-api/v1/auth/me"
 PLATFORM_LOGIN = "/platform-api/v1/auth/login"
 PLATFORM_LOGOUT = "/platform-api/v1/auth/logout"
@@ -245,6 +251,7 @@ def tenant_shell(request: HttpRequest) -> HttpResponse:
             "loginUrl": TENANT_LOGIN,
             "logoutUrl": TENANT_LOGOUT,
             "sessionsUrl": TENANT_SESSIONS,
+            "dashboardUrl": TENANT_DASHBOARD,
             "stepUpUrl": TENANT_STEP_UP,
             "mfaEnrollUrl": TENANT_MFA_ENROLL,
             "mfaVerifyUrl": TENANT_MFA_VERIFY,
@@ -328,6 +335,11 @@ def tenant_onboarding(request: HttpRequest) -> HttpResponse:
             "brandingUrl": TENANT_BRANDING,
             "brandingLogoUrl": TENANT_BRANDING + "/logo",
             "onboardingCompleteUrl": TENANT_ONBOARDING_COMPLETE,
+            "academicsOverviewUrl": TENANT_ACADEMICS_OVERVIEW,
+            "academicsSessionsUrl": TENANT_ACADEMICS_SESSIONS,
+            "academicsTermsUrl": TENANT_ACADEMICS_TERMS,
+            "academicsClassesUrl": TENANT_ACADEMICS_CLASSES,
+            "academicsSubjectsUrl": TENANT_ACADEMICS_SUBJECTS,
             "loginPath": "/login",
             "shellPath": "/app/",
         }

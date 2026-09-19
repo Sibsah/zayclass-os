@@ -263,6 +263,60 @@ def list_staff(principal: Principal, *, now: datetime) -> list[StaffProfile]:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class DashboardCounts:
+    """The People counts a principal may publish on a dashboard, or ``None`` where not permitted.
+
+    A metric is present only when the caller holds the codename that authorizes reading that class of
+    person record, so the dashboard never discloses a count the caller could not read directly. The
+    counts are tenant-scoped by the same manager and row-level security as every other read.
+    """
+
+    students: int | None = None
+    guardians: int | None = None
+    staff: int | None = None
+
+
+def dashboard_counts(principal: Principal, *, now: datetime) -> DashboardCounts:
+    """Count the school's live people, gated per metric by the matching read codename.
+
+    Each metric authorizes independently and is omitted rather than refused when the caller lacks the
+    codename: a dashboard is a summary surface, and one unavailable metric must not fail the others.
+    Nothing here trusts a role name; the codenames are the same ones the individual list services use.
+    """
+    school_id = _school()
+    counts: dict[str, int] = {}
+    try:
+        authorize_tenant(principal, VIEW_LIST, object_school_id=school_id, now=now)
+        counts["students"] = Student.objects.exclude(
+            restriction_state=RestrictionState.TOMBSTONED
+        ).count()
+    except ForbiddenError:
+        pass
+    try:
+        authorize_tenant(
+            principal,
+            "enrollment.view_guardian_profile",
+            object_school_id=school_id,
+            now=now,
+        )
+        require_staff_plane(principal)
+        counts["guardians"] = Guardian.objects.exclude(
+            restriction_state=RestrictionState.TOMBSTONED
+        ).count()
+    except ForbiddenError:
+        pass
+    try:
+        authorize_tenant(principal, STAFF_VIEW_DIRECTORY, object_school_id=school_id, now=now)
+        require_staff_plane(principal)
+        counts["staff"] = StaffProfile.objects.exclude(
+            restriction_state=RestrictionState.TOMBSTONED
+        ).count()
+    except ForbiddenError:
+        pass
+    return DashboardCounts(**counts)
+
+
 def list_enrollments(
     principal: Principal,
     *,

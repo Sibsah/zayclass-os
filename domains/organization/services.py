@@ -720,6 +720,7 @@ def configure_school(
     official_email: str | None = None,
     official_phone: str | None = None,
     official_website: str | None = None,
+    mission_statement: str | None = None,
     address_line_1: str | None = None,
     address_line_2: str | None = None,
     address_locality: str | None = None,
@@ -744,6 +745,10 @@ def configure_school(
         updates["official_phone"] = _phone(official_phone)
     if official_website is not None:
         updates["official_website"] = _website(official_website)
+    if mission_statement is not None:
+        # The mission is optional identity text: an empty value clears it, matching the contact
+        # fields' single-empty-string convention. It is never stored as CSS or arbitrary branding.
+        updates["mission_statement"] = mission_statement.strip()
     if address_line_1 is not None:
         updates["address_line_1"] = address_line_1.strip()
     if address_line_2 is not None:

@@ -21,10 +21,12 @@ from django.http import HttpRequest  # type: ignore[import-untyped]
 from ninja import File, Router, Schema, UploadedFile
 
 from control_plane.subscriptions import services as subscription_services
+from domains.academics import services as academics_services
+from domains.enrollment import services as enrollment_services
 from domains.organization import logo as logo_service
 from domains.organization import services
 from platform_core.authorization import security_context
-from platform_core.common.errors import PayloadTooLargeError, UnauthorizedError
+from platform_core.common.errors import ForbiddenError, PayloadTooLargeError, UnauthorizedError
 from platform_core.identity.authentication import utcnow
 from platform_core.identity.rate_limits import RateLimitKey, default_rate_limiter
 from platform_core.storage.runtime import binary_store
@@ -43,6 +45,7 @@ class ProfileIn(Schema):
     official_email: str | None = None
     official_phone: str | None = None
     official_website: str | None = None
+    mission_statement: str | None = None
     address_line_1: str | None = None
     address_line_2: str | None = None
     address_locality: str | None = None
@@ -99,6 +102,7 @@ def _school_payload(school: Any) -> dict[str, Any]:
         "official_email": school.official_email,
         "official_phone": school.official_phone,
         "official_website": school.official_website,
+        "mission_statement": school.mission_statement,
         "address_line_1": school.address_line_1,
         "address_line_2": school.address_line_2,
         "address_locality": school.address_locality,
@@ -179,6 +183,7 @@ def update_profile(request: HttpRequest, payload: ProfileIn) -> dict[str, Any]:
         official_email=payload.official_email,
         official_phone=payload.official_phone,
         official_website=payload.official_website,
+        mission_statement=payload.mission_statement,
         address_line_1=payload.address_line_1,
         address_line_2=payload.address_line_2,
         address_locality=payload.address_locality,
@@ -265,3 +270,81 @@ def complete_onboarding(request: HttpRequest) -> dict[str, Any]:
     """
     school = services.complete_onboarding(_principal(request), now=utcnow())
     return {"school_id": str(school.id), "status": school.status}
+
+
+@router.get("/dashboard")
+def owner_dashboard(request: HttpRequest) -> dict[str, Any]:
+    """The initial operational summary for a bound school, composed from implemented domains only.
+
+    Every metric is produced by the owning domain's authorized read: academics structure behind
+    ``academics.view_structure`` and the people counts behind their own read codenames. A metric the
+    caller may not read is omitted rather than fabricated or refused, so one unavailable count cannot
+    fail the dashboard. The school, its branding and every count come from the bound tenant context, so
+    a caller cannot name another school and no cross-tenant aggregate is reachable from here.
+    """
+    principal = _principal(request)
+    now = utcnow()
+    profile = services.view_school_profile(principal, now=now)
+
+    structure = None
+    try:
+        structure = academics_services.overview(principal, now=now)
+    except ForbiddenError:
+        structure = None
+
+    current_session: Any = None
+    current_term: Any = None
+    if structure is not None:
+        for session in structure.sessions:
+            if session.is_current:
+                current_session = session
+                break
+        if current_session is not None:
+            try:
+                today = now.date()
+                for term in academics_services.list_terms(
+                    principal, session_id=current_session.id, now=now
+                ):
+                    if term.starts_on <= today <= term.ends_on:
+                        current_term = term
+                        break
+            except ForbiddenError:
+                current_term = None
+
+    counts = enrollment_services.dashboard_counts(principal, now=now)
+    metrics: list[dict[str, Any]] = []
+    for key, label, value in (
+        ("students", "Students", counts.students),
+        ("staff", "Staff", counts.staff),
+        ("guardians", "Guardians", counts.guardians),
+        ("classes", "Classes", len(structure.classes) if structure is not None else None),
+        ("subjects", "Subjects", len(structure.subjects) if structure is not None else None),
+    ):
+        if value is not None:
+            metrics.append({"key": key, "label": label, "value": value})
+
+    return {
+        "school": _school_payload(profile.school),
+        "brand": _brand_payload(profile.brand),
+        "current_session": (
+            {
+                "id": str(current_session.id),
+                "name": current_session.name,
+                "starts_on": current_session.starts_on.isoformat(),
+                "ends_on": current_session.ends_on.isoformat(),
+            }
+            if current_session is not None
+            else None
+        ),
+        "current_term": (
+            {
+                "id": str(current_term.id),
+                "name": current_term.name,
+                "starts_on": current_term.starts_on.isoformat(),
+                "ends_on": current_term.ends_on.isoformat(),
+            }
+            if current_term is not None
+            else None
+        ),
+        "metrics": metrics,
+    }

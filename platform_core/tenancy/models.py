@@ -77,6 +77,11 @@ class School(models.Model):  # type: ignore[misc]
     official_email = models.EmailField(blank=True, default="")
     official_phone = models.CharField(max_length=32, blank=True, default="")
     official_website = models.URLField(blank=True, default="")
+    # The school's mission statement is institutional identity, so it lives on SCHOOL beside the
+    # contact fields rather than with presentation branding (ERD.md section 1, PD-060). It is distinct
+    # from ``SchoolBrand.motto``: either, both or neither may be supplied. Optional components use the
+    # empty string, matching the contact fields, rather than a third null state.
+    mission_statement = models.TextField(blank=True, default="")
     address_line_1 = models.CharField(max_length=255, blank=True, default="")
     address_line_2 = models.CharField(max_length=255, blank=True, default="")
     address_locality = models.CharField(max_length=128, blank=True, default="")
