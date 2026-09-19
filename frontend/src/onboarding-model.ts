@@ -65,6 +65,29 @@ export function stepFromActivationState(state: ActivationState): OnboardingStep 
   return "activate";
 }
 
+/**
+ * The page a signed-in member lands on, decided by the server's activation state.
+ *
+ * A school that has not reached Active - whether it still needs a code redeemed or is part-way
+ * through setup - belongs in the wizard, not the workspace. The state comes from the durable
+ * ``/organization/activation`` read, so this is server-authoritative routing and not a frontend
+ * guess; an unknown or unreadable state falls back to the shell, which still authorizes every call.
+ */
+export function landingPathForActivationState(
+  state: ActivationState | null,
+  paths: { shellPath?: string; onboardingPath?: string },
+): string {
+  const shellPath = paths.shellPath ?? "/";
+  if (
+    state !== null &&
+    state.active !== true &&
+    (state.onboarding === true || state.can_redeem === true)
+  ) {
+    return paths.onboardingPath ?? "/onboarding";
+  }
+  return shellPath;
+}
+
 export function isOnboardingStep(value: string): value is OnboardingStep {
   return ONBOARDING_STEPS.some((definition) => definition.key === value);
 }

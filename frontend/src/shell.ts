@@ -10,6 +10,7 @@ import { initAcademics } from "./academics.js";
 import { initDashboard } from "./dashboard.js";
 import { initPeople } from "./people.js";
 import { initUserMenu, type MenuController } from "./account-menu.js";
+import { landingPathForActivationState, type ActivationState } from "./onboarding-model.js";
 import type { BootstrapConfig, MeContext } from "./bootstrap.js";
 
 /** Logout --------------------------------------------------------------------------------------- */
@@ -39,6 +40,32 @@ export function initLogout(config: BootstrapConfig, menu: MenuController | null)
 
 /** Shell --------------------------------------------------------------------------------------- */
 
+/**
+ * The onboarding URL a non-active school must return to, or null when the workspace is the right page.
+ *
+ * The bound school's lifecycle comes from the server's activation read, never from a frontend guess,
+ * so a school still being set up cannot be shown the workspace by navigating straight to it. The read
+ * is best-effort: a failure leaves the member in the shell, which still authorizes every call.
+ */
+async function onboardingRedirect(config: BootstrapConfig): Promise<string | null> {
+  if (typeof config.activationUrl !== "string") {
+    return null;
+  }
+  try {
+    const state = await apiFetch(config.activationUrl);
+    if (!state.ok || state.data === null || typeof state.data !== "object") {
+      return null;
+    }
+    const landing = landingPathForActivationState(state.data as ActivationState, {
+      shellPath: config.shellPath,
+      onboardingPath: config.onboardingPath,
+    });
+    return landing === (config.shellPath ?? "/") ? null : landing;
+  } catch {
+    return null;
+  }
+}
+
 export async function initShell(config: BootstrapConfig): Promise<void> {
   const shell = document.querySelector("[data-shell]");
   if (shell === null || typeof config.meUrl !== "string") {
@@ -62,6 +89,11 @@ export async function initShell(config: BootstrapConfig): Promise<void> {
         "Your workspace could not be loaded. Refresh to try again.",
         "error",
       );
+      return;
+    }
+    const onboarding = await onboardingRedirect(config);
+    if (onboarding !== null) {
+      window.location.assign(onboarding);
       return;
     }
     const context = result.data as MeContext;

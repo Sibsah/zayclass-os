@@ -139,8 +139,10 @@ def tenant_login(request: HttpRequest) -> HttpResponse:
             "meUrl": TENANT_ME,
             "loginUrl": TENANT_LOGIN,
             "logoutUrl": TENANT_LOGOUT,
+            "activationUrl": TENANT_ACTIVATION,
             "loginPath": "/login",
             "shellPath": "/app/",
+            "onboardingPath": "/onboarding",
         }
     )
     return render(request, "web/tenant_login.html", context)
@@ -259,6 +261,8 @@ def tenant_shell(request: HttpRequest) -> HttpResponse:
             "mfaDisableUrl": TENANT_MFA_DISABLE,
             "loginPath": "/login",
             "shellPath": "/app/",
+            "onboardingPath": "/onboarding",
+            "activationUrl": TENANT_ACTIVATION,
         }
     )
     return render(request, "web/tenant_shell.html", context)
@@ -286,6 +290,8 @@ def tenant_academics(request: HttpRequest) -> HttpResponse:
             "mfaDisableUrl": TENANT_MFA_DISABLE,
             "loginPath": "/login",
             "shellPath": "/app/",
+            "onboardingPath": "/onboarding",
+            "activationUrl": TENANT_ACTIVATION,
         }
     )
     return render(request, "web/tenant_academics.html", context)
@@ -312,6 +318,8 @@ def tenant_people(request: HttpRequest) -> HttpResponse:
             "mfaDisableUrl": TENANT_MFA_DISABLE,
             "loginPath": "/login",
             "shellPath": "/app/",
+            "onboardingPath": "/onboarding",
+            "activationUrl": TENANT_ACTIVATION,
         }
     )
     return render(request, "web/tenant_people.html", context)

@@ -2,12 +2,39 @@
 import { clearAlert, setAlert } from "./dom.js";
 import { apiFetch } from "./http.js";
 import { loginFailureMessage } from "./errors.js";
+import { landingPathForActivationState } from "./onboarding-model.js";
 /**
  * The sign-in form. The backend answers a wrong password, an unknown account and a missing code with
  * the same uniform failure, so the second-factor field is only offered; the client never claims an
  * account has a factor. The only flow the service implements verifies the code inline at login, so
  * there is no challenge row to poll.
  */
+/**
+ * Where a successful sign-in lands, resolved from the server's activation state.
+ *
+ * A school that has not reached Active is sent to the onboarding wizard; everything else goes to the
+ * workspace. The read is best-effort: if it fails, the member still reaches the shell, whose every
+ * call is independently authorized. This is convenience routing, not an authorization control.
+ */
+async function landingPath(config) {
+    const shellPath = config.shellPath ?? "/";
+    if (typeof config.activationUrl !== "string") {
+        return shellPath;
+    }
+    try {
+        const state = await apiFetch(config.activationUrl);
+        if (!state.ok || state.data === null || typeof state.data !== "object") {
+            return shellPath;
+        }
+        return landingPathForActivationState(state.data, {
+            shellPath,
+            onboardingPath: config.onboardingPath,
+        });
+    }
+    catch {
+        return shellPath;
+    }
+}
 export function initLogin(config) {
     const form = document.querySelector("[data-login-form]");
     if (form === null || typeof config.loginUrl !== "string") {
@@ -72,7 +99,7 @@ export function initLogin(config) {
                     },
                 });
                 if (result.ok) {
-                    window.location.assign(config.shellPath ?? "/");
+                    window.location.assign(await landingPath(config));
                     return;
                 }
                 if (result.status === 401 && codeValue === "") {

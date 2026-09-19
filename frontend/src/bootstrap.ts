@@ -63,6 +63,7 @@ export interface BootstrapConfig {
   mfaDisableUrl?: string;
   loginPath?: string;
   shellPath?: string;
+  onboardingPath?: string;
 }
 
 export interface PrincipalSummary {

@@ -9,6 +9,7 @@ import { initAcademics } from "./academics.js";
 import { initDashboard } from "./dashboard.js";
 import { initPeople } from "./people.js";
 import { initUserMenu } from "./account-menu.js";
+import { landingPathForActivationState } from "./onboarding-model.js";
 /** Logout --------------------------------------------------------------------------------------- */
 export function initLogout(config, menu) {
     const button = document.querySelector("[data-logout]");
@@ -34,6 +35,32 @@ export function initLogout(config, menu) {
     });
 }
 /** Shell --------------------------------------------------------------------------------------- */
+/**
+ * The onboarding URL a non-active school must return to, or null when the workspace is the right page.
+ *
+ * The bound school's lifecycle comes from the server's activation read, never from a frontend guess,
+ * so a school still being set up cannot be shown the workspace by navigating straight to it. The read
+ * is best-effort: a failure leaves the member in the shell, which still authorizes every call.
+ */
+async function onboardingRedirect(config) {
+    if (typeof config.activationUrl !== "string") {
+        return null;
+    }
+    try {
+        const state = await apiFetch(config.activationUrl);
+        if (!state.ok || state.data === null || typeof state.data !== "object") {
+            return null;
+        }
+        const landing = landingPathForActivationState(state.data, {
+            shellPath: config.shellPath,
+            onboardingPath: config.onboardingPath,
+        });
+        return landing === (config.shellPath ?? "/") ? null : landing;
+    }
+    catch {
+        return null;
+    }
+}
 export async function initShell(config) {
     const shell = document.querySelector("[data-shell]");
     if (shell === null || typeof config.meUrl !== "string") {
@@ -52,6 +79,11 @@ export async function initShell(config) {
         }
         if (!result.ok || result.data === null || typeof result.data !== "object") {
             setAlert(document.getElementById("zc-session-banner"), "Your workspace could not be loaded. Refresh to try again.", "error");
+            return;
+        }
+        const onboarding = await onboardingRedirect(config);
+        if (onboarding !== null) {
+            window.location.assign(onboarding);
             return;
         }
         const context = result.data;

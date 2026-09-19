@@ -142,6 +142,19 @@ def test_the_shell_bootstrap_names_the_dashboard_endpoint() -> None:
     assert payload["dashboardUrl"] == "/api/v1/organization/dashboard"
 
 
+def test_the_signed_in_shells_can_route_a_non_active_school_to_onboarding() -> None:
+    """Both sign-in and the workspace tell the client where an unfinished school belongs.
+
+    The lifecycle decision is the server's activation read; the page only names the endpoints and the
+    onboarding path, so routing stays server-authoritative and no lifecycle state is embedded here.
+    """
+    for view in (views.tenant_login, views.tenant_shell):
+        payload = _bootstrap(view)
+        assert payload["activationUrl"] == "/api/v1/organization/activation"
+        assert payload["onboardingPath"] == "/onboarding"
+        assert payload["shellPath"] == "/app/"
+
+
 def test_the_onboarding_shell_never_exposes_internal_identity_or_the_slug() -> None:
     """The wizard carries the school's names only. It has no slug, school id or tenant id input."""
     body = _render(views.tenant_onboarding)

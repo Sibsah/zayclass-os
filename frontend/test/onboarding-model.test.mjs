@@ -10,6 +10,7 @@ import {
   emptyProfileDraft,
   formatAddress,
   isOnboardingStep,
+  landingPathForActivationState,
   profileDraftFromApi,
   profilePayload,
   profileReviewRows,
@@ -37,6 +38,18 @@ test("the activation state decides where a returning school resumes", () => {
   assert.equal(stepFromActivationState({ can_redeem: true }), "activate");
   assert.equal(stepFromActivationState({ active: true, onboarding: true }), "finish");
   assert.equal(stepFromActivationState({}), "activate");
+});
+
+test("a non-active school lands in the wizard and an active one in the workspace", () => {
+  const paths = { shellPath: "/app/", onboardingPath: "/onboarding" };
+  assert.equal(landingPathForActivationState({ onboarding: true }, paths), "/onboarding");
+  assert.equal(landingPathForActivationState({ can_redeem: true }, paths), "/onboarding");
+  assert.equal(landingPathForActivationState({ active: false, onboarding: true }, paths), "/onboarding");
+  assert.equal(landingPathForActivationState({ active: true }, paths), "/app/");
+  assert.equal(landingPathForActivationState(null, paths), "/app/");
+  assert.equal(landingPathForActivationState({}, paths), "/app/");
+  assert.equal(landingPathForActivationState({ onboarding: true }, {}), "/onboarding");
+  assert.equal(landingPathForActivationState({ active: true }, {}), "/");
 });
 
 test("the step helpers move within bounds and never step off either end", () => {
