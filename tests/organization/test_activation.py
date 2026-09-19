@@ -315,3 +315,25 @@ def test_mission_and_motto_are_independent_optional_identity_fields(django_tx: N
         cleared = services.configure_school(principal, now=NOW, mission_statement="   ")
         assert cleared.mission_statement == ""
         assert services.manage_branding(principal, now=NOW).motto == "Motto text"
+
+
+def test_the_mission_statement_is_bounded_server_side(django_tx: None) -> None:
+    """A client cannot bypass the form's limit: the service refuses more than 2000 characters.
+
+    The boundary is inclusive (2000 is accepted after trimming) and the check runs on the trimmed value,
+    so padding whitespace cannot make an otherwise valid statement fail.
+    """
+    school = make_school(f"mission-{uuid4().hex[:8]}")
+    principal = _activation_principal(school.id, (CONFIGURE,))
+    with tenant_scope(school.id):
+        updated = services.configure_school(principal, now=NOW, mission_statement="x" * 2000)
+        assert len(updated.mission_statement) == 2000
+        # Padding is trimmed before the bound is applied.
+        padded = services.configure_school(
+            principal, now=NOW, mission_statement="  " + "y" * 2000 + "  "
+        )
+        assert padded.mission_statement == "y" * 2000
+        with pytest.raises(ConflictError):
+            services.configure_school(principal, now=NOW, mission_statement="z" * 2001)
+        # The rejected write is atomic: the stored value is still the last accepted one.
+        assert School.objects.get(id=school.id).mission_statement == "y" * 2000

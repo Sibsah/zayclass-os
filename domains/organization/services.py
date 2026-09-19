@@ -660,6 +660,20 @@ def _name(value: str) -> str:
     return candidate
 
 
+# The mission statement is optional free text. The limit matches the onboarding form's counter, but it
+# is enforced here so a direct API caller cannot bypass the browser's ``maxlength``. Following the
+# contact-field convention, it is a service-layer rule rather than a database constraint: the value is
+# plain text, an empty value clears it, and it is never interpreted as CSS or markup.
+_MISSION_STATEMENT_LIMIT = 2000
+
+
+def _mission(value: str) -> str:
+    candidate = value.strip()
+    if len(candidate) > _MISSION_STATEMENT_LIMIT:
+        raise ConflictError("mission statement is too long")
+    return candidate
+
+
 # Contact data, not an authentication factor: the phone is validated as a dialable string and nothing
 # in this module treats it as an MFA or recovery identity.
 _ALLOWED_PHONE_CHARACTERS = frozenset("0123456789+ ()-.")
@@ -748,7 +762,7 @@ def configure_school(
     if mission_statement is not None:
         # The mission is optional identity text: an empty value clears it, matching the contact
         # fields' single-empty-string convention. It is never stored as CSS or arbitrary branding.
-        updates["mission_statement"] = mission_statement.strip()
+        updates["mission_statement"] = _mission(mission_statement)
     if address_line_1 is not None:
         updates["address_line_1"] = address_line_1.strip()
     if address_line_2 is not None:
