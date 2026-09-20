@@ -600,3 +600,14 @@ workflow and invariant checks, and possession of a code must never substitute fo
 slice deliberately exposes no unauthenticated resolve route, and the full attendance ledger and scanner
 are not built here: the attendance model, its states and its registers remain their own future slice.
 Decided 2026-09-20.
+
+PD-067
+There is exactly one canonical Student portrait, and every authorized output that shows a student's face
+consumes that one portrait by reference. The Student ID card already reads it through the single photo
+service, and future authorized outputs (report cards and Results documents) must follow the same rule:
+reference the canonical portrait by student, never store a second image field, and never copy image bytes
+into a Result or another record. A photo is Student identity, owned and managed once from the student
+profile; no output surface gets its own separate upload. This is a recorded intent for those later slices
+only: it authorizes no Results or report-card implementation here, and it does not couple the portrait's
+lifecycle to any document. Decided 2026-09-20.
+

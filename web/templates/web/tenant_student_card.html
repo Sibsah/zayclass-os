@@ -59,13 +59,10 @@
           <button class="zc-button zc-button--quiet" type="button" data-card-print hidden>Print</button>
         </div>
 
-        <form class="zc-form" data-card-photo-form hidden>
-          <div class="zc-field">
-            <label class="zc-label" for="zc-card-photo">Portrait</label>
-            <input class="zc-input" id="zc-card-photo" type="file"
-                   accept="image/png,image/jpeg,image/webp" data-card-photo-input>
-          </div>
-          <button class="zc-button zc-button--primary" type="submit">Save portrait</button>
-        </form>
+        <p class="zc-muted" data-card-photo-note hidden>
+          No portrait is on file. The student's photograph belongs to the student, not to this card:
+          add or change it once from <a href="/app/people/students/">Students</a> and the card will use
+          it automatically. Cards are never given their own separate image.
+        </p>
       </section>
 {% endblock %}

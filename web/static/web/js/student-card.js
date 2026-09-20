@@ -62,8 +62,7 @@ export function initStudentCard(config) {
     const missing = host.querySelector("[data-card-missing]");
     const body = host.querySelector("[data-card-body]");
     const controls = host.querySelector("[data-card-controls]");
-    const photoForm = host.querySelector("[data-card-photo-form]");
-    const photoInput = host.querySelector("[data-card-photo-input]");
+    const photoNote = host.querySelector("[data-card-photo-note]");
     const issueButton = host.querySelector("[data-card-issue]");
     const reissueButton = host.querySelector("[data-card-reissue]");
     const revokeButton = host.querySelector("[data-card-revoke]");
@@ -187,8 +186,8 @@ export function initStudentCard(config) {
         if (printButton !== null) {
             printButton.hidden = !hasCard;
         }
-        if (photoForm !== null) {
-            photoForm.hidden = false;
+        if (photoNote !== null) {
+            photoNote.hidden = view.has_photo;
         }
     }
     async function mutate(path, options) {
@@ -238,31 +237,6 @@ export function initStudentCard(config) {
     });
     printButton?.addEventListener("click", () => {
         window.print();
-    });
-    photoForm?.addEventListener("submit", (event) => {
-        event.preventDefault();
-        const file = photoInput?.files?.[0];
-        if (file === undefined) {
-            setAlert(alertBox, "Choose an image first.");
-            return;
-        }
-        const data = new FormData();
-        data.append("file", file);
-        clearAlert(alertBox);
-        void (async () => {
-            const result = await sensitive.sensitiveFetch(base + "/students/" + encodeURIComponent(studentId) + "/photo", {
-                method: "POST",
-                formData: data,
-            });
-            if (!result.ok) {
-                setAlert(alertBox, mutationFailureMessage(result.status, result.data, "That portrait was not accepted."));
-                return;
-            }
-            if (photoInput !== null) {
-                photoInput.value = "";
-            }
-            await reload();
-        })();
     });
     void reload();
 }

@@ -105,8 +105,7 @@ export function initStudentCard(config: BootstrapConfig): void {
   const missing = host.querySelector<HTMLElement>("[data-card-missing]");
   const body = host.querySelector<HTMLElement>("[data-card-body]");
   const controls = host.querySelector<HTMLElement>("[data-card-controls]");
-  const photoForm = host.querySelector<HTMLFormElement>("[data-card-photo-form]");
-  const photoInput = host.querySelector<HTMLInputElement>("[data-card-photo-input]");
+  const photoNote = host.querySelector<HTMLElement>("[data-card-photo-note]");
   const issueButton = host.querySelector<HTMLButtonElement>("[data-card-issue]");
   const reissueButton = host.querySelector<HTMLButtonElement>("[data-card-reissue]");
   const revokeButton = host.querySelector<HTMLButtonElement>("[data-card-revoke]");
@@ -238,8 +237,8 @@ export function initStudentCard(config: BootstrapConfig): void {
     if (printButton !== null) {
       printButton.hidden = !hasCard;
     }
-    if (photoForm !== null) {
-      photoForm.hidden = false;
+    if (photoNote !== null) {
+      photoNote.hidden = view.has_photo;
     }
   }
 
@@ -299,35 +298,6 @@ export function initStudentCard(config: BootstrapConfig): void {
 
   printButton?.addEventListener("click", () => {
     window.print();
-  });
-
-  photoForm?.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const file = photoInput?.files?.[0];
-    if (file === undefined) {
-      setAlert(alertBox, "Choose an image first.");
-      return;
-    }
-    const data = new FormData();
-    data.append("file", file);
-    clearAlert(alertBox);
-    void (async () => {
-      const result = await sensitive.sensitiveFetch(base + "/students/" + encodeURIComponent(studentId) + "/photo", {
-        method: "POST",
-        formData: data,
-      });
-      if (!result.ok) {
-        setAlert(
-          alertBox,
-          mutationFailureMessage(result.status, result.data, "That portrait was not accepted."),
-        );
-        return;
-      }
-      if (photoInput !== null) {
-        photoInput.value = "";
-      }
-      await reload();
-    })();
   });
 
   void reload();

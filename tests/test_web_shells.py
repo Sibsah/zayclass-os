@@ -223,12 +223,13 @@ def test_the_student_card_shell_declares_the_identity_hooks() -> None:
     assert 'data-shell="tenant"' in body
     assert "data-student-card" in body
     assert "data-student-card-host" in body
-    assert "data-card-photo-form" in body
-    assert "data-card-photo-input" in body
+    assert "data-card-photo-note" in body
+    assert 'href="/app/people/students/"' in body
     assert "data-card-issue" in body
     assert "data-card-reissue" in body
     assert "data-card-revoke" in body
     assert "data-card-print" in body
+    assert "data-card-photo-input" not in body
     assert payload["studentIdentityUrl"] == "/api/v1/enrollment"
     assert payload["studentCardPath"] == "/app/students/card/"
     assert "secret" not in payload

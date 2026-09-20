@@ -161,6 +161,7 @@ interface FieldSpec {
   kind: "text" | "date" | "select" | "file" | "textarea";
   required?: boolean;
   options?: readonly { value: string; label: string }[];
+  accept?: string;
 }
 
 type FormValues = Record<string, string | File | null>;
@@ -205,6 +206,9 @@ function buildForm(fields: readonly FieldSpec[], submitLabel: string): BuiltForm
       const input = document.createElement("input");
       input.className = "zc-input";
       input.type = field.kind;
+      if (field.kind === "file" && field.accept !== undefined) {
+        input.accept = field.accept;
+      }
       if (field.required === true) {
         input.required = true;
       }
@@ -240,6 +244,47 @@ function buildForm(fields: readonly FieldSpec[], submitLabel: string): BuiltForm
 function stringValue(values: FormValues, key: string): string {
   const value = values[key];
   return typeof value === "string" ? value.trim() : "";
+}
+
+/** The first selected file of a field, or null when nothing usable was chosen. */
+function fileValue(values: FormValues, key: string): File | null {
+  const value = values[key];
+  return value instanceof File ? value : null;
+}
+
+/** A client-side complaint about a chosen portrait, for the user's benefit only.
+ *
+ * The server re-checks the actual bytes, so this never decides safety: it just spares the user an
+ * upload that is obviously the wrong kind. CSV and other non-image types are refused here so the
+ * photo control can never be used as a disguised bulk import.
+ */
+function photoComplaint(file: File): string | null {
+  if (!PHOTO_TYPES.includes(file.type)) {
+    return "Choose a PNG, JPEG or WebP image, not a CSV or another file type.";
+  }
+  if (file.size > MAX_PHOTO_BYTES) {
+    return "That image is larger than 5 MB. Choose a smaller photo.";
+  }
+  return null;
+}
+
+/** A created-or-listed student payload, when it carries the identifier and name the profile needs. */
+function readStudent(data: unknown): Student | null {
+  if (data === null || typeof data !== "object") {
+    return null;
+  }
+  const record = data as Record<string, unknown>;
+  return typeof record.id === "string" && typeof record.admission_number === "string"
+    ? (record as unknown as Student)
+    : null;
+}
+
+/** One or two initials for the fallback avatar, so a student with no portrait is still recognisable. */
+function studentInitials(student: Student): string {
+  const first = student.first_name.trim().charAt(0);
+  const last = student.last_name.trim().charAt(0);
+  const initials = (first + last).trim();
+  return initials === "" ? "?" : initials;
 }
 
 export function initPeople(config: BootstrapConfig, permissions: unknown): void {
@@ -494,6 +539,57 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
     return ENROLLMENT + "/students/" + encodeURIComponent(studentId) + "/photo?v=" + String(Date.now());
   }
 
+  /**
+   * Attach a portrait to the canonical student, through the one authorized photo service.
+   *
+   * This is the only path that writes a student photograph on this screen: registration, the profile
+   * panel and an after-create retry all reach it, so there is never a second image field, a duplicate
+   * student or an ID-card-only photograph. It returns whether the upload succeeded; the caller decides
+   * the words, because a failure after a successful create has to say so without undoing the student.
+   */
+  async function uploadStudentPhoto(student: Student, file: File): Promise<boolean> {
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      const result = await sensitive.sensitiveFetch(
+        ENROLLMENT + "/students/" + encodeURIComponent(student.id) + "/photo",
+        { method: "POST", formData },
+      );
+      if (result.ok) {
+        return true;
+      }
+      if (result.status === 401) {
+        sessionExpired();
+        return false;
+      }
+      setAlert(
+        alertBox,
+        mutationFailureMessage(result.status, result.data, "That photo was not accepted."),
+        "error",
+      );
+      return false;
+    } catch {
+      setAlert(alertBox, "The server could not be reached. The photo was not uploaded.", "error");
+      return false;
+    }
+  }
+
+  /** A small portrait with a safe initials fallback, so a missing photo never leaves a broken image. */
+  function studentAvatar(student: Student): HTMLElement {
+    const wrap = make("span", "zc-student-avatar");
+    const image = document.createElement("img");
+    image.alt = "";
+    image.src = photoUrlFor(student.id);
+    const fallback = make("span", "zc-student-avatar__fallback", studentInitials(student));
+    fallback.hidden = true;
+    image.addEventListener("error", () => {
+      image.hidden = true;
+      fallback.hidden = false;
+    });
+    wrap.append(image, fallback);
+    return wrap;
+  }
+
   function openPhoto(student: Student): void {
     state.photoStudent = student;
     state.photoUrl = photoUrlFor(student.id);
@@ -565,14 +661,9 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
         selectedNote.hidden = true;
         return;
       }
-      if (!PHOTO_TYPES.includes(selected.type)) {
-        setAlert(alertBox, "Choose a PNG, JPEG or WebP image, not a CSV or another file type.", "error");
-        file.value = "";
-        selectedNote.hidden = true;
-        return;
-      }
-      if (selected.size > MAX_PHOTO_BYTES) {
-        setAlert(alertBox, "That image is larger than 5 MB. Choose a smaller photo.", "error");
+      const complaint = photoComplaint(selected);
+      if (complaint !== null) {
+        setAlert(alertBox, complaint, "error");
         file.value = "";
         selectedNote.hidden = true;
         return;
@@ -589,32 +680,19 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
         setAlert(alertBox, "Choose an image first.", "error");
         return;
       }
+      const complaint = photoComplaint(selected);
+      if (complaint !== null) {
+        setAlert(alertBox, complaint, "error");
+        return;
+      }
       void (async () => {
         save.disabled = true;
-        const formData = new FormData();
-        formData.append("file", selected);
-        const url = ENROLLMENT + "/students/" + encodeURIComponent(student.id) + "/photo";
-        try {
-          const result = await sensitive.sensitiveFetch(url, { method: "POST", formData });
-          if (result.ok) {
-            clearAlert(alertBox);
-            state.photoUrl = photoUrlFor(student.id);
-            render();
-            return;
-          }
-          if (result.status === 401) {
-            sessionExpired();
-            return;
-          }
-          setAlert(
-            alertBox,
-            mutationFailureMessage(result.status, result.data, "That photo was not accepted."),
-            "error",
-          );
-        } catch {
-          setAlert(alertBox, "The server could not be reached. Check your connection and try again.", "error");
-        } finally {
-          save.disabled = false;
+        const ok = await uploadStudentPhoto(student, selected);
+        save.disabled = false;
+        if (ok) {
+          clearAlert(alertBox);
+          state.photoUrl = photoUrlFor(student.id);
+          render();
         }
       })();
     });
@@ -626,6 +704,74 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
       }),
     );
     return section("Student photo", children, "zc-people-photo");
+  }
+
+  /**
+   * Create a student, then attach the optional photograph through the canonical photo service.
+   *
+   * The two writes stay separate because that is the secure existing architecture: creation is one
+   * validated record, the portrait is its own authorized private-image operation. The ordering matters
+   * for the owner: a failed create never attempts a photo (there would be no student to attach it to),
+   * and a failed photo never deletes or duplicates the student that was already created - it opens the
+   * profile's own photo control so the retry targets the same record.
+   */
+  async function createStudent(body: Record<string, string>, photoFile: File | null): Promise<boolean> {
+    clearAlert(alertBox);
+    if (photoFile !== null) {
+      const complaint = photoComplaint(photoFile);
+      if (complaint !== null) {
+        setAlert(alertBox, complaint, "error");
+        return false;
+      }
+    }
+    let created: Student | null = null;
+    try {
+      const result = await sensitive.sensitiveFetch(ENROLLMENT + "/students", {
+        method: "POST",
+        body,
+      });
+      if (!result.ok) {
+        if (result.status === 401) {
+          sessionExpired();
+          return false;
+        }
+        setAlert(
+          alertBox,
+          mutationFailureMessage(result.status, result.data, "That student could not be created."),
+          "error",
+        );
+        return false;
+      }
+      created = readStudent(result.data);
+    } catch {
+      setAlert(alertBox, "The server could not be reached. The student was not created.", "error");
+      return false;
+    }
+    if (created === null) {
+      setAlert(
+        alertBox,
+        "The student was created, but the saved record could not be read. Reload the page to see it.",
+        "error",
+      );
+      await reload();
+      return false;
+    }
+    if (photoFile !== null && !(await uploadStudentPhoto(created, photoFile))) {
+      // The student exists and stays. Open the canonical profile photo control on that same student so
+      // a retry attaches to it rather than creating a second record.
+      state.photoStudent = created;
+      state.photoUrl = photoUrlFor(created.id);
+      await reload();
+      setAlert(
+        alertBox,
+        studentLabel(created) +
+          " was created, but the photo could not be uploaded. Use Save photo below to try again.",
+        "error",
+      );
+      return true;
+    }
+    await reload();
+    return true;
   }
 
   function studentsSection(): HTMLElement {
@@ -686,9 +832,14 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
                 window.location.assign(path + "?student=" + encodeURIComponent(student.id));
               }),
             );
+            const nameCell = make("span", "zc-student-cell");
+            nameCell.append(
+              studentAvatar(student),
+              make("span", "zc-student-cell__name", studentLabel(student)),
+            );
             return [
               student.admission_number,
-              studentLabel(student),
+              nameCell,
               student.gender === "" ? "—" : student.gender,
               student.status,
               actions,
@@ -713,6 +864,12 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
           { name: "gender", label: "Gender", kind: "text" },
           { name: "date_of_birth", label: "Date of birth", kind: "date", required: true },
           { name: "admission_date", label: "Admission date", kind: "date" },
+          {
+            name: "photo",
+            label: "Student photo (optional)",
+            kind: "file",
+            accept: "image/png,image/jpeg,image/webp",
+          },
         ],
         "Add student",
         (values) => {
@@ -728,7 +885,7 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
           if (admitted !== "") {
             body["admission_date"] = admitted;
           }
-          return mutate(ENROLLMENT + "/students", { method: "POST", body });
+          return createStudent(body, fileValue(values, "photo"));
         },
       );
     }

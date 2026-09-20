@@ -669,6 +669,34 @@ a {
   text-transform: uppercase;
 }
 
+.zc-student-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--zc-space-2);
+}
+
+.zc-student-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--zc-colour-primary);
+  color: var(--zc-colour-primary-contrast);
+  font-weight: 700;
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+}
+
+.zc-student-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .zc-menu__panel {
   position: absolute;
   right: 0;
