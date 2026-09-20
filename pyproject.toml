@@ -103,6 +103,10 @@ ignore = [
 # CFG-002 asserts strict is on, that the two warnings below stay on, and that none of the three ways of
 # defeating strict without switching it off appear anywhere in this file.
 python_version = "3.11"
+# `domains/` is outside this strict scope on purpose. It is inside the `ruff` scan in
+# `tools/ci/run.sh` (brought in 2026-09-20), but adding the business layer wholesale to a strict type
+# check is a bounded typing triage of its own, to be done as a separate task rather than folded into a
+# lint-scope change. The exclusion is recorded here so it is a decision, not an oversight.
 files = ["tools", "platform_core", "control_plane", "config", "api", "web", "manage.py"]
 strict = true
 warn_unused_ignores = true

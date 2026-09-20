@@ -73,11 +73,16 @@ section "Stage 1: format, lint, type check, dependency scan"
 # families inside `ruff check`, and the secret scan is SEC-SCAN in stage 2, because it is written against
 # this repository's own definition of a placeholder rather than a vendor's. CFG-002 asserts that mapping
 # still holds.
-run_step "ruff check" ruff check tools/ platform_core/ control_plane/ config/ api/ web/ tests/ manage.py
-run_step "ruff format --check" ruff format --check tools/ platform_core/ control_plane/ config/ api/ web/ tests/ manage.py
+# `domains/` is in scope here since 2026-09-20: the business layer is where the invariants live and it
+# was outside the lint scan, which is not a boundary a reviewer would expect. It is deliberately not yet
+# in the mypy scope below - that is a bounded typing triage of its own (see `pyproject.toml`).
+run_step "ruff check" ruff check tools/ platform_core/ control_plane/ domains/ config/ api/ web/ tests/ manage.py
+run_step "ruff format --check" ruff format --check tools/ platform_core/ control_plane/ domains/ config/ api/ web/ tests/ manage.py
 # `--strict` is also set in pyproject.toml, and it is repeated on the command line on purpose: the flag
 # is the thing CFG-002 looks for, and a reader of this script should not have to open another file to
-# learn whether the type check is the strict one.
+# learn whether the type check is the strict one. `domains/` is outside this scope on purpose: adding it
+# wholesale to a strict check is a bounded typing follow-up to be triaged separately, not a side effect of
+# bringing it into the lint scan above.
 run_step "type check" mypy --strict
 # The requirements file is generated from pyproject.toml rather than committed, so there is one copy of
 # every pin. See tools/ci/toolchain.py for why a second copy is a pin that can be lowered in one place.
