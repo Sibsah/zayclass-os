@@ -102,3 +102,25 @@ def readable_foreground(colour: str, *, light: str = "#ffffff", dark: str = "#10
     can pick any canonical colour and still receive legible text on it.
     """
     return light if contrast_ratio(colour, light) >= contrast_ratio(colour, dark) else dark
+
+
+def darken_until_readable(
+    colour: str,
+    *,
+    background: str = "#ffffff",
+    target: float = 4.5,
+    floor: float = 0.1,
+    step: float = 0.06,
+) -> str:
+    """A darkened form of ``colour`` that reaches ``target`` contrast against a light surface.
+
+    The school's saved colour is never changed; this derives a separate ink for text and links, so a
+    very light brand colour still yields legible copy. A colour already meeting the target is returned
+    unchanged, and the darkening stops at ``floor`` even if the target cannot be reached.
+    """
+    factor = 1.0
+    candidate = colour
+    while contrast_ratio(candidate, background) < target and factor > floor:
+        factor = round(factor - step, 4)
+        candidate = shade(colour, factor)
+    return candidate

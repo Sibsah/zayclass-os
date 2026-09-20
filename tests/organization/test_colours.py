@@ -12,6 +12,7 @@ import pytest
 from domains.organization.colours import (
     InvalidColourError,
     contrast_ratio,
+    darken_until_readable,
     readable_foreground,
     shade,
 )
@@ -52,3 +53,19 @@ def test_readable_foreground_fits_the_colour_without_changing_it() -> None:
     assert readable_foreground("#be029d") == "#ffffff"
     for colour in (TEAL, INK, "#be029d", "#abcdef"):
         assert contrast_ratio(colour, readable_foreground(colour)) >= 4.5
+
+
+def test_a_light_colour_gets_a_readable_ink_but_keeps_its_chosen_value() -> None:
+    ink = darken_until_readable("#ffff00")
+    assert ink != "#ffff00"
+    assert contrast_ratio(ink, "#ffffff") >= 4.5
+    # A colour that already reads on white is returned unchanged, so its identity is preserved.
+    assert darken_until_readable(TEAL) == TEAL
+    assert darken_until_readable("#000000") == "#000000"
+
+
+def test_darken_until_readable_always_terminates_with_a_readable_canonical_colour() -> None:
+    for colour in ("#ffffff", "#ffff00", "#abcdef", "#be029d", "#000000"):
+        result = darken_until_readable(colour)
+        assert len(result) == 7 and result.startswith("#")
+        assert contrast_ratio(result, "#ffffff") >= 4.5

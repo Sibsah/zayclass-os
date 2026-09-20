@@ -233,7 +233,9 @@ def test_a_schools_stored_colours_drive_its_shell_theme() -> None:
         assert "--zc-colour-primary: #be029d;" in body, view
         assert "--zc-colour-secondary: #000000;" in body, view
         assert "--zc-colour-primary-strong:" in body, view
+        assert "--zc-colour-primary-ink:" in body, view
         assert "--zc-colour-primary-contrast:" in body, view
+        assert "--zc-colour-primary-tint:" in body, view
         assert "--zc-focus-ring:" in body, view
 
 
@@ -241,6 +243,8 @@ def test_the_school_theme_chooses_a_readable_foreground_without_changing_the_col
     body = _render_with_school(views.tenant_login, _brand(primary="#ffff00"))
     assert "--zc-colour-primary: #ffff00;" in body
     assert "--zc-colour-primary-contrast: #10201f;" in body
+    # A bright colour yields a darkened ink for text, but the chosen colour itself is untouched.
+    assert "--zc-colour-primary-ink: #ffff00;" not in body
 
 
 def test_an_unknown_host_or_a_missing_colour_has_no_theme_override() -> None:

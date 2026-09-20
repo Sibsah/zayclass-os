@@ -17,6 +17,7 @@ from django.shortcuts import render  # type: ignore[import-untyped]
 from domains.organization import bootstrap as bootstrap_service
 from domains.organization.colours import (
     InvalidColourError,
+    darken_until_readable,
     normalise_colour,
     readable_foreground,
     shade,
@@ -102,15 +103,19 @@ def _canonical_or_empty(value: str) -> str:
 def _theme_tokens(primary: str, secondary: str) -> dict[str, str]:
     """The CSS custom properties a school's colours resolve to, from validated canonical inputs.
 
-    Only the brand's own tokens are derived: the accent, a darker state of it, a readable foreground on
-    it, and the same for the secondary. Surface, text and status colours are left alone, so a school's
-    colours do not repaint every surface. A derived token is presentation-only and never stored.
+    Only the brand's own tokens are derived: the accent, a darker pressed state, an ink that stays
+    readable on a light surface, a readable foreground on the accent, a light tint for featured rows,
+    and the secondary with its foreground. Surface, text and status colours are left alone, so a
+    school's colours do not repaint every surface. A derived token is presentation-only and never
+    stored.
     """
     tokens: dict[str, str] = {}
     if primary:
         tokens["primary"] = primary
-        tokens["primaryStrong"] = shade(primary, 0.78)
+        tokens["primaryStrong"] = shade(primary, 0.72)
+        tokens["primaryInk"] = darken_until_readable(primary)
         tokens["primaryContrast"] = readable_foreground(primary)
+        tokens["primaryTint"] = shade(primary, 1.85)
     if secondary:
         tokens["secondary"] = secondary
         tokens["secondaryContrast"] = readable_foreground(secondary)

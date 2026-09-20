@@ -25,7 +25,9 @@
 
   --zc-colour-primary: #0f766e;
   --zc-colour-primary-strong: #0b5d57;
+  --zc-colour-primary-ink: #0b5d57;
   --zc-colour-primary-contrast: #ffffff;
+  --zc-colour-primary-tint: #e6f0ef;
 
   --zc-colour-secondary: #10201f;
   --zc-colour-secondary-contrast: #ffffff;
@@ -133,7 +135,7 @@ svg {
   z-index: 100;
   padding: var(--zc-space-2) var(--zc-space-4);
   background: var(--zc-colour-surface);
-  color: var(--zc-colour-primary-strong);
+  color: var(--zc-colour-primary-ink);
   border-radius: var(--zc-radius);
   box-shadow: var(--zc-shadow);
   text-decoration: none;
@@ -152,7 +154,7 @@ svg {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--zc-colour-primary-strong);
+  color: var(--zc-colour-primary-ink);
 }
 
 .zc-display {
@@ -180,7 +182,7 @@ svg {
 }
 
 a {
-  color: var(--zc-colour-primary-strong);
+  color: var(--zc-colour-primary-ink);
 }
 
 /* Buttons --------------------------------------------------------------------------------------- */
@@ -471,22 +473,26 @@ a {
   padding: var(--zc-space-6);
   background: var(--zc-colour-surface);
   border: 1px solid var(--zc-colour-border);
+  /* A four-pixel accent in the school's own colour frames every sign-in card, platform or tenant. */
+  border-top: 4px solid var(--zc-colour-primary);
   border-radius: var(--zc-radius-lg);
   box-shadow: var(--zc-shadow);
-}
-
-.zc-auth--platform .zc-auth__panel {
-  border-top: 4px solid var(--zc-colour-primary);
 }
 
 .zc-auth__brand {
   margin-bottom: var(--zc-space-5);
 }
 
+/* The control plane keeps the platform accent explicitly; a tenant card takes the school's theme. */
+.zc-auth--platform .zc-auth__panel {
+  border-top-color: var(--zc-colour-primary);
+}
+
 .zc-auth__school {
   margin: 0;
   font-size: 1.5rem;
   line-height: 1.2;
+  color: var(--zc-colour-primary-ink);
 }
 
 .zc-auth__logo {
@@ -547,7 +553,7 @@ a {
   gap: var(--zc-space-3);
   padding: var(--zc-space-3) var(--zc-space-4);
   background: var(--zc-colour-surface);
-  border-bottom: 1px solid var(--zc-colour-border);
+  border-bottom: 3px solid var(--zc-colour-primary);
   position: sticky;
   top: 0;
   z-index: 20;
@@ -593,7 +599,8 @@ a {
 
 .zc-appbar__school {
   font-size: 0.8125rem;
-  color: var(--zc-colour-text-muted);
+  font-weight: 600;
+  color: var(--zc-colour-primary-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -616,8 +623,8 @@ a {
 }
 
 .zc-badge--plane {
-  background: var(--zc-colour-surface-muted);
-  color: var(--zc-colour-primary-strong);
+  background: var(--zc-colour-primary-tint);
+  color: var(--zc-colour-primary-ink);
   border: 1px solid var(--zc-colour-border);
 }
 
@@ -738,8 +745,8 @@ a {
 }
 
 .zc-nav__link[aria-current="page"] {
-  color: var(--zc-colour-primary-strong);
-  background: var(--zc-colour-surface-muted);
+  color: var(--zc-colour-primary-ink);
+  background: var(--zc-colour-primary-tint);
 }
 
 .zc-nav__skeleton {
