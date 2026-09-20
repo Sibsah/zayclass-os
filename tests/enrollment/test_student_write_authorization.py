@@ -26,7 +26,7 @@ import pytest
 
 from domains.enrollment import services
 from platform_core.authorization.policies import Principal
-from platform_core.common.errors import ForbiddenError, StepUpRequiredError
+from platform_core.common.errors import ForbiddenError, NotFoundError, StepUpRequiredError
 from tests.organization.support import (
     NOW,
     grant_role,
@@ -134,3 +134,21 @@ def test_update_student_carries_the_same_freshness_demand(django_tx: None) -> No
             editor, student_id=student.id, first_name="Adaeze", now=NOW
         )
         assert updated.first_name == "Adaeze"
+
+
+def test_another_schools_student_cannot_be_mutated(django_tx: None) -> None:
+    """Object-level isolation: School B's editor is concealed from School A's student, and nothing is
+    written. A cross-tenant attempt is not-found, which reveals no existence to the other school."""
+    school_a = make_school()
+    school_b = make_school()
+    editor_a = _actor(school_a.id, EDITOR, step_up=FRESH)
+    editor_b = _actor(school_b.id, EDITOR, step_up=FRESH)
+    with tenant_scope(school_a.id):
+        student = _new_student(editor_a)
+
+    with tenant_scope(school_b.id), pytest.raises(NotFoundError):
+        services.update_student(editor_b, student_id=student.id, first_name="Mallory", now=NOW)
+
+    with tenant_scope(school_a.id):
+        student.refresh_from_db()
+        assert student.first_name == "Ada"

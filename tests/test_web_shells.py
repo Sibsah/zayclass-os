@@ -83,6 +83,22 @@ def test_account_and_security_shell_carries_the_diagnostics() -> None:
     assert payload["stepUpUrl"] == "/api/v1/auth/step-up"
 
 
+def test_account_page_keeps_raw_capabilities_behind_a_collapsed_disclosure() -> None:
+    """The permission list is diagnostic, not navigation: it sits in a closed ``details`` labelled as
+    effective permissions, alongside the real controls a person comes for (identity, sign out)."""
+    body = _render(views.tenant_account)
+    details = body[body.index("<details") : body.index("</details>") + len("</details>")]
+    assert "Effective permissions" in details
+    assert "data-permission-list" in details
+    # The codenames are data for a client-side list, never rendered as links or buttons by the shell.
+    assert "<a " not in details
+    assert "<button" not in details
+    assert "data-account-email" in body
+    assert "data-logout" in body
+    # The Advanced section is a disclosure, not the primary content, so it opens closed.
+    assert "<details" in body and "<details open" not in body
+
+
 def test_the_academics_shell_declares_the_structure_hooks() -> None:
     """The configuration screen reserves the hooks the progressive module fills from the API."""
     body = _render(views.tenant_academics)
