@@ -295,11 +295,18 @@ def test_refusal_events_carry_a_reason_and_no_secret(django_tx: None) -> None:
 
 
 def test_management_command_establishes_then_refuses_a_rerun(django_tx: None) -> None:
+    """The command's own clock is pinned to the fixture instant, so the code it is handed is in-window.
+
+    The command reads ``auth.utcnow()`` itself and offers no clock seam, so the test pins that one
+    reading rather than reaching for real wall-clock time. Without it the OTP is generated at import
+    and verified tens of seconds later under a full suite, outside the accepted drift window.
+    """
     email = _email()
     material = _material(email)
     stdout = StringIO()
 
     with (
+        mock.patch.object(auth, "utcnow", return_value=_NOW),
         mock.patch.object(bootstrap, "generate_enrollment_material", return_value=material),
         mock.patch("getpass.getpass", side_effect=[_GOOD, _GOOD]),
         mock.patch.object(builtins, "input", return_value=_code(material.secret)),
@@ -311,12 +318,15 @@ def test_management_command_establishes_then_refuses_a_rerun(django_tx: None) ->
 
     second = _material(_email())
     with (
+        mock.patch.object(auth, "utcnow", return_value=_NOW),
         mock.patch.object(bootstrap, "generate_enrollment_material", return_value=second),
         mock.patch("getpass.getpass", side_effect=[_GOOD, _GOOD]),
         mock.patch.object(builtins, "input", return_value=_code(second.secret)),
         pytest.raises(CommandError),
     ):
         call_command("bootstrap_platform_owner", email=_email())
+    # The rerun is refused because the ceremony is spent, not because the code was out of window.
+    assert PlatformBootstrapState.objects.filter(pk=_KEY).exists()
 
 
 def test_management_command_refuses_a_mismatched_password(django_tx: None) -> None:
@@ -353,6 +363,12 @@ def test_concurrent_bootstrap_is_serialised() -> None:
         close_old_connections()
         email = f"{prefix}-{index}@example.com"
         material = bootstrap.generate_enrollment_material(issuer="Test Issuer", account=email)
+        # One reading of the clock yields both the code and the verification instant, so the race turns
+        # on the singleton insert and not on whether wall-clock time drifted past the OTP window. The
+        # assertion below still requires one "ok" and one "BootstrapAlreadyEstablished", so an OTP
+        # refusal (BootstrapOtpError) cannot stand in for the serialisation outcome.
+        now = auth.utcnow()
+        totp = auth.totp_code(material.secret, timestamp=now.timestamp())
         try:
             with transaction.atomic():
                 barrier.wait(timeout=10)
@@ -361,8 +377,8 @@ def test_concurrent_bootstrap_is_serialised() -> None:
                         email=email,
                         password=_GOOD,
                         secret=material.secret,
-                        totp=_code(material.secret),
-                        now=auth.utcnow(),
+                        totp=totp,
+                        now=now,
                     )
                     outcome = "ok"
                 except bootstrap.BootstrapError as exc:
