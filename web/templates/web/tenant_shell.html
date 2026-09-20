@@ -57,12 +57,29 @@
         <p class="zc-muted" data-school-line></p>
       </section>
 
-      <section class="zc-card" aria-labelledby="zc-dashboard-heading" data-dashboard>
-        <h2 id="zc-dashboard-heading" class="zc-card__title">At a glance</h2>
+      <section class="zc-card zc-command" aria-labelledby="zc-dashboard-heading" data-dashboard>
+        <header class="zc-command__head">
+          {% if school.logoUrl %}
+            <img class="zc-command__logo" src="{{ school.logoUrl }}" alt="{{ school.name }} logo"
+                 width="56" height="56">
+          {% else %}
+            <span class="zc-command__mark" aria-hidden="true"></span>
+          {% endif %}
+          <div class="zc-command__identity">
+            <h2 id="zc-dashboard-heading" class="zc-card__title">
+              {% if school %}{{ school.name }}{% else %}{{ brand.display_name }}{% endif %}
+            </h2>
+            {% if school.motto %}<p class="zc-command__motto">{{ school.motto }}</p>{% endif %}
+            <p class="zc-muted" data-dashboard-academic hidden></p>
+          </div>
+        </header>
         <p class="zc-muted" data-dashboard-status>Loading your school summary…</p>
         <div class="zc-alert zc-alert--error" role="alert" data-dashboard-alert hidden></div>
-        <p class="zc-muted" data-dashboard-academic hidden></p>
-        <ul class="zc-tags" data-dashboard-metrics hidden></ul>
+        <ul class="zc-metrics" data-dashboard-metrics hidden></ul>
+        <div class="zc-command__attention" data-dashboard-attention hidden>
+          <h3 class="zc-command__attention-title">Needs your attention</h3>
+          <ul class="zc-attention" data-dashboard-attention-list></ul>
+        </div>
         <p class="zc-empty" data-dashboard-empty hidden>
           No summary is available for your account yet. As modules are delivered, their figures will
           appear here.

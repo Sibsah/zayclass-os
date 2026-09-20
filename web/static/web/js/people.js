@@ -56,8 +56,11 @@ function button(label, variant, onClick) {
     element.addEventListener("click", onClick);
     return element;
 }
-function section(title, children) {
+function section(title, children, id) {
     const wrapper = make("section", "zc-section");
+    if (id !== undefined) {
+        wrapper.id = id;
+    }
     wrapper.append(make("h2", "zc-section__title", title));
     for (const child of children) {
         wrapper.append(child);
@@ -179,6 +182,7 @@ export function initPeople(config, permissions) {
     }
     const bodyElement = body;
     const alertBox = document.getElementById("zc-people-alert");
+    const tabs = document.querySelector("[data-people-tabs]");
     const loginPath = config.loginPath ?? "/login";
     const gates = peopleGates(permissions);
     const state = emptyState();
@@ -440,7 +444,7 @@ export function initPeople(config, permissions) {
         if (gates.importStudents || gates.exportStudents) {
             children.push(importExportPanel());
         }
-        return section("Students", children);
+        return section("Students", children, "zc-people-students");
     }
     function importExportPanel() {
         const children = [];
@@ -597,7 +601,7 @@ export function initPeople(config, permissions) {
                 },
             }));
         }
-        return section("Guardians", children);
+        return section("Guardians", children, "zc-people-guardians");
     }
     let selectedGuardian = null;
     function childrenPanel(guardian) {
@@ -734,7 +738,7 @@ export function initPeople(config, permissions) {
                 },
             }));
         }
-        return section("Staff", children);
+        return section("Staff", children, "zc-people-staff");
     }
     function render() {
         const panels = [];
@@ -757,6 +761,25 @@ export function initPeople(config, permissions) {
             panels.push(section("People", [make("p", "zc-empty", "No People capabilities are available to your account.")]));
         }
         bodyElement.replaceChildren(...panels);
+        if (tabs !== null) {
+            // The sub-navigation lists only the sections the caller can actually read; the server still
+            // decides every read, so a hidden tab grants nothing.
+            const availability = {
+                students: gates.viewStudents,
+                guardians: gates.viewGuardians,
+                staff: gates.viewStaff,
+            };
+            let shown = 0;
+            for (const link of tabs.querySelectorAll("[data-people-tab]")) {
+                const key = link.dataset.peopleTab ?? "";
+                const available = availability[key] === true;
+                link.hidden = !available;
+                if (available) {
+                    shown += 1;
+                }
+            }
+            tabs.hidden = shown === 0;
+        }
     }
     void reload();
 }

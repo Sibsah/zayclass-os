@@ -26,9 +26,9 @@ export const NAV_REGISTRY: readonly NavEntry[] = [
  * hiding an action grants nothing, and a visible action still fails closed without the permission.
  */
 export const QUICK_ACTIONS: readonly NavEntry[] = [
-  { label: "Add Student", href: "/app/people/", permission: "enrollment.create_student" },
-  { label: "Add Guardian", href: "/app/people/", permission: "enrollment.manage_guardian_profile" },
-  { label: "Add Staff", href: "/app/people/", permission: "staff.manage_profile" },
+  { label: "Add Student", href: "/app/people/#zc-people-students", permission: "enrollment.create_student" },
+  { label: "Add Guardian", href: "/app/people/#zc-people-guardians", permission: "enrollment.manage_guardian_profile" },
+  { label: "Add Staff", href: "/app/people/#zc-people-staff", permission: "staff.manage_profile" },
   { label: "Add Class", href: "/app/academics/", permission: "academics.manage_class" },
   { label: "Add Subject", href: "/app/academics/", permission: "academics.manage_subject" },
   { label: "Configure Academics", href: "/app/academics/", permission: "academics.view_structure" },

@@ -66,13 +66,67 @@ function renderMetrics(target: HTMLElement | null, value: unknown): number {
       continue;
     }
     const entry = document.createElement("li");
-    entry.className = "zc-tag";
-    entry.textContent = label + ": " + String(count);
+    entry.className = "zc-metric";
+    const valueEl = document.createElement("span");
+    valueEl.className = "zc-metric__value";
+    valueEl.textContent = String(count);
+    const labelEl = document.createElement("span");
+    labelEl.className = "zc-metric__label";
+    labelEl.textContent = label;
+    entry.append(valueEl, labelEl);
     target.appendChild(entry);
     rendered += 1;
   }
   target.hidden = rendered === 0;
   return rendered;
+}
+
+// Only an in-app destination is ever turned into a link. The server composes these, but a href is
+// still validated here so a hostile value can never become an off-site or script navigation.
+function safeHref(value: unknown): string | null {
+  if (typeof value !== "string" || !value.startsWith("/app/")) {
+    return null;
+  }
+  return value;
+}
+
+function renderAttention(
+  container: HTMLElement | null,
+  list: HTMLElement | null,
+  value: unknown,
+): void {
+  if (container === null || list === null) {
+    return;
+  }
+  clearChildren(list);
+  const records = Array.isArray(value) ? value : [];
+  let rendered = 0;
+  for (const item of records) {
+    if (item === null || typeof item !== "object") {
+      continue;
+    }
+    const record = item as Record<string, unknown>;
+    const label = typeof record.label === "string" ? record.label : "";
+    const href = safeHref(record.href);
+    if (label === "" || href === null) {
+      continue;
+    }
+    const entry = document.createElement("li");
+    const link = document.createElement("a");
+    link.className = "zc-attention__item";
+    link.href = href;
+    const text = document.createElement("span");
+    text.textContent = label;
+    const arrow = document.createElement("span");
+    arrow.className = "zc-attention__arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "→";
+    link.append(text, arrow);
+    entry.appendChild(link);
+    list.appendChild(entry);
+    rendered += 1;
+  }
+  container.hidden = rendered === 0;
 }
 
 export async function initDashboard(config: BootstrapConfig): Promise<void> {
@@ -84,6 +138,8 @@ export async function initDashboard(config: BootstrapConfig): Promise<void> {
   const alertBox = section.querySelector<HTMLElement>("[data-dashboard-alert]");
   const academic = section.querySelector<HTMLElement>("[data-dashboard-academic]");
   const metricsList = section.querySelector<HTMLElement>("[data-dashboard-metrics]");
+  const attention = section.querySelector<HTMLElement>("[data-dashboard-attention]");
+  const attentionList = section.querySelector<HTMLElement>("[data-dashboard-attention-list]");
   const emptyNote = section.querySelector<HTMLElement>("[data-dashboard-empty]");
 
   if (typeof config.dashboardUrl !== "string") {
@@ -114,6 +170,7 @@ export async function initDashboard(config: BootstrapConfig): Promise<void> {
     const data = result.data as Record<string, unknown>;
     renderAcademic(academic, data.current_session, data.current_term);
     const rendered = renderMetrics(metricsList, data.metrics);
+    renderAttention(attention, attentionList, data.attention);
     if (status !== null) {
       status.hidden = true;
     }

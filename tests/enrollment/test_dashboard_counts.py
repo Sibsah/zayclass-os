@@ -12,7 +12,9 @@ from __future__ import annotations
 from datetime import date
 from uuid import uuid4
 
+from domains.academics.models import AcademicSession, SchoolClass
 from domains.enrollment import services
+from domains.enrollment.models import Enrollment, Student
 from platform_core.authorization.policies import Principal
 from tests.enrollment.support import enrollment_actor, make_membership, staff_account
 from tests.organization.support import (
@@ -119,3 +121,102 @@ def test_dashboard_counts_is_tenant_scoped(django_tx: None) -> None:
         _seed_student(actor_a)
         counts = services.dashboard_counts(actor_a, now=NOW)
         assert counts.students == 1
+
+
+def _session_and_class(school_id) -> tuple[AcademicSession, SchoolClass]:  # type: ignore[no-untyped-def]
+    session = AcademicSession.objects.create(
+        school_id=school_id,
+        name="2026/2027",
+        starts_on=date(2026, 9, 1),
+        ends_on=date(2027, 7, 31),
+    )
+    school_class = SchoolClass.objects.create(school_id=school_id, name="Class One", order_index=1)
+    return session, school_class
+
+
+def _student(actor: Principal, admission: str) -> Student:
+    return services.create_student(
+        actor,
+        admission_number=admission,
+        first_name="Ada",
+        last_name="Okafor",
+        date_of_birth=date(2013, 5, 1),
+        now=NOW,
+    )
+
+
+def test_students_without_active_enrollment_counts_only_the_unplaced(django_tx: None) -> None:
+    school = make_school()
+    actor = enrollment_actor(school.id, (*SEED, VIEW_LIST))
+    with tenant_scope(school.id):
+        session, school_class = _session_and_class(school.id)
+        placed = _student(actor, f"ADM-{uuid4().hex[:8]}")
+        _student(actor, f"ADM-{uuid4().hex[:8]}")
+        Enrollment.objects.create(
+            school_id=school.id,
+            student=placed,
+            session=session,
+            school_class=school_class,
+            status=Enrollment.Status.ACTIVE,
+            enrolled_on=NOW.date(),
+        )
+        unplaced = services.students_without_active_enrollment(
+            actor, session_id=session.id, now=NOW
+        )
+        assert unplaced == 1
+
+
+def test_students_without_active_enrollment_ignores_placements_in_other_sessions(
+    django_tx: None,
+) -> None:
+    """A student placed in a different session is still unplaced in the queried one."""
+    school = make_school()
+    actor = enrollment_actor(school.id, (*SEED, VIEW_LIST))
+    with tenant_scope(school.id):
+        session, school_class = _session_and_class(school.id)
+        student = _student(actor, f"ADM-{uuid4().hex[:8]}")
+        other = AcademicSession.objects.create(
+            school_id=school.id,
+            name="2025/2026",
+            starts_on=date(2025, 9, 1),
+            ends_on=date(2026, 7, 31),
+        )
+        Enrollment.objects.create(
+            school_id=school.id,
+            student=student,
+            session=other,
+            school_class=school_class,
+            status=Enrollment.Status.ACTIVE,
+            enrolled_on=NOW.date(),
+        )
+        assert (
+            services.students_without_active_enrollment(actor, session_id=session.id, now=NOW) == 1
+        )
+
+
+def test_students_without_active_enrollment_omits_without_student_read(django_tx: None) -> None:
+    """Without the student-list codename the count is absent, not zero and not an error."""
+    school = make_school("no-read")
+    actor = enrollment_actor(school.id, SEED)
+    with tenant_scope(school.id):
+        session, _ = _session_and_class(school.id)
+        assert (
+            services.students_without_active_enrollment(actor, session_id=session.id, now=NOW)
+            is None
+        )
+
+
+def test_students_without_active_enrollment_is_tenant_scoped(django_tx: None) -> None:
+    """School B's unplaced students are never counted for School A's session id."""
+    school_a = make_school("unplaced-a")
+    school_b = make_school("unplaced-b")
+    actor_a = enrollment_actor(school_a.id, (*SEED, VIEW_LIST))
+    actor_b = enrollment_actor(school_b.id, (*SEED, VIEW_LIST))
+    with tenant_scope(school_b.id):
+        _student(actor_b, f"ADM-{uuid4().hex[:8]}")
+    with tenant_scope(school_a.id):
+        session, _ = _session_and_class(school_a.id)
+        assert (
+            services.students_without_active_enrollment(actor_a, session_id=session.id, now=NOW)
+            == 0
+        )

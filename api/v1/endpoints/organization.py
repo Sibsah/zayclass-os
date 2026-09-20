@@ -312,16 +312,52 @@ def owner_dashboard(request: HttpRequest) -> dict[str, Any]:
                 current_term = None
 
     counts = enrollment_services.dashboard_counts(principal, now=now)
+    class_count = len(structure.classes) if structure is not None else None
+    subject_count = len(structure.subjects) if structure is not None else None
     metrics: list[dict[str, Any]] = []
     for key, label, value in (
         ("students", "Students", counts.students),
         ("staff", "Staff", counts.staff),
         ("guardians", "Guardians", counts.guardians),
-        ("classes", "Classes", len(structure.classes) if structure is not None else None),
-        ("subjects", "Subjects", len(structure.subjects) if structure is not None else None),
+        ("classes", "Classes", class_count),
+        ("subjects", "Subjects", subject_count),
     ):
         if value is not None:
             metrics.append({"key": key, "label": label, "value": value})
+
+    attention: list[dict[str, Any]] = []
+    if structure is not None and current_session is None:
+        attention.append(
+            {
+                "key": "no_current_session",
+                "label": "Set the current academic session",
+                "href": "/app/academics/",
+            }
+        )
+    if class_count == 0:
+        attention.append(
+            {"key": "no_classes", "label": "Add your first class", "href": "/app/academics/"}
+        )
+    if subject_count == 0:
+        attention.append(
+            {"key": "no_subjects", "label": "Add your first subject", "href": "/app/academics/"}
+        )
+    if current_session is not None and counts.students is not None:
+        unplaced = enrollment_services.students_without_active_enrollment(
+            principal, session_id=current_session.id, now=now
+        )
+        if unplaced is not None and unplaced > 0:
+            attention.append(
+                {
+                    "key": "students_without_enrollment",
+                    "label": (
+                        "1 student has no placement this session"
+                        if unplaced == 1
+                        else f"{unplaced} students have no placement this session"
+                    ),
+                    "href": "/app/people/",
+                }
+            )
 
     return {
         "school": _school_payload(profile.school),
@@ -347,4 +383,5 @@ def owner_dashboard(request: HttpRequest) -> dict[str, Any]:
             else None
         ),
         "metrics": metrics,
+        "attention": attention,
     }

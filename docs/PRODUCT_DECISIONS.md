@@ -530,3 +530,46 @@ recorded as future product work rather than implemented by a security bypass. Ac
 likewise requires an authorized selection mechanism on the accepted session architecture, which does not
 exist yet; until it does, multi-School access is reached only through each School's own resolved host, and
 no browser-selected school id is ever trusted as authority. Decided 2026-09-19.
+
+PD-062
+The Owner command centre is an extension of the PD-060 dashboard, not a new surface or a second source
+of truth. Alongside the per-metric counts it presents a derived "needs your attention" list: the absence
+of a current AcademicSession, no Classes, no Subjects, and live students with no active placement in the
+current session. Each item is computed from an already-implemented domain read, is shown only when the
+caller already holds the codename that would let them read the underlying data, proposes no authority of
+its own, and links to the delivered surface that owns the fix. The students-without-placement count is a
+derived query over Enrollment history, never a stored flag, and is scoped to the bound tenant; a session
+id in the request can never reach another school's placements. No new metric is invented and no count is
+fabricated: an item absent because it is not permitted is indistinguishable from one absent because it is
+already satisfied. Sub-navigation within a module lists only the sections the caller can read, and hiding
+a link remains a convenience, never an authorization control. Quick actions link to the owning surface,
+including anchored sub-sections where that surface defines them. Decided 2026-09-20.
+
+PD-063
+A School's branding is presentation for that School's own tenant application only. The host-resolved
+School (its colours, logo, name and motto) is applied to the tenant plane and must never be applied to a
+platform, founder, agent or other control-plane page, even when that page is reached on a School's own
+host. Platform pages therefore render with platform branding only, and the host's School is dropped from
+their context rather than merged into it. This is a presentation rule, not an authority boundary: the API
+enforces authorization independently of which branding a page shows. A theme also continues to be
+presentation only, so deriving readable foreground, tint and strong variants from the stored canonical
+colours never alters the stored colours. Decided 2026-09-20.
+
+PD-064
+Founder direction recorded for the owning future slices, not implemented by this one. A School may
+eventually offer a QR-assisted Guardian onboarding or claim experience, but possession of a QR code must
+never be a permanent bearer credential for a child's data, results, bills or Guardian authority; the
+secure shape is a short-lived, single-use, purpose-bound claim capability followed by identity or contact
+verification and normal authentication, with Guardian access still derived from an active authorized
+GuardianRelationship. ZayClass should eventually support parent notification by SMS, particularly for
+families with limited internet access, including result availability, an appropriate result summary and
+bills; sending an SMS grants no authority, delivery is never reported as delivered without provider
+confirmation (ADR-0020), no provider or privacy detail is decided here, and highly sensitive child
+information is not exposed by default before the notification and privacy policy is decided. A Parent
+experience showing authorized children, results and bills is direction only: results and finance must come
+from their authoritative future domains and no duplicate result or billing store may be invented. Also
+recorded as the known gap behind the current Staff surface: staff records are created against an existing
+user id because the repository has no tenant staff-invitation or account-establishment workflow; the
+smallest missing trust workflow is an authorized, tenant-scoped staff invitation that establishes a User
+identity and staff membership without the browser manufacturing a User or authority, and it is required
+before a proprietor-friendly Staff creation experience can be built. Decided 2026-09-20.

@@ -340,3 +340,5 @@ def test_supported_founder_journey(django_tx: None) -> None:
             "classes": 1,
             "subjects": 1,
         }
+        # Every setup goal this journey completed is configured, so nothing is flagged for attention.
+        assert dashboard["attention"] == []

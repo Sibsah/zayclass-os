@@ -33,7 +33,7 @@ from typing import Any, TypeVar, cast
 from uuid import UUID
 
 from django.db import IntegrityError, transaction  # type: ignore[import-untyped]
-from django.db.models import Q  # type: ignore[import-untyped]
+from django.db.models import Exists, OuterRef, Q  # type: ignore[import-untyped]
 
 from domains.academics import services as academics_services
 from domains.enrollment import events
@@ -315,6 +315,35 @@ def dashboard_counts(principal: Principal, *, now: datetime) -> DashboardCounts:
     except ForbiddenError:
         pass
     return DashboardCounts(**counts)
+
+
+def students_without_active_enrollment(
+    principal: Principal, *, session_id: UUID, now: datetime
+) -> int | None:
+    """Count live students with no active placement in the given session, or ``None`` without access.
+
+    This backs the Owner command centre's setup prompt. It is a *derived* read over the enrollment
+    history rather than a stored flag, so it can never drift from the placements themselves. It is gated
+    by the same student-list codename as the student count: a caller who cannot list students learns
+    nothing from this. The session id is caller-supplied, but the placements are reached through the
+    tenant-scoped manager, so a foreign or unknown session yields the full student count of the bound
+    school and never another school's rows (TEN-009).
+    """
+    try:
+        authorize_tenant(principal, VIEW_LIST, object_school_id=_school(), now=now)
+    except ForbiddenError:
+        return None
+    placed = Enrollment.objects.filter(
+        student_id=OuterRef("pk"),
+        session_id=session_id,
+        status=Enrollment.Status.ACTIVE,
+    )
+    return int(
+        Student.objects.exclude(restriction_state=RestrictionState.TOMBSTONED)
+        .annotate(zc_has_active=Exists(placed))
+        .filter(zc_has_active=False)
+        .count()
+    )
 
 
 def list_enrollments(
