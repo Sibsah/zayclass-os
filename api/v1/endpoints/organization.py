@@ -355,7 +355,7 @@ def owner_dashboard(request: HttpRequest) -> dict[str, Any]:
                         if unplaced == 1
                         else f"{unplaced} students have no placement this session"
                     ),
-                    "href": "/app/people/",
+                    "href": "/app/academics/",
                 }
             )
 
