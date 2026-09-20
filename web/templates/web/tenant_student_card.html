@@ -1,0 +1,71 @@
+{% extends "web/shell_base.html" %}
+{% block shell_title %}Student ID card{% endblock %}
+{% block page_eyebrow %}Student identity{% endblock %}
+{% block page_title %}Student ID card{% endblock %}
+{% block content %}
+      <section class="zc-card" data-student-card data-student-card-host aria-labelledby="zc-card-heading">
+        <h2 id="zc-card-heading" class="zc-card__title">Student ID card</h2>
+        <p class="zc-muted">
+          One student's portrait and school-bound card. The card's code identifies a card, not a
+          student, and authorizes nothing on its own; the portrait is private and shown only to a
+          caller the server has authorized for this student.
+        </p>
+        <div id="zc-card-alert" class="zc-alert zc-alert--error" role="alert" hidden></div>
+        <p class="zc-muted" data-card-loading>Loading student card…</p>
+        <p class="zc-muted" data-card-missing hidden>
+          No student was named. Open a student from
+          <a href="/app/people/students/">Students</a> and choose the ID card action.
+        </p>
+
+        <div class="zc-idcard-wrap" data-card-body hidden>
+          <article class="zc-idcard" data-card-printable>
+            <header class="zc-idcard__head">
+              {% if school.logoUrl %}
+                <img class="zc-idcard__logo" src="{{ school.logoUrl }}" alt="" width="28" height="28">
+              {% endif %}
+              <span class="zc-idcard__school">{{ school.name|default:"School" }}</span>
+              <span class="zc-idcard__kind">Student ID</span>
+            </header>
+            <div class="zc-idcard__main">
+              <div class="zc-idcard__photo">
+                <img data-card-photo alt="Student portrait" hidden>
+                <span class="zc-idcard__photo-empty" data-card-photo-empty>No portrait</span>
+              </div>
+              <dl class="zc-idcard__fields">
+                <div><dt>Name</dt><dd data-card-name>—</dd></div>
+                <div><dt>Admission no.</dt><dd data-card-admission>—</dd></div>
+                <div><dt>Class</dt><dd data-card-placement>—</dd></div>
+                <div><dt>Session</dt><dd data-card-session>—</dd></div>
+                <div><dt>Status</dt><dd data-card-status>—</dd></div>
+              </dl>
+              <div class="zc-idcard__code">
+                <img data-card-qr alt="Card code" hidden>
+                <span class="zc-idcard__code-empty" data-card-qr-empty hidden>No active card</span>
+                <code class="zc-idcard__public" data-card-public-id hidden></code>
+              </div>
+            </div>
+            <footer class="zc-idcard__foot">
+              <span class="zc-muted" data-card-footnote>Lost cards are revoked and reissued, never edited.</span>
+            </footer>
+          </article>
+        </div>
+
+        <div class="zc-card__actions" data-card-controls hidden>
+          <button class="zc-button zc-button--primary" type="button" data-card-issue hidden>
+            Issue card
+          </button>
+          <button class="zc-button" type="button" data-card-reissue hidden>Reissue card</button>
+          <button class="zc-button zc-button--danger" type="button" data-card-revoke hidden>Revoke card</button>
+          <button class="zc-button zc-button--quiet" type="button" data-card-print hidden>Print</button>
+        </div>
+
+        <form class="zc-form" data-card-photo-form hidden>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-card-photo">Portrait</label>
+            <input class="zc-input" id="zc-card-photo" type="file"
+                   accept="image/png,image/jpeg,image/webp" data-card-photo-input>
+          </div>
+          <button class="zc-button zc-button--primary" type="submit">Save portrait</button>
+        </form>
+      </section>
+{% endblock %}

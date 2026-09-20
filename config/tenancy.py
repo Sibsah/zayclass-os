@@ -40,7 +40,11 @@ _STATUS: dict[type[KernelError], tuple[int, str, str]] = {
     UnauthorizedError: (401, "unauthorized", "Authentication required"),
     UnboundTenantError: (401, "unauthorized", "Authentication required"),
     ForbiddenError: (403, "forbidden", "Not permitted"),
-    StepUpRequiredError: (403, "step_up_required", "Confirm a current authentication code to continue"),
+    StepUpRequiredError: (
+        403,
+        "step_up_required",
+        "Confirm a current authentication code to continue",
+    ),
     ConflictError: (409, "conflict", "Conflict"),
 }
 

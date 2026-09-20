@@ -44,6 +44,7 @@ TENANT_PROFILE = "/api/v1/organization/profile"
 TENANT_BRANDING = "/api/v1/organization/branding"
 TENANT_ONBOARDING_COMPLETE = "/api/v1/organization/onboarding/complete"
 TENANT_DASHBOARD = "/api/v1/organization/dashboard"
+TENANT_STUDENT_IDENTITY = "/api/v1/enrollment"
 TENANT_ACADEMICS_OVERVIEW = "/api/v1/academics/overview"
 TENANT_ACADEMICS_SESSIONS = "/api/v1/academics/sessions"
 TENANT_ACADEMICS_TERMS = "/api/v1/academics/terms"
@@ -69,6 +70,22 @@ CLAIM_ACCEPT = "/api/v1/owner-bootstrap/accept"
 
 # One namespace for the browser exchange, matching the API's own bootstrap limiter (ADR-0025 section 12).
 _CLAIM_KEYS = RateLimitKey("tenant")
+
+# The focused People and Academics workspaces. A focus is presentational only: it selects which
+# already-delivered section a page renders, and the API authorizes every read and write regardless of
+# which page the browser is on (docs/architecture/05-AUTHORIZATION.md).
+PEOPLE_FOCUS_TITLES = {
+    "students": "Students",
+    "guardians": "Parents and guardians",
+    "staff": "Staff",
+}
+ACADEMICS_FOCUS_TITLES = {
+    "sessions": "Sessions & terms",
+    "classes": "Classes & arms",
+    "subjects": "Subjects",
+    "departments": "Departments",
+    "teaching-assignments": "Teaching assignments",
+}
 
 
 def _brand_payload() -> dict[str, str]:
@@ -168,6 +185,34 @@ def _base_context(request: HttpRequest, *, page: str, tenant: bool = True) -> di
             "csrfToken": get_token(request),
         },
     }
+
+
+def _tenant_bootstrap(context: dict[str, Any]) -> dict[str, Any]:
+    """Add the endpoint names and paths every signed-in tenant workspace shares.
+
+    The bootstrap carries no credential and no authorization decision: it names the API routes the
+    client calls, and ``meUrl`` is the one read that resolves the caller's own permissions live.
+    """
+    context["bootstrap"].update(
+        {
+            "plane": "tenant",
+            "meUrl": TENANT_ME,
+            "loginUrl": TENANT_LOGIN,
+            "logoutUrl": TENANT_LOGOUT,
+            "stepUpUrl": TENANT_STEP_UP,
+            "mfaEnrollUrl": TENANT_MFA_ENROLL,
+            "mfaVerifyUrl": TENANT_MFA_VERIFY,
+            "mfaRecoveryUrl": TENANT_MFA_RECOVERY,
+            "mfaDisableUrl": TENANT_MFA_DISABLE,
+            "loginPath": "/login",
+            "shellPath": "/app/",
+            "onboardingPath": "/onboarding",
+            "activationUrl": TENANT_ACTIVATION,
+            "studentIdentityUrl": TENANT_STUDENT_IDENTITY,
+            "studentCardPath": "/app/students/card/",
+        }
+    )
+    return context
 
 
 def home(request: HttpRequest) -> HttpResponse:
@@ -293,85 +338,78 @@ def _render_claim(request: HttpRequest) -> HttpResponse:
 
 
 def tenant_shell(request: HttpRequest) -> HttpResponse:
-    """The authenticated tenant shell. The server renders the frame; the client resolves authority."""
+    """The authenticated tenant dashboard. The server renders the frame; the client resolves authority."""
     context = _base_context(request, page="tenant-shell")
-    context["bootstrap"].update(
-        {
-            "plane": "tenant",
-            "meUrl": TENANT_ME,
-            "loginUrl": TENANT_LOGIN,
-            "logoutUrl": TENANT_LOGOUT,
-            "sessionsUrl": TENANT_SESSIONS,
-            "dashboardUrl": TENANT_DASHBOARD,
-            "stepUpUrl": TENANT_STEP_UP,
-            "mfaEnrollUrl": TENANT_MFA_ENROLL,
-            "mfaVerifyUrl": TENANT_MFA_VERIFY,
-            "mfaRecoveryUrl": TENANT_MFA_RECOVERY,
-            "mfaDisableUrl": TENANT_MFA_DISABLE,
-            "loginPath": "/login",
-            "shellPath": "/app/",
-            "onboardingPath": "/onboarding",
-            "activationUrl": TENANT_ACTIVATION,
-        }
-    )
+    _tenant_bootstrap(context)
+    context["bootstrap"]["dashboardUrl"] = TENANT_DASHBOARD
     return render(request, "web/tenant_shell.html", context)
 
 
-def tenant_academics(request: HttpRequest) -> HttpResponse:
-    """The academic configuration shell. The server renders the frame; the client resolves authority.
+def tenant_account(request: HttpRequest) -> HttpResponse:
+    """Account and security: the sessions, two-factor lifecycle and effective capabilities.
 
-    The page carries the tenant bootstrap the shell needs to resolve the session and permissions, and
-    the structure hooks the progressive module fills from the academics and enrollment APIs. Every
-    decision those screens present is re-authorized by the API against the bound school, so hiding or
-    disabling a control here is convenience and never a control.
+    These diagnostics used to sit on the operational dashboard. They are moved here so the daily
+    school command centre shows school information, not engineering detail, while the security-session
+    capability is retained in full and still enforced by the API.
     """
-    context = _base_context(request, page="tenant-academics")
-    context["bootstrap"].update(
-        {
-            "plane": "tenant",
-            "meUrl": TENANT_ME,
-            "loginUrl": TENANT_LOGIN,
-            "logoutUrl": TENANT_LOGOUT,
-            "stepUpUrl": TENANT_STEP_UP,
-            "mfaEnrollUrl": TENANT_MFA_ENROLL,
-            "mfaVerifyUrl": TENANT_MFA_VERIFY,
-            "mfaRecoveryUrl": TENANT_MFA_RECOVERY,
-            "mfaDisableUrl": TENANT_MFA_DISABLE,
-            "loginPath": "/login",
-            "shellPath": "/app/",
-            "onboardingPath": "/onboarding",
-            "activationUrl": TENANT_ACTIVATION,
-        }
+    context = _base_context(request, page="tenant-account")
+    _tenant_bootstrap(context)
+    context["bootstrap"]["sessionsUrl"] = TENANT_SESSIONS
+    return render(request, "web/tenant_account.html", context)
+
+
+def _focused_context(
+    request: HttpRequest, *, page: str, focus: str, titles: dict[str, str]
+) -> dict[str, Any]:
+    """Build the context for a focused workspace, refusing an unknown focus.
+
+    A focus is presentation only. An unrecognised value falls back to the unfiltered workspace rather
+    than rendering an empty or invented section.
+    """
+    context = _base_context(request, page=page)
+    _tenant_bootstrap(context)
+    context["focus"] = focus if focus in titles else ""
+    context["focus_title"] = titles.get(focus, "")
+    return context
+
+
+def tenant_academics(request: HttpRequest, focus: str = "") -> HttpResponse:
+    """The academic configuration workspace, optionally focused on one concept.
+
+    The server renders the frame; the client resolves authority and fills the section the focus names.
+    Every decision the screen presents is re-authorized by the API against the bound school, so hiding
+    or disabling a control here is convenience and never a control.
+    """
+    context = _focused_context(
+        request, page="tenant-academics", focus=focus, titles=ACADEMICS_FOCUS_TITLES
     )
     return render(request, "web/tenant_academics.html", context)
 
 
-def tenant_people(request: HttpRequest) -> HttpResponse:
-    """The People shell: students, guardians and staff for the bound school.
+def tenant_people(request: HttpRequest, focus: str = "") -> HttpResponse:
+    """The People workspace, optionally focused on Students, Guardians or Staff.
 
     The server renders the frame; the client resolves authority from the same session and permission
     set the shell already fetched. Every read and write is re-authorized by the API against the bound
     school, so hiding a control here is convenience and never a control.
     """
-    context = _base_context(request, page="tenant-people")
-    context["bootstrap"].update(
-        {
-            "plane": "tenant",
-            "meUrl": TENANT_ME,
-            "loginUrl": TENANT_LOGIN,
-            "logoutUrl": TENANT_LOGOUT,
-            "stepUpUrl": TENANT_STEP_UP,
-            "mfaEnrollUrl": TENANT_MFA_ENROLL,
-            "mfaVerifyUrl": TENANT_MFA_VERIFY,
-            "mfaRecoveryUrl": TENANT_MFA_RECOVERY,
-            "mfaDisableUrl": TENANT_MFA_DISABLE,
-            "loginPath": "/login",
-            "shellPath": "/app/",
-            "onboardingPath": "/onboarding",
-            "activationUrl": TENANT_ACTIVATION,
-        }
+    context = _focused_context(
+        request, page="tenant-people", focus=focus, titles=PEOPLE_FOCUS_TITLES
     )
     return render(request, "web/tenant_people.html", context)
+
+
+def tenant_student_card(request: HttpRequest) -> HttpResponse:
+    """One student's ID card workspace: portrait, authoritative identity and card lifecycle.
+
+    The page carries a student reference the client resolves from the query string, and nothing else
+    that is authoritative. The client fills the card from the student-identity API, which re-checks the
+    caller's authority against the bound school and the student on every read and write, so a crafted
+    query string reaches no data a real read would refuse.
+    """
+    context = _base_context(request, page="tenant-student-card")
+    _tenant_bootstrap(context)
+    return render(request, "web/tenant_student_card.html", context)
 
 
 def tenant_onboarding(request: HttpRequest) -> HttpResponse:

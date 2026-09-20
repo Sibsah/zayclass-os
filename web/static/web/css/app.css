@@ -632,6 +632,12 @@ a {
   border-bottom-color: var(--zc-colour-primary);
 }
 
+/* The tenant plane carries school data cards rather than control-plane tables, so its content column
+   is centred within the main area while the platform plane stays full width. */
+.zc-shell--tenant .zc-content {
+  margin-inline: auto;
+}
+
 /* Account menu ---------------------------------------------------------------------------------- */
 
 .zc-menu {
@@ -761,6 +767,118 @@ a {
   color: var(--zc-colour-text-muted);
   font-size: 0.9375rem;
 }
+
+/* Grouped navigation ---------------------------------------------------------------------------- */
+
+.zc-nav__item {
+  margin: 0;
+}
+
+.zc-nav__group {
+  margin: var(--zc-space-3) 0 0;
+}
+
+.zc-nav__group-label {
+  margin: 0 0 var(--zc-space-1);
+  padding: 0 var(--zc-space-3);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--zc-colour-text-muted);
+}
+
+.zc-nav__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--zc-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Mobile drawer and its toggle ------------------------------------------------------------------ */
+
+.zc-nav-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+}
+
+.zc-nav-toggle__bars,
+.zc-nav-toggle__bars::before,
+.zc-nav-toggle__bars::after {
+  display: block;
+  width: 1.25rem;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.zc-nav-toggle__bars {
+  position: relative;
+}
+
+.zc-nav-toggle__bars::before,
+.zc-nav-toggle__bars::after {
+  content: "";
+  position: absolute;
+  left: 0;
+}
+
+.zc-nav-toggle__bars::before {
+  top: -6px;
+}
+
+.zc-nav-toggle__bars::after {
+  top: 6px;
+}
+
+.zc-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  background: rgb(0 0 0 / 45%);
+}
+
+@media (max-width: 767px) {
+  .zc-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    width: min(18rem, 82vw);
+    overflow-y: auto;
+    border-bottom: 0;
+    border-right: 1px solid var(--zc-colour-border);
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+  }
+
+  .zc-shell--nav-open .zc-sidebar {
+    transform: translateX(0);
+  }
+
+  .zc-nav {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+
+  .zc-nav__link {
+    width: 100%;
+  }
+}
+
+@media (min-width: 768px) {
+  .zc-nav-toggle {
+    display: none;
+  }
+}
+
 
 /* Content --------------------------------------------------------------------------------------- */
 
@@ -1449,5 +1567,180 @@ dialog.zc-dialog::backdrop {
 @media (min-width: 40rem) {
   .zc-metrics {
     grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  }
+}
+
+/* Student ID card --------------------------------------------------------------------------- */
+
+.zc-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--zc-space-2);
+  margin-top: var(--zc-space-3);
+}
+
+.zc-idcard-wrap {
+  margin-top: var(--zc-space-4);
+}
+
+.zc-idcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--zc-space-2);
+  width: 100%;
+  max-width: 26rem;
+  padding: var(--zc-space-3);
+  border: 1px solid var(--zc-colour-border-strong);
+  border-radius: 0.9rem;
+  background: var(--zc-colour-surface);
+  color: var(--zc-colour-text);
+  aspect-ratio: 1.586;
+}
+
+.zc-idcard__head {
+  display: flex;
+  align-items: center;
+  gap: var(--zc-space-2);
+  padding-bottom: var(--zc-space-2);
+  border-bottom: 2px solid var(--zc-colour-primary);
+}
+
+.zc-idcard__logo {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.35rem;
+  object-fit: contain;
+}
+
+.zc-idcard__school {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.zc-idcard__kind {
+  margin-left: auto;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--zc-colour-primary-ink);
+}
+
+.zc-idcard__main {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr 4.5rem;
+  gap: var(--zc-space-3);
+  align-items: start;
+  flex: 1;
+}
+
+.zc-idcard__photo,
+.zc-idcard__code {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border: 1px solid var(--zc-colour-border);
+  border-radius: 0.5rem;
+  background: var(--zc-colour-surface-muted);
+  overflow: hidden;
+}
+
+.zc-idcard__photo img,
+.zc-idcard__code img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.zc-idcard__photo-empty,
+.zc-idcard__code-empty {
+  font-size: 0.7rem;
+  text-align: center;
+  color: var(--zc-colour-text-muted);
+  padding: 0.25rem;
+}
+
+.zc-idcard__fields {
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.zc-idcard__fields > div {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: var(--zc-space-2);
+  align-items: baseline;
+}
+
+.zc-idcard__fields dt {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--zc-colour-text-muted);
+}
+
+.zc-idcard__fields dd {
+  margin: 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.zc-idcard__public {
+  font-family: var(--zc-font-mono);
+  font-size: 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.zc-idcard__foot {
+  border-top: 1px solid var(--zc-colour-border);
+  padding-top: var(--zc-space-1);
+  font-size: 0.7rem;
+}
+
+@media (min-width: 40rem) {
+  .zc-idcard__main {
+    grid-template-columns: 5.5rem 1fr 5.5rem;
+  }
+
+  .zc-idcard__photo,
+  .zc-idcard__code {
+    width: 5.5rem;
+    height: 5.5rem;
+  }
+}
+
+@media print {
+  .zc-appbar,
+  .zc-sidebar,
+  .zc-scrim,
+  .zc-nav-toggle,
+  .zc-card__actions,
+  .zc-form,
+  .zc-page-head,
+  .zc-alert {
+    display: none !important;
+  }
+
+  .zc-shell,
+  .zc-shell__body,
+  .zc-content {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .zc-idcard {
+    border-color: #000000;
+    max-width: none;
+    width: 100%;
+  }
+
+  #zc-card-heading,
+  .zc-card > .zc-muted {
+    display: none !important;
   }
 }

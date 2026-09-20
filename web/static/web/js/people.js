@@ -175,6 +175,9 @@ export function initPeople(config, permissions) {
         return;
     }
     const root = found;
+    // A focused workspace shows one concept only. The focus is presentation: the API still authorizes
+    // every read and write, so a page that hides a section grants nothing by hiding it.
+    const focus = root.dataset.peopleFocus ?? "";
     const body = root.querySelector("[data-people-body]");
     const loading = root.querySelector("[data-people-loading]");
     if (body === null) {
@@ -201,16 +204,25 @@ export function initPeople(config, permissions) {
     }
     async function reload() {
         try {
+            // A focused workspace reads only what its section needs. Guardians still read the student list
+            // because linking a child to a guardian is part of the guardian experience.
+            const wantStudents = focus === "" || focus === "students" || focus === "guardians";
+            const wantGuardians = focus === "" || focus === "guardians";
+            const wantStaff = focus === "" || focus === "staff";
             const [students, guardians, staff] = await Promise.all([
-                apiFetch(ENROLLMENT + "/students"),
-                gates.viewGuardians ? apiFetch(ENROLLMENT + "/guardians") : Promise.resolve(null),
-                gates.viewStaff ? apiFetch(ENROLLMENT + "/staff-directory") : Promise.resolve(null),
+                wantStudents ? apiFetch(ENROLLMENT + "/students") : Promise.resolve(null),
+                gates.viewGuardians && wantGuardians
+                    ? apiFetch(ENROLLMENT + "/guardians")
+                    : Promise.resolve(null),
+                gates.viewStaff && wantStaff
+                    ? apiFetch(ENROLLMENT + "/staff-directory")
+                    : Promise.resolve(null),
             ]);
-            if (students.status === 401) {
+            if (students !== null && students.status === 401) {
                 sessionExpired();
                 return false;
             }
-            state.students = students.ok ? readList(students.data, "students") : [];
+            state.students = students !== null && students.ok ? readList(students.data, "students") : [];
             state.guardians =
                 guardians !== null && guardians.ok
                     ? readList(guardians.data, "guardians")
@@ -405,6 +417,10 @@ export function initPeople(config, permissions) {
                         void loadDocuments("student", student.id, studentLabel(student));
                     }));
                 }
+                actions.push(button("ID card", "quiet", () => {
+                    const path = config.studentCardPath ?? "/app/students/card/";
+                    window.location.assign(path + "?student=" + encodeURIComponent(student.id));
+                }));
                 return [
                     student.admission_number,
                     studentLabel(student),
@@ -742,13 +758,16 @@ export function initPeople(config, permissions) {
     }
     function render() {
         const panels = [];
-        if (gates.viewStudents) {
+        const showStudents = focus === "" || focus === "students";
+        const showGuardians = focus === "" || focus === "guardians";
+        const showStaff = focus === "" || focus === "staff";
+        if (showStudents && gates.viewStudents) {
             panels.push(studentsSection());
         }
-        if (gates.viewGuardians) {
+        if (showGuardians && gates.viewGuardians) {
             panels.push(guardiansSection());
         }
-        if (gates.viewStaff) {
+        if (showStaff && gates.viewStaff) {
             panels.push(staffSection());
         }
         if (gates.viewDocuments) {
@@ -762,6 +781,11 @@ export function initPeople(config, permissions) {
         }
         bodyElement.replaceChildren(...panels);
         if (tabs !== null) {
+            if (focus !== "") {
+                // A focused workspace has nothing to switch between.
+                tabs.hidden = true;
+                return;
+            }
             // The sub-navigation lists only the sections the caller can actually read; the server still
             // decides every read, so a hidden tab grants nothing.
             const availability = {

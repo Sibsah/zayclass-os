@@ -1,0 +1,79 @@
+{% extends "web/base.html" %}
+{% block title %}{% block shell_title %}Workspace{% endblock %}{% if school %} — {{ school.name }}{% elif brand %} — {{ brand.display_name }}{% endif %}{% endblock %}
+{% block body %}
+<div class="zc-shell zc-shell--tenant" data-shell="tenant">
+  <header class="zc-appbar">
+    <div class="zc-appbar__left">
+      <button class="zc-button zc-button--quiet zc-nav-toggle" type="button"
+              data-nav-toggle aria-controls="zc-sidebar" aria-expanded="false">
+        <span class="zc-nav-toggle__bars" aria-hidden="true"></span>
+        <span class="zc-visually-hidden">Open navigation</span>
+      </button>
+      {% if school.logoUrl %}
+        <img class="zc-appbar__logo" src="{{ school.logoUrl }}" alt="{{ school.name }} logo"
+             width="32" height="32">
+      {% else %}
+        <span class="zc-appbar__mark" aria-hidden="true"></span>
+      {% endif %}
+      <div class="zc-appbar__titles">
+        <span class="zc-appbar__product">{{ brand.short_name|default:brand.display_name }}</span>
+        {% if school %}<span class="zc-appbar__school">{{ school.name }}</span>{% endif %}
+      </div>
+    </div>
+    <div class="zc-appbar__right">
+      <span class="zc-badge zc-badge--plane" title="Security plane">School</span>
+      <div class="zc-menu" data-user-menu>
+        <button class="zc-button zc-button--quiet zc-menu__trigger" type="button"
+                aria-haspopup="menu" aria-expanded="false" data-user-menu-trigger>
+          <span class="zc-avatar" aria-hidden="true" data-user-initial>?</span>
+          <span class="zc-visually-hidden">Account menu for</span>
+          <span data-user-email>Loading…</span>
+        </button>
+        <div class="zc-menu__panel" role="menu" hidden data-user-menu-panel>
+          <div class="zc-menu__meta">
+            <strong data-user-email-full>Loading…</strong>
+            <span class="zc-muted" data-user-school></span>
+          </div>
+          <a class="zc-menu__item" role="menuitem" href="/app/account/">Account &amp; security</a>
+          <button class="zc-menu__item" type="button" role="menuitem" data-logout>Sign out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="zc-shell__body">
+    <div class="zc-scrim" data-nav-scrim hidden></div>
+    <aside class="zc-sidebar" id="zc-sidebar" aria-label="Primary">
+      <nav aria-label="Workspace sections">
+        <ul class="zc-nav" data-nav>
+          <li class="zc-nav__skeleton" aria-hidden="true"></li>
+          <li class="zc-nav__skeleton" aria-hidden="true"></li>
+        </ul>
+      </nav>
+      <p class="zc-sidebar__note" data-nav-empty hidden>
+        No modules are available for your account yet.
+      </p>
+    </aside>
+
+    <main id="zc-main" class="zc-content" tabindex="-1">
+      <div id="zc-session-banner" class="zc-alert zc-alert--warning" role="status" hidden></div>
+
+      <section class="zc-page-head">
+        <p class="zc-eyebrow">{% block page_eyebrow %}School workspace{% endblock %}</p>
+        <h1 class="zc-page-title">{% block page_title %}Workspace{% endblock %}</h1>
+        <p class="zc-muted" data-greeting></p>
+        <p class="zc-muted" data-school-line></p>
+        {% block page_actions %}{% endblock %}
+      </section>
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <noscript>
+    <p class="zc-alert zc-alert--info">
+      This page needs JavaScript to load your school's data from the API.
+    </p>
+  </noscript>
+</div>
+{% endblock %}

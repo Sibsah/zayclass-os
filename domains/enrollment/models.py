@@ -28,6 +28,7 @@ future obligation.
 
 from __future__ import annotations
 
+import uuid
 from typing import Any, ClassVar
 
 from django.db import models  # type: ignore[import-untyped]
@@ -428,4 +429,91 @@ class PersonDocument(TenantOwnedModel):
             models.Index(fields=["school", "student"], name="person_document_student_idx"),
             models.Index(fields=["school", "guardian"], name="person_document_guardian_idx"),
             models.Index(fields=["school", "staff_profile"], name="person_document_staff_idx"),
+        ]
+
+
+class StudentPhoto(TenantOwnedModel):
+    """A student's canonical portrait: one current row, older rows kept as history.
+
+    A canonical portrait is not the same thing as an arbitrary ``PersonDocument``: it is the single
+    image the profile and the ID card render, so it has its own lifecycle. A replacement supersedes the
+    previous row rather than deleting it (ADR-0017), and a partial unique constraint keeps exactly one
+    current photo per student. The bytes are ``SC-2`` CONFIDENTIAL and private: the object key is
+    server-generated and tenant-prefixed, a client never chooses it, and the only path to the bytes is
+    the authorized API read.
+
+    There is deliberately no ``photo_url`` or public media path: a stable URL would be a bearer
+    credential for a child's image.
+    """
+
+    class Classification(models.TextChoices):  # type: ignore[misc]
+        CONFIDENTIAL = "SC-2"
+
+    student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="photos")
+    object_key = models.CharField(max_length=512)
+    content_type = models.CharField(max_length=255)
+    size_bytes = models.PositiveBigIntegerField()
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    classification = models.CharField(
+        max_length=16, choices=Classification.choices, default=Classification.CONFIDENTIAL
+    )
+    uploaded_by = models.UUIDField(null=True, blank=True)
+    uploaded_at = models.DateTimeField()
+    superseded_at = models.DateTimeField(null=True, blank=True)
+    superseded_by = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        db_table = "student_photo"
+        constraints: ClassVar[list[Any]] = [
+            models.UniqueConstraint(
+                fields=["student"],
+                condition=Q(superseded_at__isnull=True),
+                name="student_photo_one_current",
+            ),
+        ]
+        indexes: ClassVar[list[Any]] = [
+            models.Index(fields=["school", "id"], name="student_photo_school_id_idx"),
+            models.Index(fields=["school", "student"], name="student_photo_student_idx"),
+        ]
+
+
+class StudentCard(TenantOwnedModel):
+    """A school-bound student ID credential, identified by an opaque public id.
+
+    The QR payload is the ``public_id`` and nothing else. It is a random UUID, not a database primary
+    key and not the admission number, so a printed or photographed card reveals no internal identifier
+    and no student data: scanning it identifies a *card*, and any read or write still needs an
+    authenticated, authorized principal. Possession of the QR is not access.
+
+    Revocation is non-destructive (ADR-0017): ``revoked_at``/``revoked_reason`` end the card's validity
+    while the row survives for audit, and a reissue is a new row, so a lost card is invalidated without
+    touching the student. At most one active card exists per student.
+    """
+
+    class Status(models.TextChoices):  # type: ignore[misc]
+        ACTIVE = "active"
+        REVOKED = "revoked"
+
+    student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="cards")
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
+    issued_by = models.UUIDField(null=True, blank=True)
+    issued_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.UUIDField(null=True, blank=True)
+    revoked_reason = models.TextField(blank=True, default="")
+
+    class Meta:
+        db_table = "student_card"
+        constraints: ClassVar[list[Any]] = [
+            models.UniqueConstraint(
+                fields=["student"],
+                condition=Q(status="active"),
+                name="student_card_one_active",
+            ),
+        ]
+        indexes: ClassVar[list[Any]] = [
+            models.Index(fields=["school", "id"], name="student_card_school_id_idx"),
+            models.Index(fields=["school", "student"], name="student_card_student_idx"),
         ]

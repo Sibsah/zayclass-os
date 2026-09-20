@@ -253,6 +253,9 @@ export function initAcademics(config, permissions) {
         return;
     }
     const root = found;
+    // A focused workspace renders one concept only. The focus is presentation: the API still authorizes
+    // every read and write, so a page that omits a section grants nothing by omitting it.
+    const focus = root.dataset.academicsFocus ?? "";
     const body = root.querySelector("[data-academics-body]");
     const loading = root.querySelector("[data-academics-loading]");
     if (body === null) {
@@ -1116,7 +1119,26 @@ export function initAcademics(config, permissions) {
             }
             return section("Enrollment", children);
         }
-        bodyElement.replaceChildren(departmentSection(), sessionSection(), classSection(), progressionSection(), subjectSection(), offeringSection(), teacherAssignmentSection(), classTeacherAssignmentSection(), enrollmentSection());
+        // A focused workspace renders only its own section. Progression belongs with classes and offerings
+        // with subjects, and both teacher-assignment surfaces belong with teaching assignments, so a
+        // focus that owns a dependent surface keeps it. No focus renders everything, unchanged.
+        const focusAll = focus === "";
+        const show = (key) => focusAll || focus === key;
+        const sections = [];
+        if (show("departments"))
+            sections.push(departmentSection());
+        if (show("sessions"))
+            sections.push(sessionSection());
+        if (show("classes"))
+            sections.push(classSection(), progressionSection());
+        if (show("subjects"))
+            sections.push(subjectSection(), offeringSection());
+        if (show("teaching-assignments")) {
+            sections.push(teacherAssignmentSection(), classTeacherAssignmentSection());
+        }
+        if (focusAll)
+            sections.push(enrollmentSection());
+        bodyElement.replaceChildren(...sections);
     }
     void reload();
 }

@@ -20,6 +20,7 @@ import { setCsrfToken } from "./http.js";
 import { initLogin } from "./login.js";
 import { initOnboarding } from "./onboarding.js";
 import { initShell } from "./shell.js";
+import { initStudentCard } from "./student-card.js";
 import { registerServiceWorker } from "./service-worker.js";
 
 function main(): void {
@@ -39,6 +40,12 @@ function main(): void {
   }
   if (typeof config.claimStatusUrl === "string" && document.querySelector("[data-claim]") !== null) {
     initClaim(config);
+  }
+  if (
+    typeof config.studentIdentityUrl === "string" &&
+    document.querySelector("[data-student-card-host]") !== null
+  ) {
+    initStudentCard(config);
   }
   if (typeof config.staticUrl === "string") {
     registerServiceWorker(config.staticUrl);

@@ -1,72 +1,17 @@
-{% extends "web/base.html" %}
-{% block title %}People{% if school %} — {{ school.name }}{% else %} — {{ brand.display_name }}{% endif %}{% endblock %}
-{% block body %}
-<div class="zc-shell" data-shell="tenant">
-  <header class="zc-appbar">
-    <div class="zc-appbar__left">
-      {% if school.logoUrl %}
-        <img class="zc-appbar__logo" src="{{ school.logoUrl }}" alt="{{ school.name }} logo"
-             width="32" height="32">
-      {% else %}
-        <span class="zc-appbar__mark" aria-hidden="true"></span>
-      {% endif %}
-      <div class="zc-appbar__titles">
-        <span class="zc-appbar__product">{{ brand.short_name|default:brand.display_name }}</span>
-        {% if school %}<span class="zc-appbar__school">{{ school.name }}</span>{% endif %}
-      </div>
-    </div>
-    <div class="zc-appbar__right">
-      <span class="zc-badge zc-badge--plane" title="Security plane">School</span>
-      <div class="zc-menu" data-user-menu>
-        <button class="zc-button zc-button--quiet zc-menu__trigger" type="button"
-                aria-haspopup="menu" aria-expanded="false" data-user-menu-trigger>
-          <span class="zc-avatar" aria-hidden="true" data-user-initial>?</span>
-          <span class="zc-visually-hidden">Account menu for</span>
-          <span data-user-email>Loading…</span>
-        </button>
-        <div class="zc-menu__panel" role="menu" hidden data-user-menu-panel>
-          <div class="zc-menu__meta">
-            <strong data-user-email-full>Loading…</strong>
-            <span class="zc-muted" data-user-school></span>
-          </div>
-          <button class="zc-menu__item" type="button" role="menuitem" data-logout>Sign out</button>
-        </div>
-      </div>
-    </div>
-  </header>
-
-  <div class="zc-shell__body">
-    <aside class="zc-sidebar" aria-label="Primary">
-      <nav aria-label="Workspace sections">
-        <ul class="zc-nav" data-nav>
-          <li class="zc-nav__skeleton" aria-hidden="true"></li>
-          <li class="zc-nav__skeleton" aria-hidden="true"></li>
-        </ul>
-      </nav>
-      <p class="zc-sidebar__note" data-nav-empty hidden>
-        No modules are available for your account yet.
-      </p>
-    </aside>
-
-    <main id="zc-main" class="zc-content" tabindex="-1">
-      <div id="zc-session-banner" class="zc-alert zc-alert--warning" role="status" hidden></div>
-
-      <section class="zc-page-head">
-        <p class="zc-eyebrow">School workspace</p>
-        <h1 class="zc-page-title">People</h1>
-        <p class="zc-muted" data-greeting></p>
-        <p class="zc-muted" data-school-line></p>
-        <p><a class="zc-button zc-button--quiet" href="/app/">Back to workspace</a></p>
-      </section>
-
+{% extends "web/shell_base.html" %}
+{% block shell_title %}{{ focus_title|default:"People" }}{% endblock %}
+{% block page_title %}{{ focus_title|default:"People" }}{% endblock %}
+{% block content %}
+      {% if not focus %}
       <nav class="zc-subnav" aria-label="People sections" data-people-tabs hidden>
         <a class="zc-subnav__link" href="#zc-people-students" data-people-tab="students">Students</a>
         <a class="zc-subnav__link" href="#zc-people-guardians" data-people-tab="guardians">Parents and guardians</a>
         <a class="zc-subnav__link" href="#zc-people-staff" data-people-tab="staff">Staff</a>
       </nav>
+      {% endif %}
 
-      <section class="zc-card" data-people aria-labelledby="zc-people-heading">
-        <h2 id="zc-people-heading" class="zc-card__title">Students, guardians and staff</h2>
+      <section class="zc-card" data-people data-people-focus="{{ focus }}" aria-labelledby="zc-people-heading">
+        <h2 id="zc-people-heading" class="zc-card__title">{{ focus_title|default:"People" }}</h2>
         <p class="zc-muted">
           The people your school is responsible for, and the relationships that connect them. A
           guardian reaches a child only through an explicit relationship, and every action here is
@@ -76,13 +21,4 @@
         <p class="zc-muted" data-people-loading>Loading people…</p>
         <div data-people-body hidden></div>
       </section>
-    </main>
-  </div>
-
-  <noscript>
-    <p class="zc-alert zc-alert--info">
-      This page needs JavaScript to load the school's people from the API.
-    </p>
-  </noscript>
-</div>
 {% endblock %}

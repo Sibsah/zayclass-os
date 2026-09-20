@@ -2,7 +2,7 @@
 
     TEN-001  - a user of School A receives nothing for a School B object, exercised per resource: the
                Student, guardian, guardian relationship, staff employment record, enrollment,
-               promotion record and person document.
+               promotion record, person document, student portrait and student card.
     TEN-002  - creating or mutating a row carrying another school's ``school_id`` fails: the
                ``WITH CHECK`` half refuses an insert for School B while School A is bound, and the
                ``USING`` half makes an update or delete of School B's row affect nothing.
@@ -28,6 +28,8 @@ _TABLES = (
     "enrollment",
     "promotion_record",
     "person_document",
+    "student_photo",
+    "student_card",
 )
 
 _COUNT_SQL = {
@@ -38,6 +40,8 @@ _COUNT_SQL = {
     "enrollment": "SELECT count(*) FROM enrollment WHERE id = %s",
     "promotion_record": "SELECT count(*) FROM promotion_record WHERE id = %s",
     "person_document": "SELECT count(*) FROM person_document WHERE id = %s",
+    "student_photo": "SELECT count(*) FROM student_photo WHERE id = %s",
+    "student_card": "SELECT count(*) FROM student_card WHERE id = %s",
 }
 
 _MUTATIONS = (
@@ -75,6 +79,16 @@ _MUTATIONS = (
         "person_document",
         "UPDATE person_document SET school_id = %s WHERE id = %s",
         "DELETE FROM person_document WHERE id = %s",
+    ),
+    (
+        "student_photo",
+        "UPDATE student_photo SET school_id = %s WHERE id = %s",
+        "DELETE FROM student_photo WHERE id = %s",
+    ),
+    (
+        "student_card",
+        "UPDATE student_card SET school_id = %s WHERE id = %s",
+        "DELETE FROM student_card WHERE id = %s",
     ),
 )
 
@@ -249,6 +263,27 @@ def _seed_structure(conn: psycopg.Connection, school_id: object) -> dict[str, ob
                 enrollment_two,
             ],
         )
+        owned["student_photo"] = uuid4()
+        cursor.execute(
+            "INSERT INTO student_photo "
+            "(id, school_id, student_id, object_key, content_type, size_bytes, width, height, "
+            "classification, uploaded_by, uploaded_at, superseded_at, superseded_by) "
+            "VALUES (%s, %s, %s, %s, 'image/png', 128, 16, 16, 'SC-2', NULL, now(), NULL, NULL)",
+            [
+                owned["student_photo"],
+                school_id,
+                owned["student"],
+                f"{school_id}/student-photo/{uuid4().hex}/portrait.png",
+            ],
+        )
+        owned["student_card"] = uuid4()
+        cursor.execute(
+            "INSERT INTO student_card "
+            "(id, school_id, student_id, public_id, status, issued_by, issued_at, revoked_at, "
+            "revoked_by, revoked_reason) "
+            "VALUES (%s, %s, %s, %s, 'active', NULL, now(), NULL, NULL, '')",
+            [owned["student_card"], school_id, owned["student"], uuid4()],
+        )
     return owned
 
 
@@ -374,6 +409,22 @@ def test_creating_an_enrollment_row_for_another_school_is_refused(
             "VALUES (%s, %s, %s, NULL, NULL, 'Rogue', '', %s, 'application/pdf', 1, 'SC-2', "
             "NULL, now(), NULL, '')",
             [uuid4(), school_b, owned["_student_second"], f"rogue-{uuid4().hex}"],
+        ),
+        (
+            "student_photo",
+            "INSERT INTO student_photo "
+            "(id, school_id, student_id, object_key, content_type, size_bytes, width, height, "
+            "classification, uploaded_by, uploaded_at, superseded_at, superseded_by) "
+            "VALUES (%s, %s, %s, %s, 'image/png', 1, 1, 1, 'SC-2', NULL, now(), NULL, NULL)",
+            [uuid4(), school_b, owned["_student_second"], f"rogue-{uuid4().hex}"],
+        ),
+        (
+            "student_card",
+            "INSERT INTO student_card "
+            "(id, school_id, student_id, public_id, status, issued_by, issued_at, revoked_at, "
+            "revoked_by, revoked_reason) "
+            "VALUES (%s, %s, %s, %s, 'active', NULL, now(), NULL, NULL, '')",
+            [uuid4(), school_b, owned["_student_second"], uuid4()],
         ),
     )
     for table, statement, params in attempts:

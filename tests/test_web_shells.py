@@ -65,9 +65,22 @@ def test_tenant_shell_declares_the_tenant_plane_and_hooks() -> None:
     assert "data-user-menu-panel" in body
     assert "data-logout" in body
     assert "data-nav" in body
-    assert "data-permission-list" in body
+    assert "data-nav-toggle" in body
+    assert "data-nav-scrim" in body
     assert 'id="zc-main"' in body
     assert '"loginPath": "/login"' in body
+
+
+def test_account_and_security_shell_carries_the_diagnostics() -> None:
+    """The sessions, two-factor and capability surfaces live on the account page, not the dashboard."""
+    body = _render(views.tenant_account)
+    assert 'data-page="tenant-account"' in body
+    assert "data-permission-list" in body
+    assert "data-session-list" in body
+    assert "data-security-card" in body
+    payload = _bootstrap(views.tenant_account)
+    assert payload["sessionsUrl"] == "/api/v1/auth/sessions"
+    assert payload["stepUpUrl"] == "/api/v1/auth/step-up"
 
 
 def test_the_academics_shell_declares_the_structure_hooks() -> None:
@@ -76,7 +89,8 @@ def test_the_academics_shell_declares_the_structure_hooks() -> None:
     payload = _bootstrap(views.tenant_academics)
     assert 'data-page="tenant-academics"' in body
     assert 'data-shell="tenant"' in body
-    assert "data-academics aria-labelledby" in body
+    assert "data-academics" in body
+    assert 'aria-labelledby="zc-academics-heading"' in body
     assert "data-academics-loading" in body
     assert "data-academics-body" in body
     assert 'id="zc-academics-alert"' in body
@@ -95,8 +109,8 @@ def test_platform_shell_is_marked_as_the_control_plane() -> None:
 
 
 def test_the_shells_expose_the_two_factor_lifecycle_hooks() -> None:
-    """The signed-in shells carry the controls the progressive module wires to the MFA endpoints."""
-    tenant = _render(views.tenant_shell)
+    """The account and control-plane shells carry the controls wired to the MFA endpoints."""
+    tenant = _render(views.tenant_account)
     platform = _render(views.platform_shell)
     for body in (tenant, platform):
         assert "data-security-card" in body
@@ -116,6 +130,49 @@ def test_the_shell_bootstrap_names_the_mfa_endpoints_but_carries_no_secret() -> 
     assert payload["mfaRecoveryUrl"] == "/api/v1/auth/mfa/recovery-codes"
     assert payload["mfaDisableUrl"] == "/api/v1/auth/mfa/disable"
     assert "secret" not in payload
+
+
+def test_focused_workspaces_mark_the_section_and_its_title() -> None:
+    """A focused route renders one section: the marker the client reads and a matching heading."""
+    for focus, title in (
+        ("students", "Students"),
+        ("guardians", "Parents and guardians"),
+        ("staff", "Staff"),
+    ):
+        body = _render_focus(views.tenant_people, focus)
+        assert f'data-people-focus="{focus}"' in body, focus
+        assert title in body, focus
+    for focus, title in (
+        ("sessions", "Sessions &amp; terms"),
+        ("classes", "Classes &amp; arms"),
+        ("subjects", "Subjects"),
+        ("departments", "Departments"),
+        ("teaching-assignments", "Teaching assignments"),
+    ):
+        body = _render_focus(views.tenant_academics, focus)
+        assert f'data-academics-focus="{focus}"' in body, focus
+        assert title in body, focus
+
+
+def test_a_focused_workspace_hides_the_section_switcher() -> None:
+    """A focused page has nothing to switch between, so it does not offer the other sections' tabs."""
+    focused = _render_focus(views.tenant_people, "students")
+    assert "data-people-tabs" not in focused
+    unfiltered = _render(views.tenant_people)
+    assert "data-people-tabs" in unfiltered
+
+
+def test_an_unknown_focus_falls_back_to_the_unfiltered_workspace() -> None:
+    """An unrecognised focus is not a route to an invented section; it renders the whole workspace."""
+    body = _render_focus(views.tenant_people, "made-up")
+    assert 'data-people-focus=""' in body
+
+
+def _render_focus(view: object, focus: str) -> str:
+    request = RequestFactory().get("/")
+    with mock.patch.object(views, "public_branding_for_host", return_value=None):
+        response = view(request, focus=focus)
+    return response.content.decode()
 
 
 def test_the_onboarding_shell_names_the_organization_endpoints_and_steps() -> None:
@@ -140,6 +197,25 @@ def test_the_onboarding_shell_names_the_organization_endpoints_and_steps() -> No
     for step in ("activate", "identity", "appearance", "academics", "review", "finish"):
         assert f'data-step="{step}"' in body
         assert f'data-step-indicator="{step}"' in body
+
+
+def test_the_student_card_shell_declares_the_identity_hooks() -> None:
+    """The ID-card workspace reserves the hooks the progressive module fills from the identity API."""
+    body = _render(views.tenant_student_card)
+    payload = _bootstrap(views.tenant_student_card)
+    assert 'data-page="tenant-student-card"' in body
+    assert 'data-shell="tenant"' in body
+    assert "data-student-card" in body
+    assert "data-student-card-host" in body
+    assert "data-card-photo-form" in body
+    assert "data-card-photo-input" in body
+    assert "data-card-issue" in body
+    assert "data-card-reissue" in body
+    assert "data-card-revoke" in body
+    assert "data-card-print" in body
+    assert payload["studentIdentityUrl"] == "/api/v1/enrollment"
+    assert payload["studentCardPath"] == "/app/students/card/"
+    assert "secret" not in payload
 
 
 def test_the_shell_bootstrap_names_the_dashboard_endpoint() -> None:
@@ -255,7 +331,9 @@ def test_an_unknown_host_or_a_missing_colour_has_no_theme_override() -> None:
 
 def test_a_non_canonical_stored_colour_is_never_emitted() -> None:
     """A value written before the canonical rule cannot reach the page as CSS."""
-    body = _render_with_school(views.tenant_login, _brand(primary="red }, body { background: url(x)"))
+    body = _render_with_school(
+        views.tenant_login, _brand(primary="red }, body { background: url(x)")
+    )
     assert "url(x)" not in body
     assert 'id="zc-school-theme"' not in body
 
@@ -408,6 +486,9 @@ _SHELLS = (
     views.platform_login,
     views.tenant_shell,
     views.tenant_academics,
+    views.tenant_people,
+    views.tenant_account,
+    views.tenant_student_card,
     views.tenant_onboarding,
     views.platform_shell,
 )

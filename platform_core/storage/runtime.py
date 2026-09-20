@@ -63,3 +63,32 @@ def configure_classified_store(factory: Callable[[], ClassifiedStore]) -> None:
 def classified_store() -> ClassifiedStore | None:
     """The classified store the composition root installs, or ``None`` when never wired."""
     return _CLASSIFIED_FACTORY() if _CLASSIFIED_FACTORY is not None else None
+
+
+class PrivateImageStore(Protocol):
+    """A private image store the API reads back after its own authorization: put, get, remove.
+
+    Distinct from ``ClassifiedStore`` because the access shape differs: a portrait is streamed by an
+    authorized API read rather than handed a signed reference, so the store must support a bounded read
+    by key. It is never public and never has a stable URL.
+    """
+
+    def put(self, key: str, data: bytes, content_type: str) -> int: ...
+
+    def get(self, key: str, content_type: str) -> bytes: ...
+
+    def remove(self, key: str) -> None: ...
+
+
+_PRIVATE_IMAGE_FACTORY: Callable[[], PrivateImageStore] | None = None
+
+
+def configure_private_image_store(factory: Callable[[], PrivateImageStore]) -> None:
+    """Install the deployment private-image factory, called only by a startup wiring point."""
+    global _PRIVATE_IMAGE_FACTORY
+    _PRIVATE_IMAGE_FACTORY = factory
+
+
+def private_image_store() -> PrivateImageStore | None:
+    """The private image store the composition root installs, or ``None`` when never wired."""
+    return _PRIVATE_IMAGE_FACTORY() if _PRIVATE_IMAGE_FACTORY is not None else None

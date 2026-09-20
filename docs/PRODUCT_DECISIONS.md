@@ -573,3 +573,30 @@ user id because the repository has no tenant staff-invitation or account-establi
 smallest missing trust workflow is an authorized, tenant-scoped staff invitation that establishes a User
 identity and staff membership without the browser manufacturing a User or authority, and it is required
 before a proprietor-friendly Staff creation experience can be built. Decided 2026-09-20.
+
+PD-065
+The Student identity foundation is the canonical, private portrait plus the school-bound Student ID card,
+and it is a prerequisite for the future Attendance scanner, not the scanner itself. A portrait is SC-2
+CONFIDENTIAL tenant data: it is stored under a server-generated, tenant-prefixed key behind a domain-owned
+byte port, a client never chooses the key, there is no public or stable image URL, and the only path to
+the bytes is an authorized API read that re-checks the caller against that student. Intake uses the same
+control as the SC-1 logo path: decode, bound dimensions and pixels, and re-encode through the codec, with
+SVG refused because no sanitisation path for it exists. A replaced portrait supersedes the previous row
+rather than deleting it (ADR-0017), and a partial-unique constraint keeps exactly one current portrait
+per student. A card is identified by a random opaque public id, never a primary key or the admission
+number; at most one card is active, and revoke and reissue are non-destructive so a lost card is
+invalidated while the record survives. Current class, arm and session printed on the card are derived from
+the session-aware Enrollment rows, never from a writable student column. Managing a portrait or a card
+requires the existing enrollment.edit_student authority and reading requires the student object rule;
+no new permission codename is invented. Decided 2026-09-20.
+
+PD-066
+Student ID card codes are an identification aid, never a bearer credential. The QR payload is the card's
+opaque public id and nothing else, so scanning a code identifies a card and grants no access to a student's
+record, results, bills, Guardian authority, attendance or any permission data. Resolving a scanned code to
+a student and marking attendance from it is the future Attendance module's workflow; it must run as an
+authenticated staff principal holding the Attendance codename, with its own server-side tenant, object,
+workflow and invariant checks, and possession of a code must never substitute for authentication. This
+slice deliberately exposes no unauthenticated resolve route, and the full attendance ledger and scanner
+are not built here: the attendance model, its states and its registers remain their own future slice.
+Decided 2026-09-20.

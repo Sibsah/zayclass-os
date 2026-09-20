@@ -3,7 +3,7 @@
 import { setAlert, setText } from "./dom.js";
 import { apiFetch } from "./http.js";
 import { initialOf } from "./format.js";
-import { renderNav, renderPermissions, renderQuickActions } from "./navigation.js";
+import { renderNav, renderPermissions, renderQuickActions, initNavigationDrawer } from "./navigation.js";
 import { applySession, renderSessions } from "./sessions.js";
 import { initSecurityCard } from "./mfa.js";
 import { initAcademics } from "./academics.js";
@@ -72,6 +72,7 @@ export async function initShell(config: BootstrapConfig): Promise<void> {
     return;
   }
   const menu = initUserMenu();
+  initNavigationDrawer();
   initLogout(config, menu);
 
   try {

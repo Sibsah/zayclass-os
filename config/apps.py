@@ -14,13 +14,19 @@ class ConfigAppConfig(AppConfig):  # type: ignore[misc]
         from config import checks  # noqa: F401
         from config.cipher import default_secret_cipher
         from config.ports.storage import (
+            ConfidentialImageStorage,
             ConfidentialObjectStorage,
             LogoObjectStorage,
             default_storage_provider,
         )
         from platform_core.identity.authentication import configure_secret_cipher
-        from platform_core.storage.runtime import configure_binary_store, configure_classified_store
+        from platform_core.storage.runtime import (
+            configure_binary_store,
+            configure_classified_store,
+            configure_private_image_store,
+        )
 
         configure_secret_cipher(default_secret_cipher())
         configure_binary_store(lambda: LogoObjectStorage(default_storage_provider()))
         configure_classified_store(lambda: ConfidentialObjectStorage(default_storage_provider()))
+        configure_private_image_store(lambda: ConfidentialImageStorage(default_storage_provider()))

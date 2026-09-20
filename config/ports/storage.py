@@ -221,6 +221,35 @@ class ConfidentialObjectStorage:
         self._provider.delete(self._ref(key, "application/octet-stream"))
 
 
+class ConfidentialImageStorage:
+    """Adapts the ``StorageProvider`` port to the enrollment domain's classified portrait store.
+
+    A student portrait is ``SC-2`` CONFIDENTIAL. Unlike a person document it is streamed by an authorized
+    API read rather than handed a signed reference, so this adapter exposes ``get`` and never mints a URL.
+    The domain owns the read-and-stream port and never imports this module or sees the class.
+    """
+
+    def __init__(self, provider: StorageProvider) -> None:
+        self._provider = provider
+
+    def _ref(self, key: str, content_type: str, size_bytes: int = 0) -> StoredObjectRef:
+        return StoredObjectRef(
+            storage_class=StorageClass.SC_2,
+            key=key,
+            content_type=content_type,
+            size_bytes=size_bytes,
+        )
+
+    def put(self, key: str, data: bytes, content_type: str) -> int:
+        return self._provider.write(self._ref(key, content_type, len(data)), data).size_bytes
+
+    def get(self, key: str, content_type: str) -> bytes:
+        return self._provider.read(self._ref(key, content_type))
+
+    def remove(self, key: str) -> None:
+        self._provider.delete(self._ref(key, "application/octet-stream"))
+
+
 def configured_backend() -> str:
     from django.conf import settings
 

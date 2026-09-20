@@ -44,6 +44,8 @@ export interface BootstrapConfig {
   brandingLogoUrl?: string;
   onboardingCompleteUrl?: string;
   dashboardUrl?: string;
+  studentIdentityUrl?: string;
+  studentCardPath?: string;
   academicsOverviewUrl?: string;
   academicsSessionsUrl?: string;
   academicsTermsUrl?: string;

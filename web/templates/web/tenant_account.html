@@ -1,0 +1,84 @@
+{% extends "web/shell_base.html" %}
+{% block shell_title %}Account &amp; security{% endblock %}
+{% block page_eyebrow %}Your account{% endblock %}
+{% block page_title %}Account &amp; security{% endblock %}
+{% block content %}
+      <section class="zc-card" aria-labelledby="zc-capabilities-heading">
+        <h2 id="zc-capabilities-heading" class="zc-card__title">Capabilities for your account</h2>
+        <p class="zc-muted">
+          These are the effective permissions the server reports for this session. Hiding a link is a
+          convenience only; the API enforces authorization independently.
+        </p>
+        <ul class="zc-tags" data-permission-list></ul>
+      </section>
+
+      <section class="zc-card" aria-labelledby="zc-sessions-heading">
+        <h2 id="zc-sessions-heading" class="zc-card__title">Active sessions</h2>
+        <p class="zc-muted">
+          These are the sessions the server records for your account. Revoking one ends its access
+          immediately. If you see a session you do not recognise, revoke it and change your password.
+        </p>
+        <ul class="zc-sessions" data-session-list>
+          <li class="zc-session zc-session--empty">Loading sessions…</li>
+        </ul>
+      </section>
+
+      <section class="zc-card" aria-labelledby="zc-security-heading" data-security-card>
+        <h2 id="zc-security-heading" class="zc-card__title">Security</h2>
+        <p class="zc-muted">
+          Two-factor authentication uses a current code from your authenticator app. Recovery codes
+          are one-time. SMS is not a supported factor.
+        </p>
+        <div id="zc-security-alert" class="zc-alert zc-alert--error" role="alert" hidden></div>
+        <p class="zc-muted" data-mfa-status>Checking two-factor status…</p>
+
+        <div class="zc-form">
+          <div class="zc-field">
+            <label class="zc-label" for="zc-stepup-code">Current authentication code</label>
+            <input class="zc-input" id="zc-stepup-code" type="text"
+                   autocomplete="one-time-code" inputmode="numeric" pattern="[0-9 ]*">
+          </div>
+          <button class="zc-button zc-button--primary" type="button" data-step-up-submit>
+            Confirm recent code
+          </button>
+        </div>
+
+        <div class="zc-form" data-mfa-enroll-block>
+          <div class="zc-field" data-mfa-password-field>
+            <label class="zc-label" for="zc-mfa-password">Confirm your password</label>
+            <input class="zc-input" id="zc-mfa-password" type="password"
+                   autocomplete="current-password">
+          </div>
+          <button class="zc-button zc-button--primary" type="button" data-mfa-enroll>
+            Set up two-factor
+          </button>
+          <button class="zc-button zc-button--quiet" type="button" data-mfa-recovery>
+            Generate recovery codes
+          </button>
+          <button class="zc-button zc-button--quiet" type="button" data-mfa-remove>
+            Remove two-factor
+          </button>
+        </div>
+
+        <div class="zc-form" data-mfa-provisioning hidden>
+          <p class="zc-hint">
+            Add this secret to your authenticator app, then confirm with a current code. It is shown
+            once here and never displayed again.
+          </p>
+          <p class="zc-muted"><code data-mfa-secret></code></p>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-mfa-verify-code">Current authentication code</label>
+            <input class="zc-input" id="zc-mfa-verify-code" type="text"
+                   autocomplete="one-time-code" inputmode="numeric" pattern="[0-9 ]*">
+          </div>
+          <button class="zc-button zc-button--primary" type="button" data-mfa-verify>
+            Activate two-factor
+          </button>
+        </div>
+
+        <ul class="zc-tags" data-recovery-codes hidden></ul>
+        <p class="zc-hint" data-recovery-note hidden>
+          Store these one-time recovery codes somewhere safe. Generating a new set invalidates the old.
+        </p>
+      </section>
+{% endblock %}
