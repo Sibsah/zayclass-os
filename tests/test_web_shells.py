@@ -206,6 +206,58 @@ def test_manifest_prefers_the_schools_own_logo_and_theme() -> None:
     assert manifest["icons"][0]["src"] == views.LOGO_PATH
 
 
+def _render_with_school(view: object, school: PublicSchoolBrand) -> str:
+    request = RequestFactory().get("/")
+    with mock.patch.object(views, "public_branding_for_host", return_value=school):
+        return view(request).content.decode()
+
+
+def _brand(primary: str = "#be029d", secondary: str = "#000000") -> PublicSchoolBrand:
+    return PublicSchoolBrand(
+        school_id=uuid4(),
+        school_name="Founder Preview Academy",
+        slug="preview-academy",
+        motto="",
+        primary_colour=primary,
+        secondary_colour=secondary,
+        has_logo=False,
+    )
+
+
+def test_a_schools_stored_colours_drive_its_shell_theme() -> None:
+    """The colours a school saved appear as theme tokens on its own login and workspace."""
+    school = _brand()
+    for view in (views.tenant_login, views.tenant_shell):
+        body = _render_with_school(view, school)
+        assert 'id="zc-school-theme"' in body, view
+        assert "--zc-colour-primary: #be029d;" in body, view
+        assert "--zc-colour-secondary: #000000;" in body, view
+        assert "--zc-colour-primary-strong:" in body, view
+        assert "--zc-colour-primary-contrast:" in body, view
+        assert "--zc-focus-ring:" in body, view
+
+
+def test_the_school_theme_chooses_a_readable_foreground_without_changing_the_colour() -> None:
+    body = _render_with_school(views.tenant_login, _brand(primary="#ffff00"))
+    assert "--zc-colour-primary: #ffff00;" in body
+    assert "--zc-colour-primary-contrast: #10201f;" in body
+
+
+def test_an_unknown_host_or_a_missing_colour_has_no_theme_override() -> None:
+    """A generic login stays on the stylesheet's default tokens rather than inventing a school theme."""
+    assert 'id="zc-school-theme"' not in _render(views.tenant_login)
+    assert 'id="zc-school-theme"' not in _render_with_school(views.tenant_login, _brand(primary=""))
+
+
+def test_a_non_canonical_stored_colour_is_never_emitted() -> None:
+    """A value written before the canonical rule cannot reach the page as CSS."""
+    body = _render_with_school(
+        views.tenant_login, _brand(primary="red }, body { background: url(x)")
+    )
+    assert "url(x)" not in body
+    assert 'id="zc-school-theme"' not in body
+
+
 def test_the_logo_route_fails_closed_without_a_store_or_an_object() -> None:
     request = RequestFactory().get("/branding/logo")
     with mock.patch.object(views, "binary_store", return_value=None):

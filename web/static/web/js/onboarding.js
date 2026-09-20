@@ -24,6 +24,7 @@ import { errorCode, onboardingFailureMessage, securityFailureMessage } from "./e
 import { readActivationCode } from "./activation-code.js";
 import { channelsFromInputs, fromCanonicalColour, toCanonicalColour, } from "./colour.js";
 import { ONBOARDING_STEPS, brandContrastWarning, brandDraftFromApi, brandPayload, emptyBrandDraft, emptyProfileDraft, formatAddress, isOnboardingStep, profileDraftFromApi, profilePayload, stepFromActivationState, stepIndex, validateProfile, } from "./onboarding-model.js";
+import { LOGO_MAX_BYTES, LOGO_TYPES, isUploadableAsIs, scaledSize } from "./logo.js";
 const PROFILE_FIELDS = [
     { key: "name", input: "name" },
     { key: "mission", input: "mission_statement" },
@@ -69,6 +70,54 @@ function setBusy(button, busy, idleLabel) {
     button.disabled = busy;
     button.textContent = busy ? "Working…" : idleLabel;
 }
+/**
+ * Turn a chosen file into an upload the API can accept.
+ *
+ * A phone photo is far larger than the intake bound, so a decodable image is drawn to a canvas at
+ * ``scaledSize`` first. A file the browser cannot decode, or one that still exceeds the byte bound after
+ * scaling, is refused here with a plain message rather than sent for the server to reject. The server
+ * re-encodes whatever it receives, so this is a convenience, not a security control.
+ */
+async function prepareLogo(file) {
+    if (!LOGO_TYPES.includes(file.type)) {
+        throw new Error("unsupported type");
+    }
+    if (typeof createImageBitmap !== "function") {
+        if (isUploadableAsIs(file)) {
+            return file;
+        }
+        throw new Error("cannot decode");
+    }
+    const bitmap = await createImageBitmap(file);
+    try {
+        const target = scaledSize(bitmap.width, bitmap.height);
+        if (target.width === bitmap.width && target.height === bitmap.height && isUploadableAsIs(file)) {
+            return file;
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = target.width;
+        canvas.height = target.height;
+        const context = canvas.getContext("2d");
+        if (context === null) {
+            throw new Error("cannot scale");
+        }
+        context.drawImage(bitmap, 0, 0, target.width, target.height);
+        let blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (blob !== null && blob.size > LOGO_MAX_BYTES) {
+            blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+        }
+        if (blob === null || blob.size > LOGO_MAX_BYTES) {
+            throw new Error("too large");
+        }
+        const extension = blob.type === "image/jpeg" ? "jpg" : "png";
+        return new File([blob], "logo." + extension, { type: blob.type });
+    }
+    finally {
+        bitmap.close();
+    }
+}
+const LOGO_REJECTED_MESSAGE = "Use a PNG, JPEG or WebP image. A large photo is resized automatically; if this one cannot be read, " +
+    "choose another image.";
 export function initOnboarding(config) {
     const found = document.querySelector("[data-onboarding]");
     const configuredActivation = config.activationUrl;
@@ -605,11 +654,15 @@ export function initOnboarding(config) {
             renderPreview();
             renderColourWarning();
         };
-        controls.picker?.addEventListener("input", () => {
+        const onPicker = () => {
             if (controls.picker !== null) {
                 roleChannels(controls.picker.value);
             }
-        });
+        };
+        // `input` fires continuously while the native picker moves; `change` is the commit signal some
+        // mobile browsers send when the dialog closes, so binding both keeps the preview in step on a phone.
+        controls.picker?.addEventListener("input", onPicker);
+        controls.picker?.addEventListener("change", onPicker);
         for (const channel of [controls.red, controls.green, controls.blue]) {
             if (channel === null) {
                 continue;
@@ -644,10 +697,22 @@ export function initOnboarding(config) {
             }
             void (async () => {
                 clearAlert(alertBox);
-                setLogoStatus("Uploading…");
+                setLogoStatus("Preparing…");
                 logoInput.disabled = true;
+                let upload;
+                try {
+                    upload = await prepareLogo(file);
+                }
+                catch {
+                    setLogoStatus("");
+                    setAlert(alertBox, LOGO_REJECTED_MESSAGE, "error");
+                    logoInput.disabled = false;
+                    logoInput.value = "";
+                    return;
+                }
+                setLogoStatus("Uploading…");
                 const form = new FormData();
-                form.append("logo", file, file.name);
+                form.append("logo", upload, upload.name);
                 try {
                     const result = await sensitiveFetch(logoUploadUrl, { method: "POST", formData: form });
                     if (result.ok && result.data !== null && typeof result.data === "object") {
@@ -663,7 +728,8 @@ export function initOnboarding(config) {
                         return;
                     }
                     setLogoStatus("");
-                    setAlert(alertBox, saveFailureMessage(result), "error");
+                    // The logo route's only 409 is an image the server refused; it is not a stale step state.
+                    setAlert(alertBox, result.status === 409 ? LOGO_REJECTED_MESSAGE : saveFailureMessage(result), "error");
                 }
                 catch {
                     setLogoStatus("");

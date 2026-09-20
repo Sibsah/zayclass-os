@@ -15,6 +15,20 @@
     <link rel="apple-touch-icon" href="{% static 'web/icons/icon.svg' %}">
   {% endif %}
   <link rel="stylesheet" href="{% static 'web/css/app.css' %}">
+  {% if school.theme.primary %}
+  <style id="zc-school-theme">
+    :root {
+      --zc-colour-primary: {{ school.theme.primary }};
+      --zc-colour-primary-strong: {{ school.theme.primaryStrong }};
+      --zc-colour-primary-contrast: {{ school.theme.primaryContrast }};
+      --zc-focus-ring: {{ school.theme.primaryStrong }};
+      {% if school.theme.secondary %}
+      --zc-colour-secondary: {{ school.theme.secondary }};
+      --zc-colour-secondary-contrast: {{ school.theme.secondaryContrast }};
+      {% endif %}
+    }
+  </style>
+  {% endif %}
   {% block head %}{% endblock %}
 </head>
 <body class="zc-body" data-page="{{ page }}">

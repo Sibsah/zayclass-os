@@ -15,6 +15,12 @@ from django.middleware.csrf import get_token  # type: ignore[import-untyped]
 from django.shortcuts import render  # type: ignore[import-untyped]
 
 from domains.organization import bootstrap as bootstrap_service
+from domains.organization.colours import (
+    InvalidColourError,
+    normalise_colour,
+    readable_foreground,
+    shade,
+)
 from domains.organization.logo import public_branding_for_host, school_logo_for_host
 from platform_core.branding import platform_brand
 from platform_core.common.errors import KernelError
@@ -80,7 +86,38 @@ def _brand_payload() -> dict[str, str]:
 LOGO_PATH = "/branding/logo"
 
 
-def _school_payload(request: HttpRequest) -> dict[str, str] | None:
+def _canonical_or_empty(value: str) -> str:
+    """The stored colour as canonical ``#rrggbb``, or nothing when it is absent or not canonical.
+
+    A value that is not canonical is dropped rather than echoed, so nothing a renderer sees can be
+    anything but a fixed-format colour. Colours are validated at the boundary; this is defence in depth
+    for a row written before that rule existed.
+    """
+    try:
+        return normalise_colour(value)
+    except InvalidColourError:
+        return ""
+
+
+def _theme_tokens(primary: str, secondary: str) -> dict[str, str]:
+    """The CSS custom properties a school's colours resolve to, from validated canonical inputs.
+
+    Only the brand's own tokens are derived: the accent, a darker state of it, a readable foreground on
+    it, and the same for the secondary. Surface, text and status colours are left alone, so a school's
+    colours do not repaint every surface. A derived token is presentation-only and never stored.
+    """
+    tokens: dict[str, str] = {}
+    if primary:
+        tokens["primary"] = primary
+        tokens["primaryStrong"] = shade(primary, 0.78)
+        tokens["primaryContrast"] = readable_foreground(primary)
+    if secondary:
+        tokens["secondary"] = secondary
+        tokens["secondaryContrast"] = readable_foreground(secondary)
+    return tokens
+
+
+def _school_payload(request: HttpRequest) -> dict[str, Any] | None:
     """The host-resolved school's public presentation values, or nothing on an unknown host.
 
     The host selects which school's public branding is shown; it is not a credential. The same call
@@ -90,13 +127,16 @@ def _school_payload(request: HttpRequest) -> dict[str, str] | None:
     resolved = public_branding_for_host(request.get_host())
     if resolved is None:
         return None
+    primary = _canonical_or_empty(resolved.primary_colour)
+    secondary = _canonical_or_empty(resolved.secondary_colour)
     return {
         "id": str(resolved.school_id),
         "name": resolved.school_name,
         "slug": resolved.slug,
         "motto": resolved.motto,
-        "primaryColour": resolved.primary_colour,
-        "secondaryColour": resolved.secondary_colour,
+        "primaryColour": primary,
+        "secondaryColour": secondary,
+        "theme": _theme_tokens(primary, secondary),
         "logoUrl": LOGO_PATH if resolved.has_logo else "",
     }
 
@@ -405,7 +445,9 @@ def web_manifest(request: HttpRequest) -> JsonResponse:
     if resolved is not None:
         name = f"{resolved.school_name} — {brand.display_name}"
         short_name = resolved.school_name[:30]
-        theme_colour = resolved.primary_colour or brand.theme_colour or "#0f766e"
+        theme_colour = (
+            _canonical_or_empty(resolved.primary_colour) or brand.theme_colour or "#0f766e"
+        )
         icons = list(_platform_icons())
         if resolved.has_logo:
             icons.insert(

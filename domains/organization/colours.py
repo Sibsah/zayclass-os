@@ -45,3 +45,60 @@ def validate_colour(value: str) -> None:
         normalise_colour(value)
     except InvalidColourError as exc:
         raise ValidationError(str(exc), code="invalid_colour") from exc
+
+
+def _channels(colour: str) -> tuple[int, int, int]:
+    canonical = normalise_colour(colour)
+    return int(canonical[1:3], 16), int(canonical[3:5], 16), int(canonical[5:7], 16)
+
+
+def _from_channels(red: float, green: float, blue: float) -> str:
+    def clamp(value: float) -> int:
+        return min(255, max(0, round(value)))
+
+    return f"#{clamp(red):02x}{clamp(green):02x}{clamp(blue):02x}"
+
+
+def shade(colour: str, factor: float) -> str:
+    """A derived variant of a canonical colour, for a computed theme token.
+
+    A factor below one darkens (a pressed or hover state) and above one lightens and is blended toward
+    white, so the result stays a canonical ``#rrggbb``. This value is presentation-only and is never
+    stored; the school's chosen colour is what is persisted and never rewritten here.
+    """
+    red, green, blue = _channels(colour)
+    if factor > 1:
+        return _from_channels(
+            red + (255 - red) * (factor - 1),
+            green + (255 - green) * (factor - 1),
+            blue + (255 - blue) * (factor - 1),
+        )
+    return _from_channels(red * factor, green * factor, blue * factor)
+
+
+def relative_luminance(colour: str) -> float:
+    """The WCAG relative luminance of a canonical colour."""
+
+    def linearise(component: int) -> float:
+        value = component / 255
+        if value <= 0.03928:
+            return value / 12.92
+        return float(((value + 0.055) / 1.055) ** 2.4)
+
+    red, green, blue = _channels(colour)
+    return 0.2126 * linearise(red) + 0.7152 * linearise(green) + 0.0722 * linearise(blue)
+
+
+def contrast_ratio(first: str, second: str) -> float:
+    """The WCAG contrast ratio between two canonical colours, at least 1."""
+    lighter, darker = sorted((relative_luminance(first), relative_luminance(second)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def readable_foreground(colour: str, *, light: str = "#ffffff", dark: str = "#10201f") -> str:
+    """Whichever of the two foregrounds contrasts more strongly against ``colour``.
+
+    The stored colour is never altered to pass a check; the foreground is chosen to fit it, so a school
+    can pick any canonical colour and still receive legible text on it.
+    """
+    return light if contrast_ratio(colour, light) >= contrast_ratio(colour, dark) else dark
