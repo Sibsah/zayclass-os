@@ -21,6 +21,17 @@ class ForbiddenError(KernelError):
     code = "forbidden"
 
 
+class StepUpRequiredError(ForbiddenError):
+    """A held permission whose operation needs a fresh authentication confirmation.
+
+    It remains a forbidden outcome - the operation is refused - but carries a distinct code so a client
+    can prompt for the confirmation instead of reporting a plain permission failure. It never states
+    whether the principal holds the permission beyond what the session already exposes.
+    """
+
+    code = "step_up_required"
+
+
 class UnauthorizedError(KernelError):
     code = "unauthorized"
 

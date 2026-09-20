@@ -22,7 +22,7 @@ from domains.organization import services
 from domains.organization.roles import OWNER_ROLE_NAME, OWNER_ROLE_TEMPLATE_ID
 from platform_core.authorization.models import Role, RoleAssignment
 from platform_core.authorization.policies import Principal, load_platform_permissions
-from platform_core.common.errors import ForbiddenError, NotFoundError
+from platform_core.common.errors import ForbiddenError, NotFoundError, StepUpRequiredError
 from platform_core.identity.models import PlatformPrincipal, SchoolMembership, User
 from platform_core.tenancy.context import TenantContext
 from platform_core.tenancy.models import School
@@ -383,3 +383,67 @@ def test_activation_code_redemption_is_authorization_neutral(django_tx: None) ->
 
     with pytest.raises(NotFoundError):
         subscriptions.redeem_activation_code(plaintext, now=NOW)
+
+
+# --------------------------------------------------------------------------------------------------
+# Saving a school's identity: fresh step-up, tenant-bound, and not an onboarding completion
+# --------------------------------------------------------------------------------------------------
+
+
+def _owner(school: School) -> tuple[User, SchoolMembership, frozenset[str]]:
+    user = make_user()
+    membership = member(user, school.id)
+    grant_role(membership, (CONFIGURE,), name="Owner")
+    return user, membership, permissions_for(membership)
+
+
+def test_saving_school_identity_needs_a_fresh_step_up_but_is_not_a_permission_denial(
+    django_tx: None,
+) -> None:
+    """The Identity step is a held permission whose freshness window has lapsed, not a refusal.
+
+    A denial and a missing confirmation are two different outcomes: the first is ``forbidden``, the
+    second carries ``step_up_required`` so the wizard can offer the accepted step-up flow. Writing the
+    identity is not completing onboarding, and it grants no authority.
+    """
+    school = make_school(f"identity-{uuid4().hex[:8]}", status=School.Status.ONBOARDING)
+    user, membership, permissions = _owner(school)
+    assignments_before = _tenant_counts(school.id)[1]
+
+    with tenant_scope(school.id):
+        with pytest.raises(StepUpRequiredError) as denied:
+            services.configure_school(
+                tenant_actor(user, school.id, permissions, membership=membership, step_up=None),
+                now=NOW,
+                name="Written without confirmation",
+            )
+        assert denied.value.code == "step_up_required"
+
+        result = services.configure_school(
+            tenant_actor(user, school.id, permissions, membership=membership),
+            now=NOW,
+            name="Identity saved",
+        )
+
+    assert result.name == "Identity saved"
+    school.refresh_from_db()
+    assert school.status == School.Status.ONBOARDING
+    assert _tenant_counts(school.id)[1] == assignments_before
+
+
+def test_a_school_principal_cannot_change_another_schools_identity(django_tx: None) -> None:
+    """The bound tenant is authoritative; a School A owner with the codename cannot write School B, and
+    the refusal is not-found so it does not disclose that School B exists."""
+    home = make_school(f"home-{uuid4().hex[:8]}")
+    other = make_school(f"other-{uuid4().hex[:8]}", status=School.Status.ONBOARDING)
+    user, membership, permissions = _owner(home)
+
+    with tenant_scope(other.id), pytest.raises(NotFoundError):
+        services.configure_school(
+            tenant_actor(user, other.id, permissions, membership=membership),
+            now=NOW,
+            name="Cross-tenant write",
+        )
+
+    other.refresh_from_db()
+    assert other.name != "Cross-tenant write"

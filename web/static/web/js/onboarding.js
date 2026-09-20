@@ -170,13 +170,23 @@ export function initOnboarding(config) {
     /** Run a sensitive write, confirming a current code once if the server demands fresh auth. */
     async function sensitiveFetch(url, options = {}) {
         const first = await apiFetch(url, options);
-        if (first.status !== 403 || typeof stepUpUrl !== "string") {
+        if (errorCode(first.data) !== "step_up_required" || typeof stepUpUrl !== "string") {
             return first;
         }
         if (!(await requestStepUp())) {
             return first;
         }
         return apiFetch(url, options);
+    }
+    /**
+     * Copy for a failed sensitive write. A still-missing confirmation is not a permission denial, so it
+     * reads as the accepted step-up instruction rather than "you do not have access".
+     */
+    function saveFailureMessage(result) {
+        if (errorCode(result.data) === "step_up_required") {
+            return "Confirm a current authentication code first, then try again.";
+        }
+        return onboardingFailureMessage(result.status, result.retryAfter);
     }
     if (stepUpSubmit !== null && typeof stepUpUrl === "string") {
         stepUpSubmit.addEventListener("click", () => {
@@ -507,10 +517,10 @@ export function initOnboarding(config) {
                     }
                     if (result.status === 401 || result.status === 404) {
                         // 404 is the uniform refusal for a bad code, so it is copy, not a redirect.
-                        setAlert(alertBox, onboardingFailureMessage(result.status, result.retryAfter), "error");
+                        setAlert(alertBox, saveFailureMessage(result), "error");
                         return;
                     }
-                    setAlert(alertBox, onboardingFailureMessage(result.status, result.retryAfter), "error");
+                    setAlert(alertBox, saveFailureMessage(result), "error");
                 }
                 catch {
                     setAlert(alertBox, "The server could not be reached. Check your connection and try again.", "error");
@@ -567,7 +577,7 @@ export function initOnboarding(config) {
                         sessionExpired();
                         return;
                     }
-                    setAlert(alertBox, onboardingFailureMessage(result.status, result.retryAfter), "error");
+                    setAlert(alertBox, saveFailureMessage(result), "error");
                 }
                 catch {
                     setAlert(alertBox, "The server could not be reached. Check your connection and try again.", "error");
@@ -653,7 +663,7 @@ export function initOnboarding(config) {
                         return;
                     }
                     setLogoStatus("");
-                    setAlert(alertBox, onboardingFailureMessage(result.status, result.retryAfter), "error");
+                    setAlert(alertBox, saveFailureMessage(result), "error");
                 }
                 catch {
                     setLogoStatus("");
@@ -688,7 +698,7 @@ export function initOnboarding(config) {
                         return;
                     }
                     setLogoStatus("");
-                    setAlert(alertBox, onboardingFailureMessage(result.status, result.retryAfter), "error");
+                    setAlert(alertBox, saveFailureMessage(result), "error");
                 }
                 catch {
                     setLogoStatus("");
@@ -736,7 +746,7 @@ export function initOnboarding(config) {
                         sessionExpired();
                         return;
                     }
-                    setAlert(alertBox, onboardingFailureMessage(result.status, result.retryAfter), "error");
+                    setAlert(alertBox, saveFailureMessage(result), "error");
                 }
                 catch {
                     setAlert(alertBox, "The server could not be reached. Check your connection and try again.", "error");
@@ -886,7 +896,7 @@ export function initOnboarding(config) {
                 sessionExpired();
                 return;
             }
-            setAlert(alertBox, onboardingFailureMessage(result.status, result.retryAfter), "error");
+            setAlert(alertBox, saveFailureMessage(result), "error");
         }
         catch {
             setAlert(alertBox, "The server could not be reached. Check your connection and try again.", "error");
@@ -1044,7 +1054,7 @@ export function initOnboarding(config) {
                             return;
                         }
                     }
-                    setAlert(alertBox, onboardingFailureMessage(result.status, result.retryAfter), "error");
+                    setAlert(alertBox, saveFailureMessage(result), "error");
                 }
                 catch {
                     setAlert(alertBox, "The server could not be reached. Check your connection and try again.", "error");

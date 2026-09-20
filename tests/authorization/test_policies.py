@@ -18,12 +18,19 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import pytest
+
 from platform_core.authorization.permissions import (
     TENANT_PERMISSIONS,
     all_tenant_codenames,
 )
 from platform_core.authorization.policies import Principal, enforce, evaluate_layers
-from platform_core.common.errors import ForbiddenError, NotFoundError, UnauthorizedError
+from platform_core.common.errors import (
+    ForbiddenError,
+    NotFoundError,
+    StepUpRequiredError,
+    UnauthorizedError,
+)
 from platform_core.identity.models import SchoolMembership, User
 from platform_core.tenancy.context import TenantContext
 
@@ -164,3 +171,17 @@ def test_enforce_maps_not_found_to_404_and_forbidden_to_403() -> None:
         pass
     else:  # pragma: no cover
         raise AssertionError("an unauthenticated decision must be enforced as 401")
+
+
+def test_enforce_distinguishes_a_missing_step_up_from_a_permission_denial() -> None:
+    """A held permission whose freshness requirement is unmet is not a generic "not permitted" 403.
+
+    The client can only offer the accepted step-up flow if the response distinguishes the two, so the
+    denial raised here carries its own ``step_up_required`` code rather than collapsing to ``forbidden``.
+    """
+    from platform_core.authorization.policies import deny
+
+    denial = deny(not_found=False, reason="step_up_required")
+    with pytest.raises(StepUpRequiredError) as raised:
+        enforce(denial)
+    assert raised.value.code == "step_up_required"

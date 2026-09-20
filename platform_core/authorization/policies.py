@@ -10,7 +10,12 @@ from platform_core.authorization.models import (
     RoleAssignment,
 )
 from platform_core.authorization.permissions import PermissionSpec
-from platform_core.common.errors import ForbiddenError, NotFoundError, UnauthorizedError
+from platform_core.common.errors import (
+    ForbiddenError,
+    NotFoundError,
+    StepUpRequiredError,
+    UnauthorizedError,
+)
 from platform_core.identity.models import PlatformPrincipal, SchoolMembership, User
 from platform_core.tenancy.context import TenantContext, current_tenant
 
@@ -101,6 +106,10 @@ def enforce(decision: Decision) -> None:
         raise UnauthorizedError("Authentication required")
     if decision.not_found:
         raise NotFoundError("not found")
+    if decision.reason == "step_up_required":
+        # The permission is held; the refusal is the missing fresh confirmation. A distinct error lets
+        # the client offer the step-up flow rather than misreport a permission failure.
+        raise StepUpRequiredError("Confirm a current authentication code to continue")
     raise ForbiddenError("Not permitted")
 
 

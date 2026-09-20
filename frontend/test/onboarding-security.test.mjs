@@ -53,8 +53,13 @@ test("a sensitive save confirms a current code before it retries, never weakenin
   // Every configuration write runs through the wrapper, which prompts for a fresh code on the server's
   // 403 and retries once. The prompt posts to the committed step-up route; the API still authorizes.
   assert.match(controllerCode, /async function sensitiveFetch/);
+  assert.match(controllerCode, /errorCode\(first\.data\)\s*!==\s*"step_up_required"/);
   assert.match(controllerCode, /await requestStepUp\(\)/);
   assert.match(controllerCode, /apiFetch\(stepUpUrl,\s*\{\s*method:\s*"POST"/);
+  // A still-missing confirmation is reported as the step-up instruction, never as a permission denial.
+  assert.match(controllerCode, /function saveFailureMessage/);
+  assert.match(controllerCode, /errorCode\(result\.data\)\s*===\s*"step_up_required"/);
+  assert.equal(/setAlert\(alertBox, onboardingFailureMessage\(result\.status/.test(controllerCode), false);
   assert.match(template, /data-stepup-panel/);
   assert.match(template, /id="zc-stepup-code"/);
   assert.match(template, /data-stepup-submit/);
