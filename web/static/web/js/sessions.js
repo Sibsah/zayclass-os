@@ -1,5 +1,6 @@
 // @generated. Edit frontend/src/*.ts, not this compiled file under web/static/web/js.
 import { clearChildren } from "./dom.js";
+import { mutationFailureMessage } from "./errors.js";
 import { apiFetch } from "./http.js";
 import { formatWhen, SESSION_WARNING_SECONDS, secondsUntil, sessionWarningMessage } from "./format.js";
 export function applySession(session) {
@@ -80,11 +81,11 @@ export function renderSessions(container, sessions, config) {
                     item.remove();
                     return;
                 }
-                if (result.status === 401 || result.status === 403) {
+                if (result.status === 401) {
                     window.location.assign(config.loginPath ?? "/");
                     return;
                 }
-                sessionAlert("That session could not be revoked. Refresh and try again.");
+                sessionAlert(mutationFailureMessage(result.status, result.data, "That session could not be revoked."));
             }
             catch {
                 sessionAlert("The server could not be reached. Refresh and try again.");

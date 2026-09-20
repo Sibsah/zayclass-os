@@ -16,7 +16,9 @@
  */
 
 import { clearAlert, setAlert } from "./dom.js";
+import { mutationFailureMessage } from "./errors.js";
 import { apiFetch, type ApiOptions } from "./http.js";
+import { createSensitiveClient } from "./step-up.js";
 import {
   armsByClass,
   can,
@@ -116,24 +118,13 @@ function readList<T>(data: unknown, key: string): T[] {
 }
 
 function failureMessage(status: number): string {
-  switch (status) {
-    case 401:
-      return "Your session has ended. Sign in again to continue.";
-    case 403:
-      return "You do not have access to that action.";
-    case 404:
-      return "That item is no longer available. Reload the page to see the current state.";
-    case 409:
-      return "That change conflicts with the current state. Reload and try again.";
-    case 422:
-      return "Check the details you entered and try again.";
-    case 429:
-      return "Too many attempts. Please wait a moment and try again.";
-    default:
-      return status >= 500
-        ? "Something went wrong on our side. Please try again."
-        : "We could not complete that action. Please try again.";
-  }
+  return mutationFailureMessage(
+    status,
+    null,
+    status >= 500
+      ? "Something went wrong on our side. Please try again."
+      : "We could not complete that action. Please try again.",
+  );
 }
 
 function make(tag: string, className?: string, text?: string): HTMLElement {
@@ -363,6 +354,7 @@ export function initAcademics(config: BootstrapConfig, permissions: unknown): vo
   const alertBox = document.getElementById("zc-academics-alert");
   const loginPath = config.loginPath ?? "/login";
   const state = emptyState();
+  const sensitive = createSensitiveClient(config);
 
   function sessionExpired(): void {
     window.location.assign(loginPath);
@@ -387,7 +379,7 @@ export function initAcademics(config: BootstrapConfig, permissions: unknown): vo
 
   async function mutate(url: string, options: ApiOptions): Promise<boolean> {
     try {
-      const result = await apiFetch(url, options);
+      const result = await sensitive.sensitiveFetch(url, options);
       if (result.ok) {
         return await reload();
       }
@@ -395,7 +387,15 @@ export function initAcademics(config: BootstrapConfig, permissions: unknown): vo
         sessionExpired();
         return false;
       }
-      setAlert(alertBox, failureMessage(result.status), "error");
+      setAlert(
+        alertBox,
+        mutationFailureMessage(
+          result.status,
+          result.data,
+          "We could not complete that action. Please try again.",
+        ),
+        "error",
+      );
       return false;
     } catch {
       setAlert(alertBox, "The server could not be reached. Check your connection and try again.", "error");

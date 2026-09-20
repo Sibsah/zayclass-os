@@ -246,9 +246,12 @@ def test_provisioning_requires_mfa_and_fresh_step_up(django_tx: None) -> None:
     assert str(no_mfa.value) == "mfa_required"
 
     stale_step_up, _ = platform_actor(PROVISION, step_up=NOW - timedelta(minutes=10))
-    with pytest.raises(ForbiddenError) as no_step_up:
+    with pytest.raises(StepUpRequiredError) as no_step_up:
         _provision(stale_step_up)
     assert str(no_step_up.value) == "step_up_required"
+    # The freshness demand carries its own code so a client can prompt for a code rather than report
+    # a capability denial; the kernel's require_step_up must not collapse to a generic ``forbidden``.
+    assert no_step_up.value.code == "step_up_required"
 
 
 def test_reissue_and_revocation_refuse_every_insufficient_platform_principal(

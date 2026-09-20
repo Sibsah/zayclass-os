@@ -3,24 +3,13 @@
 {% block page_eyebrow %}Your account{% endblock %}
 {% block page_title %}Account &amp; security{% endblock %}
 {% block content %}
-      <section class="zc-card" aria-labelledby="zc-capabilities-heading">
-        <h2 id="zc-capabilities-heading" class="zc-card__title">Capabilities for your account</h2>
+      <section class="zc-card" aria-labelledby="zc-identity-heading">
+        <h2 id="zc-identity-heading" class="zc-card__title">Account</h2>
+        <p><strong data-account-email>Loading…</strong></p>
+        <p class="zc-muted" data-account-school></p>
         <p class="zc-muted">
-          These are the effective permissions the server reports for this session. Hiding a link is a
-          convenience only; the API enforces authorization independently.
+          Every action you take is authorized by the server for this school and this session.
         </p>
-        <ul class="zc-tags" data-permission-list></ul>
-      </section>
-
-      <section class="zc-card" aria-labelledby="zc-sessions-heading">
-        <h2 id="zc-sessions-heading" class="zc-card__title">Active sessions</h2>
-        <p class="zc-muted">
-          These are the sessions the server records for your account. Revoking one ends its access
-          immediately. If you see a session you do not recognise, revoke it and change your password.
-        </p>
-        <ul class="zc-sessions" data-session-list>
-          <li class="zc-session zc-session--empty">Loading sessions…</li>
-        </ul>
       </section>
 
       <section class="zc-card" aria-labelledby="zc-security-heading" data-security-card>
@@ -80,5 +69,33 @@
         <p class="zc-hint" data-recovery-note hidden>
           Store these one-time recovery codes somewhere safe. Generating a new set invalidates the old.
         </p>
+      </section>
+
+      <section class="zc-card" aria-labelledby="zc-sessions-heading">
+        <h2 id="zc-sessions-heading" class="zc-card__title">Active sessions</h2>
+        <p class="zc-muted">
+          These are the sessions the server records for your account. Revoking one ends its access
+          immediately. If you see a session you do not recognise, revoke it and change your password.
+        </p>
+        <ul class="zc-sessions" data-session-list>
+          <li class="zc-session zc-session--empty">Loading sessions…</li>
+        </ul>
+      </section>
+
+      <section class="zc-card" aria-labelledby="zc-advanced-heading">
+        <h2 id="zc-advanced-heading" class="zc-card__title">Advanced</h2>
+        <details class="zc-advanced">
+          <summary>Effective permissions</summary>
+          <p class="zc-muted">
+            These are authorization capabilities, not clickable features. They do not grant access by
+            being listed here; the API enforces authorization independently. Reach a feature through
+            the navigation, not by a permission name.
+          </p>
+          <ul class="zc-tags" data-permission-list></ul>
+        </details>
+      </section>
+
+      <section class="zc-card">
+        <button class="zc-button zc-button--quiet" type="button" data-logout>Sign out</button>
       </section>
 {% endblock %}

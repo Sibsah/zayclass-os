@@ -12,27 +12,29 @@ import { initUserMenu } from "./account-menu.js";
 import { landingPathForActivationState } from "./onboarding-model.js";
 /** Logout --------------------------------------------------------------------------------------- */
 export function initLogout(config, menu) {
-    const button = document.querySelector("[data-logout]");
-    if (button === null || typeof config.logoutUrl !== "string") {
+    const buttons = Array.from(document.querySelectorAll("[data-logout]"));
+    if (buttons.length === 0 || typeof config.logoutUrl !== "string") {
         return;
     }
     const logoutUrl = config.logoutUrl;
-    button.addEventListener("click", () => {
-        void (async () => {
-            if (menu !== null) {
-                menu.close(false);
-            }
-            button.disabled = true;
-            try {
-                await apiFetch(logoutUrl, { method: "POST" });
-            }
-            catch {
-                // A failed call still ends the local session intent; the cookie is cleared by the server when
-                // reachable, and redirecting to sign-in is the safe outcome either way.
-            }
-            window.location.assign(config.loginPath ?? "/");
-        })();
-    });
+    for (const button of buttons) {
+        button.addEventListener("click", () => {
+            void (async () => {
+                if (menu !== null) {
+                    menu.close(false);
+                }
+                button.disabled = true;
+                try {
+                    await apiFetch(logoutUrl, { method: "POST" });
+                }
+                catch {
+                    // A failed call still ends the local session intent; the cookie is cleared by the server when
+                    // reachable, and redirecting to sign-in is the safe outcome either way.
+                }
+                window.location.assign(config.loginPath ?? "/");
+            })();
+        });
+    }
 }
 /** Shell --------------------------------------------------------------------------------------- */
 /**
@@ -95,9 +97,11 @@ export async function initShell(config) {
         setText("[data-user-email]", email);
         setText("[data-user-email-full]", email);
         setText("[data-user-initial]", initialOf(email));
+        setText("[data-account-email]", email || "Signed in");
         if (school !== null) {
             setText("[data-user-school]", school.name);
             setText("[data-school-line]", school.name);
+            setText("[data-account-school]", school.name);
         }
         renderPermissions(document.querySelector("[data-permission-list]"), context.permissions);
         renderNav(document.querySelector("[data-nav]"), context.permissions);

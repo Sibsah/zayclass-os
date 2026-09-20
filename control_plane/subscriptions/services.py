@@ -45,7 +45,12 @@ from platform_core.authorization.policies import (
     evaluate_layers,
     load_platform_permissions,
 )
-from platform_core.common.errors import ConflictError, ForbiddenError, NotFoundError
+from platform_core.common.errors import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    StepUpRequiredError,
+)
 from platform_core.identity.models import PlatformPrincipal, PlatformSession
 from platform_core.tenancy.context import TenantContext
 
@@ -115,9 +120,9 @@ def _authorize(principal: Principal, codename: str, *, now: datetime) -> None:
         raise ForbiddenError("mfa_required")
     if spec.requires_step_up:
         if principal.step_up_at is None:
-            raise ForbiddenError("step_up_required")
+            raise StepUpRequiredError("step_up_required")
         if spec.step_up_max_age is not None and now - principal.step_up_at > spec.step_up_max_age:
-            raise ForbiddenError("step_up_required")
+            raise StepUpRequiredError("step_up_required")
 
 
 def _actor(principal: Principal) -> PlatformPrincipal:

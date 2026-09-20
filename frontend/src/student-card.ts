@@ -13,8 +13,9 @@
 
 import type { BootstrapConfig } from "./bootstrap.js";
 import { clearAlert, setAlert } from "./dom.js";
-import { errorCode, securityFailureMessage } from "./errors.js";
+import { mutationFailureMessage } from "./errors.js";
 import { apiFetch } from "./http.js";
+import { createSensitiveClient } from "./step-up.js";
 
 interface PlacementData {
   class_name: string;
@@ -97,6 +98,7 @@ export function initStudentCard(config: BootstrapConfig): void {
   }
   const base = config.studentIdentityUrl.replace(/\/+$/, "");
   const studentId = new URLSearchParams(window.location.search).get("student") ?? "";
+  const sensitive = createSensitiveClient(config);
 
   const alertBox = host.querySelector<HTMLElement>("#zc-card-alert");
   const loading = host.querySelector<HTMLElement>("[data-card-loading]");
@@ -148,7 +150,10 @@ export function initStudentCard(config: BootstrapConfig): void {
       if (loading !== null) {
         loading.hidden = true;
       }
-      setAlert(alertBox, securityFailureMessage(result.status, errorCode(result.data), "Could not load this student's card."));
+      setAlert(
+        alertBox,
+        mutationFailureMessage(result.status, result.data, "Could not load this student's card."),
+      );
       return;
     }
     current = readIdCard(result.data);
@@ -245,14 +250,14 @@ export function initStudentCard(config: BootstrapConfig): void {
     clearAlert(alertBox);
     busy(options.button ?? null, true, options.label);
     try {
-      const result = await apiFetch(base + "/students/" + encodeURIComponent(studentId) + path, {
+      const result = await sensitive.sensitiveFetch(base + "/students/" + encodeURIComponent(studentId) + path, {
         method: options.method,
         body: options.body,
       });
       if (!result.ok) {
         setAlert(
           alertBox,
-          securityFailureMessage(result.status, errorCode(result.data), "That action could not be completed."),
+          mutationFailureMessage(result.status, result.data, "That action could not be completed."),
         );
         return;
       }
@@ -307,14 +312,14 @@ export function initStudentCard(config: BootstrapConfig): void {
     data.append("file", file);
     clearAlert(alertBox);
     void (async () => {
-      const result = await apiFetch(base + "/students/" + encodeURIComponent(studentId) + "/photo", {
+      const result = await sensitive.sensitiveFetch(base + "/students/" + encodeURIComponent(studentId) + "/photo", {
         method: "POST",
         formData: data,
       });
       if (!result.ok) {
         setAlert(
           alertBox,
-          securityFailureMessage(result.status, errorCode(result.data), "That portrait was not accepted."),
+          mutationFailureMessage(result.status, result.data, "That portrait was not accepted."),
         );
         return;
       }

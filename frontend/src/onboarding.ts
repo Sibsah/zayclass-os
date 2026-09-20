@@ -22,7 +22,7 @@
 
 import { clearAlert, clearChildren, setAlert } from "./dom.js";
 import { apiFetch, type ApiOptions, type ApiResult } from "./http.js";
-import { errorCode, onboardingFailureMessage, securityFailureMessage } from "./errors.js";
+import { errorCode, onboardingFailureMessage, stepUpFailureMessage } from "./errors.js";
 import { readActivationCode } from "./activation-code.js";
 import {
   channelsFromInputs,
@@ -362,7 +362,7 @@ export function initOnboarding(config: BootstrapConfig): void {
           }
           setAlert(
             alertBox,
-            securityFailureMessage(result.status, errorCode(result.data), "That code was not accepted."),
+            stepUpFailureMessage(result.status),
             "error",
           );
         } catch {

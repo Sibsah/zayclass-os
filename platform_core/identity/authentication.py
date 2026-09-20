@@ -38,7 +38,11 @@ from django.contrib.auth.hashers import (  # type: ignore[import-untyped]
 )
 from django.db import transaction  # type: ignore[import-untyped]
 
-from platform_core.common.errors import ForbiddenError, RateLimitedError, UnauthorizedError
+from platform_core.common.errors import (
+    RateLimitedError,
+    StepUpRequiredError,
+    UnauthorizedError,
+)
 from platform_core.identity.models import (
     MfaFactor,
     PasswordResetToken,
@@ -258,7 +262,7 @@ def require_step_up(
     session: Session | PlatformSession, *, now: datetime, max_age: timedelta
 ) -> None:
     if not has_fresh_step_up(session, now=now, max_age=max_age):
-        raise ForbiddenError(STEP_UP_REQUIRED)
+        raise StepUpRequiredError(STEP_UP_REQUIRED)
 
 
 # --------------------------------------------------------------------------------------------------

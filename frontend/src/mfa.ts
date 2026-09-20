@@ -2,7 +2,7 @@
 
 import { clearAlert, clearChildren, setAlert } from "./dom.js";
 import { apiFetch, type ApiResult } from "./http.js";
-import { errorCode, securityFailureMessage } from "./errors.js";
+import { mutationFailureMessage } from "./errors.js";
 import type { BootstrapConfig, MeContext } from "./bootstrap.js";
 
 /**
@@ -93,7 +93,7 @@ export function initSecurityCard(config: BootstrapConfig, context: MeContext): v
       if (redirectIfSignedOut(result, config)) {
         return;
       }
-      setAlert(alertBox, securityFailureMessage(result.status, errorCode(result.data), fallback), "error");
+      setAlert(alertBox, mutationFailureMessage(result.status, result.data, fallback), "error");
     } catch {
       setAlert(alertBox, "The server could not be reached. Try again.", "error");
     } finally {

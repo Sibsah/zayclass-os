@@ -11,7 +11,9 @@
 
 import { type StaffProfile, type Student } from "./academics-model.js";
 import { clearAlert, setAlert } from "./dom.js";
+import { mutationFailureMessage } from "./errors.js";
 import { apiFetch, type ApiOptions } from "./http.js";
+import { createSensitiveClient } from "./step-up.js";
 import {
   documentSizeLabel,
   documentSubjectLabel,
@@ -31,6 +33,12 @@ import type { BootstrapConfig } from "./bootstrap.js";
 const ENROLLMENT = "/api/v1/enrollment";
 const DOCUMENTS = "/api/v1/documents";
 
+// The portrait intake the enrollment domain accepts. The server re-checks the actual bytes; this list
+// only spares the user an obviously-wrong pick, and CSV is deliberately absent - photos and imports are
+// different jobs with different controls.
+const PHOTO_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/webp"];
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
 interface WorkspaceState {
   students: Student[];
   guardians: GuardianRecord[];
@@ -41,6 +49,8 @@ interface WorkspaceState {
   sensitive: Record<string, { date_of_birth: string | null; personal_phone: string }>;
   preview: ImportPreview | null;
   previewCsv: string;
+  photoStudent: Student | null;
+  photoUrl: string | null;
 }
 
 function emptyState(): WorkspaceState {
@@ -54,6 +64,8 @@ function emptyState(): WorkspaceState {
     sensitive: {},
     preview: null,
     previewCsv: "",
+    photoStudent: null,
+    photoUrl: null,
   };
 }
 
@@ -250,6 +262,7 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
   const loginPath = config.loginPath ?? "/login";
   const gates = peopleGates(permissions);
   const state = emptyState();
+  const sensitive = createSensitiveClient(config);
 
   function sessionExpired(): void {
     window.location.assign(loginPath);
@@ -316,7 +329,10 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
 
   async function mutate(url: string, options: ApiOptions, onSuccess?: () => void): Promise<boolean> {
     try {
-      const result = await apiFetch(url, options);
+      // A sensitive write confirms one current authenticator code if the server demands fresh auth,
+      // then replays this exact request. A denial, a conflict or a validation complaint is returned
+      // untouched and shown as itself, never collapsed into "you do not have capabilities".
+      const result = await sensitive.sensitiveFetch(url, options);
       if (result.ok) {
         if (onSuccess !== undefined) {
           onSuccess();
@@ -327,7 +343,15 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
         sessionExpired();
         return false;
       }
-      setAlert(alertBox, gateMessage(result.status), "error");
+      setAlert(
+        alertBox,
+        mutationFailureMessage(
+          result.status,
+          result.data,
+          "The action could not be completed. Please try again.",
+        ),
+        "error",
+      );
       return false;
     } catch {
       setAlert(alertBox, "The server could not be reached. Check your connection and try again.", "error");
@@ -335,20 +359,12 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
     }
   }
 
-  function gateMessage(status: number): string {
-    if (status === 403) {
-      return "Your account does not have that capability for this school.";
-    }
-    if (status === 404) {
-      return "That record could not be found for this school.";
-    }
-    if (status === 409) {
-      return "That conflicts with an existing record. Check the details and try again.";
-    }
-    if (status === 422) {
-      return "Check the details you entered and try again.";
-    }
-    return "The action could not be completed. Please try again.";
+  function failureMessage(status: number, data: unknown): string {
+    return mutationFailureMessage(
+      status,
+      data,
+      "The action could not be completed. Please try again.",
+    );
   }
 
   async function loadDocuments(kind: PersonKind, id: string, label: string): Promise<void> {
@@ -474,6 +490,144 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
     return section("Documents", children);
   }
 
+  function photoUrlFor(studentId: string): string {
+    return ENROLLMENT + "/students/" + encodeURIComponent(studentId) + "/photo?v=" + String(Date.now());
+  }
+
+  function openPhoto(student: Student): void {
+    state.photoStudent = student;
+    state.photoUrl = photoUrlFor(student.id);
+    clearAlert(alertBox);
+    render();
+  }
+
+  function closePhoto(): void {
+    state.photoStudent = null;
+    state.photoUrl = null;
+  }
+
+  /**
+   * The student's photograph, kept deliberately apart from the CSV import.
+   *
+   * A portrait is one student's own private image, uploaded through a plain mobile image picker and
+   * streamed back only by an authorized read; a CSV import is a bulk batch of records. They share no
+   * control and no vocabulary. The chosen file is checked for type and size for the user's benefit, but
+   * the server decodes and re-encodes the actual bytes, so a renamed or polyglot file is still refused.
+   */
+  function photoPanel(student: Student): HTMLElement {
+    const children: (Node | string)[] = [
+      make(
+        "p",
+        "zc-muted",
+        "A single portrait for this student. PNG, JPEG or WebP, up to 5 MB. To add many students at " +
+          "once, use Import students instead.",
+      ),
+    ];
+
+    const preview = document.createElement("img");
+    preview.className = "zc-photo-preview";
+    preview.width = 160;
+    preview.height = 160;
+    preview.alt = "Current photo of " + studentLabel(student);
+    preview.addEventListener("error", () => {
+      preview.hidden = true;
+    });
+    if (state.photoUrl !== null) {
+      preview.src = state.photoUrl;
+    } else {
+      preview.hidden = true;
+    }
+    children.push(preview);
+
+    const fileField = make("div", "zc-field") as HTMLDivElement;
+    const fileId = "zc-photo-" + student.id;
+    const fileLabel = make("label", "zc-label", "Upload photo");
+    (fileLabel as HTMLLabelElement).htmlFor = fileId;
+    preview.addEventListener("load", () => {
+      preview.hidden = false;
+      fileLabel.textContent = "Change photo";
+    });
+    const file = document.createElement("input");
+    file.className = "zc-input";
+    file.type = "file";
+    file.id = fileId;
+    file.accept = "image/png,image/jpeg,image/webp";
+    fileField.append(fileLabel, file);
+    children.push(fileField);
+
+    const selectedNote = make("p", "zc-muted");
+    selectedNote.hidden = true;
+    children.push(selectedNote);
+
+    file.addEventListener("change", () => {
+      const selected = file.files !== null && file.files.length > 0 ? file.files[0] ?? null : null;
+      if (selected === null) {
+        selectedNote.hidden = true;
+        return;
+      }
+      if (!PHOTO_TYPES.includes(selected.type)) {
+        setAlert(alertBox, "Choose a PNG, JPEG or WebP image, not a CSV or another file type.", "error");
+        file.value = "";
+        selectedNote.hidden = true;
+        return;
+      }
+      if (selected.size > MAX_PHOTO_BYTES) {
+        setAlert(alertBox, "That image is larger than 5 MB. Choose a smaller photo.", "error");
+        file.value = "";
+        selectedNote.hidden = true;
+        return;
+      }
+      clearAlert(alertBox);
+      selectedNote.textContent =
+        "Selected: " + selected.name + " (" + String(Math.max(1, Math.round(selected.size / 1024))) + " KB)";
+      selectedNote.hidden = false;
+    });
+
+    const save = button("Save photo", "primary", () => {
+      const selected = file.files !== null && file.files.length > 0 ? file.files[0] ?? null : null;
+      if (selected === null) {
+        setAlert(alertBox, "Choose an image first.", "error");
+        return;
+      }
+      void (async () => {
+        save.disabled = true;
+        const formData = new FormData();
+        formData.append("file", selected);
+        const url = ENROLLMENT + "/students/" + encodeURIComponent(student.id) + "/photo";
+        try {
+          const result = await sensitive.sensitiveFetch(url, { method: "POST", formData });
+          if (result.ok) {
+            clearAlert(alertBox);
+            state.photoUrl = photoUrlFor(student.id);
+            render();
+            return;
+          }
+          if (result.status === 401) {
+            sessionExpired();
+            return;
+          }
+          setAlert(
+            alertBox,
+            mutationFailureMessage(result.status, result.data, "That photo was not accepted."),
+            "error",
+          );
+        } catch {
+          setAlert(alertBox, "The server could not be reached. Check your connection and try again.", "error");
+        } finally {
+          save.disabled = false;
+        }
+      })();
+    });
+    children.push(save);
+    children.push(
+      button("Close photo panel", "quiet", () => {
+        closePhoto();
+        render();
+      }),
+    );
+    return section("Student photo", children, "zc-people-photo");
+  }
+
   function studentsSection(): HTMLElement {
     const children: (Node | string)[] = [
       make(
@@ -519,6 +673,13 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
                 }),
               );
             }
+            if (gates.editStudent) {
+              actions.push(
+                button("Photo", "quiet", () => {
+                  openPhoto(student);
+                }),
+              );
+            }
             actions.push(
               button("ID card", "quiet", () => {
                 const path = config.studentCardPath ?? "/app/students/card/";
@@ -535,6 +696,9 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
           }),
         ),
       );
+    }
+    if (state.photoStudent !== null) {
+      children.push(photoPanel(state.photoStudent));
     }
     if (gates.createStudent) {
       const host = make("div");
@@ -582,8 +746,8 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
         make(
           "p",
           "zc-muted",
-          "Import runs template, upload, validation, preview, explicit confirmation, then one " +
-            "transaction. Nothing is written until you confirm.",
+          "Bulk student import through CSV, separate from a student's photograph. Paste the CSV rows, " +
+            "validate, preview, then confirm in one transaction. Nothing is written until you confirm.",
         ),
       );
       children.push(host);
@@ -606,7 +770,7 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
               return false;
             }
             if (!result.ok) {
-              setAlert(alertBox, gateMessage(result.status), "error");
+              setAlert(alertBox, failureMessage(result.status, result.data), "error");
               return false;
             }
             const data = result.data;
@@ -669,7 +833,7 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
                 return;
               }
               if (!result.ok) {
-                setAlert(alertBox, gateMessage(result.status), "error");
+                setAlert(alertBox, failureMessage(result.status, result.data), "error");
                 return;
               }
               const csv =
@@ -694,7 +858,7 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
         }),
       );
     }
-    return section("Import and export", children);
+    return section("Import students (CSV)", children, "zc-people-import");
   }
 
   function guardiansSection(): HTMLElement {
@@ -863,7 +1027,15 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
                             typeof record.personal_phone === "string" ? record.personal_phone : "",
                         };
                       } else {
-                        setAlert(alertBox, gateMessage(result.status), "error");
+                        setAlert(
+                          alertBox,
+                          mutationFailureMessage(
+                            result.status,
+                            result.data,
+                            "Those sensitive details could not be loaded.",
+                          ),
+                          "error",
+                        );
                       }
                     } catch {
                       setAlert(alertBox, "The server could not be reached.", "error");

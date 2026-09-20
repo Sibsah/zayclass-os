@@ -24,7 +24,12 @@ from platform_core.authorization.permissions import (
     tenant_permissions,
 )
 from platform_core.authorization.policies import Principal, enforce, evaluate_layers
-from platform_core.common.errors import ForbiddenError, NotFoundError, UnauthorizedError
+from platform_core.common.errors import (
+    ForbiddenError,
+    NotFoundError,
+    StepUpRequiredError,
+    UnauthorizedError,
+)
 
 PROVISION_TENANT = "platform.provision_tenant"
 
@@ -65,9 +70,9 @@ def authorize_platform_provisioning(principal: Principal, *, now: datetime) -> N
         raise ForbiddenError("mfa_required")
     if spec.requires_step_up:
         if principal.step_up_at is None:
-            raise ForbiddenError("step_up_required")
+            raise StepUpRequiredError("step_up_required")
         if spec.step_up_max_age is not None and now - principal.step_up_at > spec.step_up_max_age:
-            raise ForbiddenError("step_up_required")
+            raise StepUpRequiredError("step_up_required")
 
 
 def require_tenant_authentication(principal: Principal) -> None:
@@ -93,4 +98,4 @@ def require_fresh_owner_authentication(principal: Principal, *, now: datetime) -
     if not principal.mfa_satisfied:
         raise ForbiddenError("mfa_required")
     if principal.step_up_at is None or now - principal.step_up_at > STEP_UP_MAX_AGE:
-        raise ForbiddenError("step_up_required")
+        raise StepUpRequiredError("step_up_required")

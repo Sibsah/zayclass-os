@@ -1,7 +1,7 @@
 // @generated. Edit frontend/src/*.ts, not this compiled file under web/static/web/js.
 import { clearAlert, clearChildren, setAlert } from "./dom.js";
 import { apiFetch } from "./http.js";
-import { errorCode, securityFailureMessage } from "./errors.js";
+import { mutationFailureMessage } from "./errors.js";
 /**
  * The two-factor lifecycle for the signed-in shell: confirm recent authentication, enrol and activate
  * an authenticator, issue one-time recovery codes and remove the factor. Every state change is a POST
@@ -78,7 +78,7 @@ export function initSecurityCard(config, context) {
             if (redirectIfSignedOut(result, config)) {
                 return;
             }
-            setAlert(alertBox, securityFailureMessage(result.status, errorCode(result.data), fallback), "error");
+            setAlert(alertBox, mutationFailureMessage(result.status, result.data, fallback), "error");
         }
         catch {
             setAlert(alertBox, "The server could not be reached. Try again.", "error");

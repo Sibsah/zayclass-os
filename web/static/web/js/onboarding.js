@@ -20,7 +20,7 @@
  */
 import { clearAlert, clearChildren, setAlert } from "./dom.js";
 import { apiFetch } from "./http.js";
-import { errorCode, onboardingFailureMessage, securityFailureMessage } from "./errors.js";
+import { errorCode, onboardingFailureMessage, stepUpFailureMessage } from "./errors.js";
 import { readActivationCode } from "./activation-code.js";
 import { channelsFromInputs, fromCanonicalColour, toCanonicalColour, } from "./colour.js";
 import { ONBOARDING_STEPS, brandContrastWarning, brandDraftFromApi, brandPayload, emptyBrandDraft, emptyProfileDraft, formatAddress, isOnboardingStep, profileDraftFromApi, profilePayload, stepFromActivationState, stepIndex, validateProfile, } from "./onboarding-model.js";
@@ -264,7 +264,7 @@ export function initOnboarding(config) {
                         sessionExpired();
                         return;
                     }
-                    setAlert(alertBox, securityFailureMessage(result.status, errorCode(result.data), "That code was not accepted."), "error");
+                    setAlert(alertBox, stepUpFailureMessage(result.status), "error");
                 }
                 catch {
                     setAlert(alertBox, "The server could not be reached. Check your connection and try again.", "error");
