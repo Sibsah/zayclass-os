@@ -146,8 +146,12 @@ def _school_payload(request: HttpRequest) -> dict[str, Any] | None:
     }
 
 
-def _base_context(request: HttpRequest, *, page: str) -> dict[str, Any]:
-    school = _school_payload(request)
+def _base_context(request: HttpRequest, *, page: str, tenant: bool = True) -> dict[str, Any]:
+    # The platform plane is never the school's page. A platform sign-in or control-plane shell served on
+    # a school's own host must not inherit that school's colours, logo or name, so the host-resolved
+    # school is dropped for a platform page. Branding is presentation only; this is about whose app it
+    # looks like, not an authority boundary, which the API enforces independently.
+    school = _school_payload(request) if tenant else None
     return {
         "page": page,
         "brand": platform_brand(),
@@ -402,7 +406,7 @@ def tenant_onboarding(request: HttpRequest) -> HttpResponse:
 
 
 def platform_login(request: HttpRequest) -> HttpResponse:
-    context = _base_context(request, page="platform-login")
+    context = _base_context(request, page="platform-login", tenant=False)
     context["bootstrap"].update(
         {
             "plane": "platform",
@@ -417,7 +421,7 @@ def platform_login(request: HttpRequest) -> HttpResponse:
 
 
 def platform_shell(request: HttpRequest) -> HttpResponse:
-    context = _base_context(request, page="platform-shell")
+    context = _base_context(request, page="platform-shell", tenant=False)
     context["bootstrap"].update(
         {
             "plane": "platform",

@@ -255,11 +255,26 @@ def test_an_unknown_host_or_a_missing_colour_has_no_theme_override() -> None:
 
 def test_a_non_canonical_stored_colour_is_never_emitted() -> None:
     """A value written before the canonical rule cannot reach the page as CSS."""
-    body = _render_with_school(
-        views.tenant_login, _brand(primary="red }, body { background: url(x)")
-    )
+    body = _render_with_school(views.tenant_login, _brand(primary="red }, body { background: url(x)"))
     assert "url(x)" not in body
     assert 'id="zc-school-theme"' not in body
+
+
+def _bootstrap_with_school(view: object, school: PublicSchoolBrand) -> dict:
+    match = _BOOTSTRAP.search(_render_with_school(view, school))
+    assert match is not None
+    return json.loads(match.group(1))
+
+
+def test_platform_pages_never_take_the_school_they_are_served_on() -> None:
+    """The control plane is ZayClass's own app: a school's theme, logo and name never leak into it."""
+    school = _brand()
+    for view in (views.platform_login, views.platform_shell):
+        body = _render_with_school(view, school)
+        assert 'id="zc-school-theme"' not in body, view
+        assert "--zc-colour-primary: #be029d" not in body, view
+        assert "Founder Preview Academy" not in body, view
+        assert _bootstrap_with_school(view, school)["school"] is None, view
 
 
 def test_the_logo_route_fails_closed_without_a_store_or_an_object() -> None:
