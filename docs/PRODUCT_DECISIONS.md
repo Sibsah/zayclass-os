@@ -611,3 +611,18 @@ profile; no output surface gets its own separate upload. This is a recorded inte
 only: it authorizes no Results or report-card implementation here, and it does not couple the portrait's
 lifecycle to any document. Decided 2026-09-20.
 
+
+PD-068
+There is exactly one canonical Staff photograph, and it belongs to the Staff person, not to a role or a
+teaching post. A StaffProfile (a staff member) has a single portrait that future authorized surfaces -
+the staff profile, the staff directory, a Staff ID card and other authorized School outputs - consume by
+reference; no surface stores a second image field and no surface copies image bytes. A Staff member who
+holds several responsibilities (for example more than one teaching assignment) still has one canonical
+photograph, and no Teacher-specific or assignment-specific photograph may be created. Managing a Staff
+portrait will use the same SC-2 CONFIDENTIAL controls already defined for the Student portrait:
+server-generated tenant-prefixed key behind a domain-owned byte port, decode-and-re-encode intake with
+SVG refused, authorized reads only, no public or stable URL, and supersede-not-delete (ADR-0017). This is
+a recorded requirement for the immediately following Staff slice only: the Staff photograph is NOT built
+in the current founder repair, because that slice will rework Staff identity, invitation and
+responsibility design together, and the missing tenant staff-invitation workflow recorded in PD-064
+remains the precondition for a proprietor-friendly Staff experience. Decided 2026-09-21.

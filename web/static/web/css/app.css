@@ -250,6 +250,14 @@ a {
   gap: var(--zc-space-1);
 }
 
+/* A note is a grouping heading inside a flat form, not a control. It marks a section such as
+   "Academic placement" without contributing a value. */
+.zc-field-note {
+  margin: var(--zc-space-2) 0 0;
+  font-weight: 600;
+  color: var(--zc-colour-text-muted);
+}
+
 .zc-label {
   font-weight: 600;
   font-size: 0.9375rem;

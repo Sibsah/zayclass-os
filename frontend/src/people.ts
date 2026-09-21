@@ -9,7 +9,16 @@
  * with ``textContent`` only, never persists a credential, and never reads client storage.
  */
 
-import { type StaffProfile, type Student } from "./academics-model.js";
+import {
+  armsByClass,
+  liveOnly,
+  type AcademicSession,
+  type ClassArm,
+  type Enrollment,
+  type SchoolClass,
+  type StaffProfile,
+  type Student,
+} from "./academics-model.js";
 import { clearAlert, setAlert } from "./dom.js";
 import { mutationFailureMessage } from "./errors.js";
 import { apiFetch, type ApiOptions } from "./http.js";
@@ -32,12 +41,24 @@ import type { BootstrapConfig } from "./bootstrap.js";
 
 const ENROLLMENT = "/api/v1/enrollment";
 const DOCUMENTS = "/api/v1/documents";
+// The bound school's authorized academic configuration, read to populate the placement selectors. A
+// selector only ever offers the school's own live sessions, classes and arms; the server re-checks the
+// placement targets on write, so a browser cannot name another school's configuration as authority.
+const ACADEMICS = "/api/v1/academics";
 
 // The portrait intake the enrollment domain accepts. The server re-checks the actual bytes; this list
 // only spares the user an obviously-wrong pick, and CSV is deliberately absent - photos and imports are
 // different jobs with different controls.
 const PHOTO_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/webp"];
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+/** A requested placement: the session/class (and optional arm) an enrollment is created against. */
+interface PlacementInput {
+  sessionId: string;
+  classId: string;
+  armId: string | null;
+  enrolledOn: string;
+}
 
 interface WorkspaceState {
   students: Student[];
@@ -51,6 +72,11 @@ interface WorkspaceState {
   previewCsv: string;
   photoStudent: Student | null;
   photoUrl: string | null;
+  sessions: AcademicSession[];
+  classes: SchoolClass[];
+  arms: ClassArm[];
+  enrollments: Enrollment[];
+  placementStudent: Student | null;
 }
 
 function emptyState(): WorkspaceState {
@@ -66,6 +92,11 @@ function emptyState(): WorkspaceState {
     previewCsv: "",
     photoStudent: null,
     photoUrl: null,
+    sessions: [],
+    classes: [],
+    arms: [],
+    enrollments: [],
+    placementStudent: null,
   };
 }
 
@@ -158,7 +189,7 @@ function tableView(
 interface FieldSpec {
   name: string;
   label: string;
-  kind: "text" | "date" | "select" | "file" | "textarea";
+  kind: "text" | "date" | "select" | "file" | "textarea" | "note";
   required?: boolean;
   options?: readonly { value: string; label: string }[];
   accept?: string;
@@ -168,6 +199,7 @@ type FormValues = Record<string, string | File | null>;
 
 interface BuiltForm {
   form: HTMLFormElement;
+  controls: Record<string, HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>;
   read: () => FormValues;
 }
 
@@ -178,6 +210,12 @@ function buildForm(fields: readonly FieldSpec[], submitLabel: string): BuiltForm
   form.className = "zc-form zc-inline-form";
   const controls: Record<string, HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement> = {};
   for (const field of fields) {
+    if (field.kind === "note") {
+      // A note is a heading, not a control: it groups the fields that follow it without producing a
+      // value, so the placement block reads as its own section inside the flat form.
+      form.append(make("p", "zc-field-note", field.label));
+      continue;
+    }
     const wrapper = make("div", "zc-field");
     const id = "zc-ppl-" + String(fieldSequence);
     fieldSequence += 1;
@@ -238,7 +276,56 @@ function buildForm(fields: readonly FieldSpec[], submitLabel: string): BuiltForm
     return values;
   };
 
-  return { form, read };
+  return { form, controls, read };
+}
+
+/** Turn rows into the option list a select renders, optionally with a leading blank choice. */
+function optionsFor<T>(
+  items: readonly T[],
+  idOf: (item: T) => string,
+  labelOf: (item: T) => string,
+  emptyLabel?: string,
+): { value: string; label: string }[] {
+  const options: { value: string; label: string }[] = [];
+  if (emptyLabel !== undefined) {
+    options.push({ value: "", label: emptyLabel });
+  }
+  for (const item of items) {
+    options.push({ value: idOf(item), label: labelOf(item) });
+  }
+  return options;
+}
+
+function replaceSelectOptions(
+  select: HTMLSelectElement,
+  options: readonly { value: string; label: string }[],
+): void {
+  select.replaceChildren();
+  for (const option of options) {
+    const element = document.createElement("option");
+    element.value = option.value;
+    element.textContent = option.label;
+    select.append(element);
+  }
+}
+
+/** Constrain the arm choices to the chosen class, so a browser cannot pair a class with a foreign arm. */
+function linkArmSelect(
+  classSelect: HTMLSelectElement,
+  armSelect: HTMLSelectElement,
+  grouped: Record<string, ClassArm[]>,
+  emptyLabel: string,
+): void {
+  const refresh = (): void => {
+    const chosen = grouped[classSelect.value] ?? [];
+    const options: { value: string; label: string }[] = [{ value: "", label: emptyLabel }];
+    for (const arm of chosen) {
+      options.push({ value: arm.id, label: arm.name });
+    }
+    replaceSelectOptions(armSelect, options);
+  };
+  classSelect.addEventListener("change", refresh);
+  refresh();
 }
 
 function stringValue(values: FormValues, key: string): string {
@@ -318,8 +405,12 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
     fields: readonly FieldSpec[],
     submitLabel: string,
     onSubmit: (values: FormValues) => Promise<boolean>,
+    enhance?: (built: BuiltForm) => void,
   ): void {
     const built = buildForm(fields, submitLabel);
+    if (enhance !== undefined) {
+      enhance(built);
+    }
     built.form.append(button("Cancel", "quiet", () => render()));
     built.form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -336,7 +427,11 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
       const wantStudents = focus === "" || focus === "students" || focus === "guardians";
       const wantGuardians = focus === "" || focus === "guardians";
       const wantStaff = focus === "" || focus === "staff";
-      const [students, guardians, staff] = await Promise.all([
+      // The placement selectors and the "not yet enrolled" state are read from the bound school's own
+      // academic configuration. They are only needed where a student can be placed, and a caller who
+      // cannot read the structure simply gets no selectors rather than an error.
+      const wantPlacement = wantStudents && gates.createStudent;
+      const [students, guardians, staff, overview, enrollments] = await Promise.all([
         wantStudents ? apiFetch(ENROLLMENT + "/students") : Promise.resolve(null),
         gates.viewGuardians && wantGuardians
           ? apiFetch(ENROLLMENT + "/guardians")
@@ -344,6 +439,8 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
         gates.viewStaff && wantStaff
           ? apiFetch(ENROLLMENT + "/staff-directory")
           : Promise.resolve(null),
+        wantPlacement ? apiFetch(ACADEMICS + "/overview") : Promise.resolve(null),
+        wantStudents ? apiFetch(ENROLLMENT + "/enrollments") : Promise.resolve(null),
       ]);
       if (students !== null && students.status === 401) {
         sessionExpired();
@@ -356,6 +453,16 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
           : [];
       state.staff =
         staff !== null && staff.ok ? readList<StaffProfile>(staff.data, "staff") : [];
+      state.sessions =
+        overview !== null && overview.ok ? readList<AcademicSession>(overview.data, "sessions") : [];
+      state.classes =
+        overview !== null && overview.ok ? readList<SchoolClass>(overview.data, "classes") : [];
+      state.arms =
+        overview !== null && overview.ok ? readList<ClassArm>(overview.data, "arms") : [];
+      state.enrollments =
+        enrollments !== null && enrollments.ok
+          ? readList<Enrollment>(enrollments.data, "enrollments")
+          : [];
       clearAlert(alertBox);
       render();
       if (loading !== null) {
@@ -706,16 +813,246 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
     return section("Student photo", children, "zc-people-photo");
   }
 
+  /** The session the school marks current, or null. Placement defaults to it but never depends on it. */
+  function currentSession(): AcademicSession | null {
+    for (const session of liveOnly(state.sessions)) {
+      if (session.is_current) {
+        return session;
+      }
+    }
+    return null;
+  }
+
+  function classNameFor(id: string): string {
+    for (const schoolClass of liveOnly(state.classes)) {
+      if (schoolClass.id === id) {
+        return schoolClass.name;
+      }
+    }
+    return "";
+  }
+
+  function armNameFor(id: string | null): string {
+    if (id === null) {
+      return "";
+    }
+    for (const arm of liveOnly(state.arms)) {
+      if (arm.id === id) {
+        return arm.name;
+      }
+    }
+    return "";
+  }
+
   /**
-   * Create a student, then attach the optional photograph through the canonical photo service.
+   * The student's active placement in the current session, or null, derived from enrollments.
    *
-   * The two writes stay separate because that is the secure existing architecture: creation is one
-   * validated record, the portrait is its own authorized private-image operation. The ordering matters
-   * for the owner: a failed create never attempts a photo (there would be no student to attach it to),
-   * and a failed photo never deletes or duplicates the student that was already created - it opens the
-   * profile's own photo control so the retry targets the same record.
+   * It is read from the session-scoped enrollment rows, never from a column on the student, so a
+   * student placed in a later session keeps the earlier placement rather than overwriting it.
    */
-  async function createStudent(body: Record<string, string>, photoFile: File | null): Promise<boolean> {
+  function placementFor(studentId: string): Enrollment | null {
+    const session = currentSession();
+    if (session === null) {
+      return null;
+    }
+    for (const enrollment of state.enrollments) {
+      if (
+        enrollment.student_id === studentId &&
+        enrollment.session_id === session.id &&
+        enrollment.status === "active"
+      ) {
+        return enrollment;
+      }
+    }
+    return null;
+  }
+
+  function placementLabel(studentId: string): string {
+    const enrollment = placementFor(studentId);
+    if (enrollment === null) {
+      return "Not yet enrolled";
+    }
+    const parts = [classNameFor(enrollment.class_id), armNameFor(enrollment.arm_id)].filter(
+      (part) => part !== "",
+    );
+    return parts.length === 0 ? "Placed" : parts.join(" · ");
+  }
+
+  /** Record a placement by creating the canonical enrollment for the student in a session. */
+  async function enrollStudent(student: Student, placement: PlacementInput): Promise<boolean> {
+    const enrolledOn =
+      placement.enrolledOn !== ""
+        ? placement.enrolledOn
+        : (student.admission_date ?? new Date().toISOString().slice(0, 10));
+    try {
+      const result = await sensitive.sensitiveFetch(ENROLLMENT + "/enrollments", {
+        method: "POST",
+        body: {
+          student_id: student.id,
+          session_id: placement.sessionId,
+          class_id: placement.classId,
+          arm_id: placement.armId,
+          enrolled_on: enrolledOn,
+        },
+      });
+      if (result.ok) {
+        return true;
+      }
+      if (result.status === 401) {
+        sessionExpired();
+        return false;
+      }
+      setAlert(
+        alertBox,
+        mutationFailureMessage(result.status, result.data, "That placement could not be recorded."),
+        "error",
+      );
+      return false;
+    } catch {
+      setAlert(alertBox, "The server could not be reached. The placement was not recorded.", "error");
+      return false;
+    }
+  }
+
+  function openPlacement(student: Student): void {
+    state.placementStudent = student;
+    clearAlert(alertBox);
+    render();
+  }
+
+  function closePlacement(): void {
+    state.placementStudent = null;
+  }
+
+  /**
+   * The academic placement control: place a student into a session and class (and optional arm) by
+   * creating an enrollment.
+   *
+   * It is deliberately separate from registration, so a student exists before placement where the
+   * canonical rules allow it, and a failed or deferred placement later targets the same student rather
+   * than creating another. The selectors offer only the bound school's live configuration; the server
+   * re-checks the targets, so the browser is never the authority on session, class or arm.
+   */
+  function placementPanel(student: Student): HTMLElement {
+    const liveSessions = liveOnly(state.sessions).sort((left, right) =>
+      left.starts_on.localeCompare(right.starts_on),
+    );
+    const liveClasses = liveOnly(state.classes).sort(
+      (left, right) => left.order_index - right.order_index || left.name.localeCompare(right.name),
+    );
+    const groupedArms = armsByClass(liveOnly(state.arms));
+    const children: (Node | string)[] = [
+      make(
+        "p",
+        "zc-muted",
+        "Placement is recorded as an enrollment for a session, so a later session is added rather than " +
+          "overwriting this one. Class and arm names are the school's own configuration.",
+      ),
+    ];
+    const close = button("Close placement", "quiet", () => {
+      closePlacement();
+      render();
+    });
+    if (liveSessions.length === 0 || liveClasses.length === 0) {
+      children.push(
+        make(
+          "p",
+          "zc-empty",
+          "This school has no live session and class yet. Set them up in Academics, then place the " +
+            "student here.",
+        ),
+      );
+      children.push(close);
+      return section("Academic placement", children, "zc-people-placement");
+    }
+    const built = buildForm(
+      [
+        {
+          name: "session_id",
+          label: "Session",
+          kind: "select",
+          required: true,
+          options: optionsFor(
+            liveSessions,
+            (item) => item.id,
+            (item) => item.name,
+          ),
+        },
+        {
+          name: "class_id",
+          label: "Class",
+          kind: "select",
+          required: true,
+          options: optionsFor(
+            liveClasses,
+            (item) => item.id,
+            (item) => item.name,
+            "Choose a class",
+          ),
+        },
+        {
+          name: "arm_id",
+          label: "Arm / stream (optional)",
+          kind: "select",
+          options: [{ value: "", label: "No arm" }],
+        },
+      ],
+      "Save placement",
+    );
+    const sessionSelect = built.controls["session_id"];
+    const classSelect = built.controls["class_id"];
+    const armSelect = built.controls["arm_id"];
+    if (classSelect instanceof HTMLSelectElement && armSelect instanceof HTMLSelectElement) {
+      linkArmSelect(classSelect, armSelect, groupedArms, "No arm");
+    }
+    const defaultSession = currentSession();
+    if (sessionSelect instanceof HTMLSelectElement && defaultSession !== null) {
+      sessionSelect.value = defaultSession.id;
+    }
+    built.form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const values = built.read();
+      const sessionId = stringValue(values, "session_id");
+      const classId = stringValue(values, "class_id");
+      if (sessionId === "" || classId === "") {
+        setAlert(alertBox, "Choose both a session and a class, or close this panel.", "error");
+        return;
+      }
+      const armId = stringValue(values, "arm_id");
+      void (async () => {
+        const ok = await enrollStudent(student, {
+          sessionId,
+          classId,
+          armId: armId === "" ? null : armId,
+          enrolledOn: "",
+        });
+        if (ok) {
+          state.placementStudent = null;
+          clearAlert(alertBox);
+          await reload();
+        }
+      })();
+    });
+    children.push(built.form);
+    children.push(close);
+    return section("Academic placement", children, "zc-people-placement");
+  }
+
+  /**
+   * Create a student, then record the optional academic placement and attach the optional photograph.
+   *
+   * The writes stay separate because that is the secure existing architecture: identity is one validated
+   * record, placement is a session-scoped enrollment, and the portrait is its own authorized
+   * private-image operation. The ordering matters for the owner: a failed create never attempts a
+   * placement or a photo (there would be no student to attach them to); a failed placement or photo
+   * never deletes or duplicates the student that was already created - each opens its own control on
+   * that same record, so a retry targets it rather than creating a second student.
+   */
+  async function createStudent(
+    body: Record<string, string>,
+    photoFile: File | null,
+    placement: PlacementInput | null,
+  ): Promise<boolean> {
     clearAlert(alertBox);
     if (photoFile !== null) {
       const complaint = photoComplaint(photoFile);
@@ -756,21 +1093,35 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
       await reload();
       return false;
     }
-    if (photoFile !== null && !(await uploadStudentPhoto(created, photoFile))) {
-      // The student exists and stays. Open the canonical profile photo control on that same student so
-      // a retry attaches to it rather than creating a second record.
+    // Identity now exists. Placement and portrait are independent follow-ups against that same record;
+    // neither can delete it, and a failure opens its own retry control rather than re-registering.
+    const placementOk = placement === null || (await enrollStudent(created, placement));
+    const photoOk = photoFile === null || (await uploadStudentPhoto(created, photoFile));
+    if (!placementOk) {
+      state.placementStudent = created;
+    }
+    if (!photoOk) {
       state.photoStudent = created;
       state.photoUrl = photoUrlFor(created.id);
-      await reload();
+    }
+    await reload();
+    if (!placementOk || !photoOk) {
+      const misses: string[] = [];
+      if (!placementOk) {
+        misses.push("the academic placement could not be recorded");
+      }
+      if (!photoOk) {
+        misses.push("the photo could not be uploaded");
+      }
       setAlert(
         alertBox,
         studentLabel(created) +
-          " was created, but the photo could not be uploaded. Use Save photo below to try again.",
+          " was created, but " +
+          misses.join(" and ") +
+          ". Use the control below to try again.",
         "error",
       );
-      return true;
     }
-    await reload();
     return true;
   }
 
@@ -788,7 +1139,7 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
     } else {
       children.push(
         tableView(
-          ["Admission number", "Name", "Gender", "Status", ""],
+          ["Admission number", "Name", "Placement", "Gender", "Status", ""],
           state.students.map((student) => {
             const actions: Node[] = [];
             if (gates.editStudent) {
@@ -826,6 +1177,19 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
                 }),
               );
             }
+            if (gates.createStudent) {
+              // Placement authority is the same codename as enrolling a student, so the control that
+              // offers a later placement is shown exactly when the caller may record one.
+              actions.push(
+                button(
+                  placementFor(student.id) === null ? "Place" : "Change placement",
+                  "quiet",
+                  () => {
+                    openPlacement(student);
+                  },
+                ),
+              );
+            }
             actions.push(
               button("ID card", "quiet", () => {
                 const path = config.studentCardPath ?? "/app/students/card/";
@@ -840,6 +1204,7 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
             return [
               student.admission_number,
               nameCell,
+              placementLabel(student.id),
               student.gender === "" ? "—" : student.gender,
               student.status,
               actions,
@@ -851,9 +1216,18 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
     if (state.photoStudent !== null) {
       children.push(photoPanel(state.photoStudent));
     }
+    if (state.placementStudent !== null) {
+      children.push(placementPanel(state.placementStudent));
+    }
     if (gates.createStudent) {
       const host = make("div");
       children.push(host);
+      const placementSessions = liveOnly(state.sessions).sort((left, right) =>
+        left.starts_on.localeCompare(right.starts_on),
+      );
+      const placementClasses = liveOnly(state.classes).sort(
+        (left, right) => left.order_index - right.order_index || left.name.localeCompare(right.name),
+      );
       openEditor(
         host,
         [
@@ -870,6 +1244,42 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
             kind: "file",
             accept: "image/png,image/jpeg,image/webp",
           },
+          { name: "placement_note", label: "Academic placement", kind: "note" },
+          {
+            name: "placement_hint",
+            label:
+              "Optional at registration - the student can be placed later. The school's own sessions, " +
+              "classes and arms are offered; a later session adds a placement rather than replacing one.",
+            kind: "note",
+          },
+          {
+            name: "session_id",
+            label: "Session",
+            kind: "select",
+            options: optionsFor(
+              placementSessions,
+              (item) => item.id,
+              (item) => item.name,
+              "Not yet - add placement later",
+            ),
+          },
+          {
+            name: "class_id",
+            label: "Class",
+            kind: "select",
+            options: optionsFor(
+              placementClasses,
+              (item) => item.id,
+              (item) => item.name,
+              "Choose a class",
+            ),
+          },
+          {
+            name: "arm_id",
+            label: "Arm / stream (optional)",
+            kind: "select",
+            options: [{ value: "", label: "No arm" }],
+          },
         ],
         "Add student",
         (values) => {
@@ -885,7 +1295,38 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
           if (admitted !== "") {
             body["admission_date"] = admitted;
           }
-          return createStudent(body, fileValue(values, "photo"));
+          const sessionId = stringValue(values, "session_id");
+          const classId = stringValue(values, "class_id");
+          if ((sessionId === "") !== (classId === "")) {
+            setAlert(
+              alertBox,
+              "Choose both a session and a class for placement, or leave both empty to add placement later.",
+              "error",
+            );
+            return Promise.resolve(false);
+          }
+          const placement: PlacementInput | null =
+            sessionId === "" || classId === ""
+              ? null
+              : {
+                  sessionId,
+                  classId,
+                  armId: stringValue(values, "arm_id") === "" ? null : stringValue(values, "arm_id"),
+                  enrolledOn: admitted,
+                };
+          return createStudent(body, fileValue(values, "photo"), placement);
+        },
+        (built) => {
+          const classSelect = built.controls["class_id"];
+          const armSelect = built.controls["arm_id"];
+          if (classSelect instanceof HTMLSelectElement && armSelect instanceof HTMLSelectElement) {
+            linkArmSelect(classSelect, armSelect, armsByClass(liveOnly(state.arms)), "No arm");
+          }
+          const sessionSelect = built.controls["session_id"];
+          const defaultSession = currentSession();
+          if (sessionSelect instanceof HTMLSelectElement && defaultSession !== null) {
+            sessionSelect.value = defaultSession.id;
+          }
         },
       );
     }

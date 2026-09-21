@@ -48,7 +48,7 @@ test("Add student offers an optional photo that reuses the one canonical upload"
     /name:\s*"photo",\s*label:\s*"Student photo \(optional\)",\s*kind:\s*"file",\s*accept:\s*"image\/png,image\/jpeg,image\/webp"/,
   );
   // Registration hands the chosen file to the same create-then-photo path, not a second uploader.
-  assert.match(people, /return createStudent\(body, fileValue\(values, "photo"\)\)/);
+  assert.match(people, /return createStudent\(body, fileValue\(values, "photo"\), placement\)/);
   // The optional control never accepts CSV, so it cannot be used as a disguised bulk import.
   assert.equal(/name:\s*"photo"[\s\S]{0,120}csv/.test(people), false);
 });
@@ -58,8 +58,51 @@ test("a created student survives a failed photo and is never deleted or duplicat
   // own photo control is opened on that same record for a retry.
   assert.match(people, /created = readStudent\(result\.data\)/);
   assert.match(people, /state\.photoStudent = created/);
-  assert.match(people, /was created, but the photo could not be uploaded/);
+  assert.match(people, /misses\.push\("the photo could not be uploaded"\)/);
   // No delete of a student anywhere, and no second create on the retry path.
   assert.equal(/students[^;]{0,120}method:\s*"DELETE"/.test(people), false);
   assert.match(people, /async function uploadStudentPhoto\(student: Student, file: File\)/);
 });
+
+test("Add student offers an Academic placement section that records a canonical enrollment", () => {
+  // The placement block is grouped under its own heading and offers session, class and an optional arm.
+  assert.match(people, /label:\s*"Academic placement",\s*kind:\s*"note"/);
+  assert.match(people, /name:\s*"session_id",\s*label:\s*"Session",\s*kind:\s*"select"/);
+  assert.match(people, /name:\s*"class_id",\s*label:\s*"Class",\s*kind:\s*"select"/);
+  assert.match(people, /name:\s*"arm_id",\s*label:\s*"Arm \/ stream \(optional\)",\s*kind:\s*"select"/);
+  // Placement is written through the canonical enrollment endpoint on the step-up-aware client.
+  assert.match(people, /async function enrollStudent/);
+  assert.match(
+    people,
+    /sensitiveFetch\(ENROLLMENT \+ "\/enrollments",\s*\{[\s\S]{0,160}student_id:\s*student\.id/,
+  );
+});
+
+test("placement is derived from enrollments, never stored on the student", () => {
+  assert.match(people, /function placementFor\(studentId: string\)/);
+  assert.match(people, /enrollment\.session_id === session\.id/);
+  assert.match(people, /"Not yet enrolled"/);
+  // There is no client-side current_class field or write; placement is the enrollment history alone.
+  assert.equal(/current_class/.test(people), false);
+  assert.equal(/students[^;]{0,160}method:\s*"DELETE"/.test(people), false);
+});
+
+test("a failed placement retries the same student rather than creating another", () => {
+  assert.match(people, /state\.placementStudent = created/);
+  assert.match(people, /await enrollStudent\(created, placement\)/);
+  assert.match(people, /misses\.push\("the academic placement could not be recorded"\)/);
+  // One create call in the whole module: a retry places, it never re-registers.
+  const creates = people.match(/sensitiveFetch\(ENROLLMENT \+ "\/students"/g) ?? [];
+  assert.equal(creates.length, 1);
+});
+
+test("placement selectors come from the school's own authorized academic configuration", () => {
+  // Structure is read from the bound school's academics overview, and the arm choices are constrained
+  // to the chosen class, so a browser cannot pair a class with a foreign arm.
+  assert.match(people, /ACADEMICS \+ "\/overview"/);
+  assert.match(people, /linkArmSelect\(classSelect, armSelect/);
+  assert.match(people, /armsByClass\(liveOnly\(state\.arms\)\)/);
+  assert.match(people, /liveOnly\(state\.sessions\)/);
+  assert.match(people, /liveOnly\(state\.classes\)/);
+});
+
