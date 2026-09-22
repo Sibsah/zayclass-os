@@ -14,6 +14,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse  # type: ignore[
 from django.middleware.csrf import get_token  # type: ignore[import-untyped]
 from django.shortcuts import render  # type: ignore[import-untyped]
 
+from domains.enrollment import staff_claim as staff_claim_service
 from domains.organization import bootstrap as bootstrap_service
 from domains.organization.colours import (
     InvalidColourError,
@@ -68,6 +69,18 @@ CLAIM_ACCOUNT_MFA = "/api/v1/owner-bootstrap/account/mfa"
 CLAIM_AUTHENTICATE = "/api/v1/owner-bootstrap/authenticate"
 CLAIM_MFA = "/api/v1/owner-bootstrap/mfa"
 CLAIM_ACCEPT = "/api/v1/owner-bootstrap/accept"
+
+# The staff-invitation claim journey (PD-064). Its own clean path and its own API namespace, separate
+# from the owner bootstrap so the two pre-membership flows and their cookies cannot be confused.
+STAFF_CLAIM_PATH = "/claim/staff"
+STAFF_CLAIM_OPEN = "/api/v1/enrollment/staff/invitations/claim/open"
+STAFF_CLAIM_STATUS = "/api/v1/enrollment/staff/invitations/claim/status"
+STAFF_CLAIM_EMAIL_CHALLENGE = "/api/v1/enrollment/staff/invitations/claim/email-challenge"
+STAFF_CLAIM_ACCOUNT = "/api/v1/enrollment/staff/invitations/claim/account"
+STAFF_CLAIM_ACCOUNT_MFA = "/api/v1/enrollment/staff/invitations/claim/account/mfa"
+STAFF_CLAIM_AUTHENTICATE = "/api/v1/enrollment/staff/invitations/claim/authenticate"
+STAFF_CLAIM_MFA = "/api/v1/enrollment/staff/invitations/claim/mfa"
+STAFF_CLAIM_ACCEPT = "/api/v1/enrollment/staff/invitations/claim/accept"
 
 # One namespace for the browser exchange, matching the API's own bootstrap limiter (ADR-0025 section 12).
 _CLAIM_KEYS = RateLimitKey("tenant")
@@ -335,6 +348,97 @@ def _render_claim(request: HttpRequest) -> HttpResponse:
         }
     )
     response = render(request, "web/tenant_claim.html", context)
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+def _staff_claim_redirect() -> HttpResponse:
+    """A clean-URL redirect for a consumed staff claim link, matching the owner claim's handling."""
+    response = HttpResponse(status=303)
+    response["Location"] = STAFF_CLAIM_PATH
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+def tenant_staff_claim(request: HttpRequest) -> HttpResponse:
+    """The human entry point for a staff invitation (PD-064).
+
+    An invitation link carries a one-time secret in its query string. The server exchanges it here for
+    the purpose-limited claim cookie and then redirects to this route with a clean URL, so the secret is
+    gone before any page, subresource or navigation can leak it. Possession of the invitation establishes
+    the claim and nothing else. With no invitation in the request this renders the journey frame, which
+    the progressive client fills from the claim's status endpoint; if the person has only a code, the
+    frame offers the manual entry the client posts to the claim-open endpoint.
+    """
+    invitation = str(request.GET.get("invitation", "") or "")
+    if invitation:
+        return _open_staff_claim(request, invitation)
+    return _render_staff_claim(request)
+
+
+def _open_staff_claim(request: HttpRequest, invitation: str) -> HttpResponse:
+    response = _staff_claim_redirect()
+    try:
+        opened = staff_claim_service.open_staff_claim(
+            host=request.get_host(),
+            invitation_token=invitation,
+            now=utcnow(),
+            limiter=default_rate_limiter(),
+            keys=_CLAIM_KEYS,
+            source_address=str(request.META.get("REMOTE_ADDR", "")),
+        )
+    except KernelError:
+        # Every refusal (unknown, expired, revoked, superseded, wrong host) is the same generic outcome:
+        # no cookie, and a redirect to the clean URL, which then shows the inactive state.
+        return response
+    staff_claim_service.set_staff_claim_cookie(response, opened.token)
+    return response
+
+
+def tenant_staff_claim_verify_email(request: HttpRequest) -> HttpResponse:
+    """Consume an emailed staff email-control link and redirect to the clean claim URL.
+
+    The challenge is a different secret in a different row from the invitation and is single use, so
+    following the link advances email-control assurance but still establishes no authority.
+    """
+    response = _staff_claim_redirect()
+    claim_token = str(request.GET.get("claim", "") or "")
+    challenge = str(request.GET.get("challenge", "") or "")
+    if not claim_token or not challenge:
+        return response
+    try:
+        rotated = staff_claim_service.verify_staff_email_challenge(
+            host=request.get_host(),
+            claim_token=claim_token,
+            challenge_token=challenge,
+            now=utcnow(),
+        )
+    except KernelError:
+        return response
+    staff_claim_service.set_staff_claim_cookie(response, rotated.token)
+    return response
+
+
+def _render_staff_claim(request: HttpRequest) -> HttpResponse:
+    context = _base_context(request, page="tenant-staff-claim")
+    claim_active = bool(request.COOKIES.get(staff_claim_service.staff_claim_cookie_name(), ""))
+    context["claim_active"] = claim_active
+    context["bootstrap"].update(
+        {
+            "plane": "tenant",
+            "claimActive": claim_active,
+            "claimOpenUrl": STAFF_CLAIM_OPEN,
+            "claimStatusUrl": STAFF_CLAIM_STATUS,
+            "claimEmailChallengeUrl": STAFF_CLAIM_EMAIL_CHALLENGE,
+            "claimAccountUrl": STAFF_CLAIM_ACCOUNT,
+            "claimAccountMfaUrl": STAFF_CLAIM_ACCOUNT_MFA,
+            "claimAuthenticateUrl": STAFF_CLAIM_AUTHENTICATE,
+            "claimMfaUrl": STAFF_CLAIM_MFA,
+            "claimAcceptUrl": STAFF_CLAIM_ACCEPT,
+            "loginPath": "/login",
+        }
+    )
+    response = render(request, "web/tenant_staff_claim.html", context)
     response["Referrer-Policy"] = "no-referrer"
     return response
 

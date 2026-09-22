@@ -545,6 +545,30 @@ a {
   word-break: break-all;
 }
 
+/* The review block on the acceptance step: a labelled definition list of what the person is joining
+   as, so the explicit "accept" is informed rather than blind. ---------------------------------- */
+
+.zc-claim__review {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--zc-space-2) var(--zc-space-3);
+  margin: var(--zc-space-4) 0 0;
+}
+
+.zc-claim__review dt {
+  font-weight: 600;
+  color: var(--zc-colour-text-muted);
+}
+
+.zc-claim__review dd {
+  margin: 0;
+}
+
+.zc-claim__review ul {
+  margin: 0;
+  padding-left: var(--zc-space-4);
+}
+
 /* Application shell ----------------------------------------------------------------------------- */
 
 .zc-shell {

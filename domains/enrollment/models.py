@@ -669,3 +669,79 @@ class StaffInvitationResponsibility(TenantOwnedModel):
         indexes: ClassVar[list[Any]] = [
             models.Index(fields=["school", "invitation"], name="staff_invite_resp_invite_idx"),
         ]
+
+
+# The staff-claim flow's two domain-separated purposes. They are distinct from the owner-bootstrap
+# purposes so a digest minted for one flow can never validate in the other, on top of the fact that the
+# secrets live in different tables (``platform_core/identity/owner_bootstrap.py`` section on keyed
+# digests). Defined here, beside the rows that store them, so the model default and the service agree.
+STAFF_CLAIM_PURPOSE = "complete_staff_invitation"
+STAFF_EMAIL_CHALLENGE_PURPOSE = "email_control_for_staff_invitation"
+
+
+class StaffClaimSession(TenantOwnedModel):
+    """The purpose-limited pre-membership context an invited staff member advances through.
+
+    It follows the ratified owner-invitation pattern (ADR-0023 section 3, ADR-0025, PD-064) without
+    being the owner's bootstrap: it is a distinct entity with a distinct cookie and distinct digests, it
+    has no tenant's ``active_school``, and no permission resolves through it. It is created only from a
+    valid pending :class:`StaffInvitation` and carries the recipient through the separate email-control
+    challenge, existing-account authentication or new-credential establishment, the staff MFA policy,
+    and the explicit acceptance that ``domains.enrollment.staff_claim`` commits atomically.
+
+    ``assurance_state`` records how far the flow has progressed; ``authenticated_user`` records which
+    account proved its credentials; ``mfa_satisfied``/``step_up_at`` record the assurance acceptance
+    requires. The plaintext claim token is never stored: ``session_hash`` is its keyed digest.
+    Consumption is recorded, never deleted (ADR-0017), so a consumed claim is refused rather than
+    removed. A pending or advanced claim confers no authority in any state.
+    """
+
+    invitation = models.ForeignKey(
+        StaffInvitation, on_delete=models.PROTECT, related_name="claim_sessions"
+    )
+    session_hash = models.CharField(max_length=128, unique=True)
+    purpose = models.CharField(max_length=64, default=STAFF_CLAIM_PURPOSE)
+    assurance_state = models.CharField(max_length=32, default="opened")
+    authenticated_user = models.ForeignKey(
+        "identity.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    mfa_satisfied = models.BooleanField(default=False)
+    step_up_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField()
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_reason = models.CharField(max_length=64, blank=True, default="")
+
+    class Meta:
+        db_table = "staff_claim_session"
+        indexes: ClassVar[list[Any]] = [
+            models.Index(fields=["school", "id"], name="staff_claim_school_id_idx"),
+            models.Index(fields=["school", "invitation"], name="staff_claim_invite_idx"),
+        ]
+
+
+class StaffEmailVerification(TenantOwnedModel):
+    """The separate, single-use email-control challenge for a staff claim (ADR-0025 section 4).
+
+    It is a different row with a different keyed digest from the invitation and from the claim: an
+    invitation token can never satisfy it, and a challenge minted for one claim cannot satisfy another.
+    It is bound to the claim, the intended email and the flow. Consumption is recorded, not deleted.
+    """
+
+    claim = models.ForeignKey(
+        StaffClaimSession, on_delete=models.PROTECT, related_name="challenges"
+    )
+    email = models.EmailField()
+    challenge_hash = models.CharField(max_length=128, unique=True)
+    purpose = models.CharField(max_length=64, default=STAFF_EMAIL_CHALLENGE_PURPOSE)
+    created_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "staff_email_verification"
+        indexes: ClassVar[list[Any]] = [
+            models.Index(fields=["school", "claim"], name="staff_email_verif_claim_idx"),
+        ]

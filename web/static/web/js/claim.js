@@ -48,6 +48,11 @@ export function initClaim(config) {
     const secretBox = root.querySelector("[data-claim-secret]");
     const otpauthBox = root.querySelector("[data-claim-otpauth]");
     const schoolName = root.querySelector("[data-claim-school]");
+    const recipientName = root.querySelector("[data-claim-name]");
+    const jobTitle = root.querySelector("[data-claim-job]");
+    const responsibilities = root.querySelector("[data-claim-responsibilities]");
+    const manualForm = root.querySelector("[data-claim-open-form]");
+    const hasManualEntry = manualForm !== null;
     let status = null;
     let active = root.getAttribute("data-claim-active") === "true";
     function clearEnrollmentMaterial() {
@@ -72,9 +77,28 @@ export function initClaim(config) {
             section.hidden = section.getAttribute("data-claim-panel") !== panel;
         }
     }
+    function inactivePanel() {
+        return hasManualEntry ? "manual" : "invalid";
+    }
+    function renderReview(parsed) {
+        if (recipientName !== null && parsed.recipientName !== "") {
+            recipientName.textContent = parsed.recipientName;
+        }
+        if (jobTitle !== null && parsed.jobTitle !== "") {
+            jobTitle.textContent = parsed.jobTitle;
+        }
+        if (responsibilities !== null) {
+            const items = parsed.responsibilities.map((label) => {
+                const item = document.createElement("li");
+                item.textContent = label;
+                return item;
+            });
+            responsibilities.replaceChildren(...items);
+        }
+    }
     function render() {
         if (!active || status === null) {
-            hideAllExcept("invalid");
+            hideAllExcept(inactivePanel());
             return;
         }
         show(claimPanel(status, progress));
@@ -100,6 +124,7 @@ export function initClaim(config) {
         if (schoolName !== null && parsed.schoolName !== "") {
             schoolName.textContent = parsed.schoolName;
         }
+        renderReview(parsed);
         render();
     }
     function guard(button, idle, action) {
@@ -157,6 +182,33 @@ export function initClaim(config) {
             note.hidden = false;
         }
     });
+    // Manual invitation-code entry: the recipient may have a code rather than a link. The code is the
+    // same single-use invitation secret, exchanged here for the claim cookie, so possession still has
+    // to be proven by the separate email challenge before anything is established.
+    if (typeof config.claimOpenUrl === "string" && manualForm !== null) {
+        submit(manualForm, "Continue", async (form) => {
+            const codeInput = form.querySelector("[data-claim-invitation]");
+            const code = codeInput === null ? "" : codeInput.value.trim();
+            if (code === "") {
+                setAlert(alertBox, "Enter the invitation code from your invitation email.", "error");
+                codeInput?.focus();
+                return;
+            }
+            const result = await apiFetch(config.claimOpenUrl ?? "", {
+                method: "POST",
+                body: { invitation_token: code },
+            });
+            if (!result.ok) {
+                setAlert(alertBox, failureMessage(result), "error");
+                return;
+            }
+            if (codeInput !== null) {
+                codeInput.value = "";
+            }
+            active = true;
+            await refreshStatus();
+        });
+    }
     for (const button of Array.from(root.querySelectorAll("[data-claim-choose]"))) {
         button.addEventListener("click", () => {
             progress.branch = button.getAttribute("data-claim-choose") === "existing" ? "existing" : "new";
@@ -263,7 +315,9 @@ export function initClaim(config) {
         }
         await refreshStatus();
     });
-    guard(root.querySelector("[data-claim-accept-submit]"), "Accept and set up the school", async () => {
+    const acceptButton = root.querySelector("[data-claim-accept-submit]");
+    const acceptIdle = acceptButton?.textContent?.trim() ?? "Accept";
+    guard(acceptButton, acceptIdle, async () => {
         const result = await apiFetch(config.claimAcceptUrl ?? "", { method: "POST" });
         if (!result.ok) {
             setAlert(alertBox, failureMessage(result), "error");
@@ -276,6 +330,6 @@ export function initClaim(config) {
         void refreshStatus();
     }
     else {
-        hideAllExcept("invalid");
+        hideAllExcept(inactivePanel());
     }
 }

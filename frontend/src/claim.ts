@@ -63,6 +63,11 @@ export function initClaim(config: BootstrapConfig): void {
   const secretBox = root.querySelector<HTMLElement>("[data-claim-secret]");
   const otpauthBox = root.querySelector<HTMLElement>("[data-claim-otpauth]");
   const schoolName = root.querySelector<HTMLElement>("[data-claim-school]");
+  const recipientName = root.querySelector<HTMLElement>("[data-claim-name]");
+  const jobTitle = root.querySelector<HTMLElement>("[data-claim-job]");
+  const responsibilities = root.querySelector<HTMLElement>("[data-claim-responsibilities]");
+  const manualForm = root.querySelector<HTMLFormElement>("[data-claim-open-form]");
+  const hasManualEntry = manualForm !== null;
 
   let status: ClaimStatus | null = null;
   let active = root.getAttribute("data-claim-active") === "true";
@@ -92,9 +97,30 @@ export function initClaim(config: BootstrapConfig): void {
     }
   }
 
+  function inactivePanel(): string {
+    return hasManualEntry ? "manual" : "invalid";
+  }
+
+  function renderReview(parsed: ClaimStatus): void {
+    if (recipientName !== null && parsed.recipientName !== "") {
+      recipientName.textContent = parsed.recipientName;
+    }
+    if (jobTitle !== null && parsed.jobTitle !== "") {
+      jobTitle.textContent = parsed.jobTitle;
+    }
+    if (responsibilities !== null) {
+      const items = parsed.responsibilities.map((label) => {
+        const item = document.createElement("li");
+        item.textContent = label;
+        return item;
+      });
+      responsibilities.replaceChildren(...items);
+    }
+  }
+
   function render(): void {
     if (!active || status === null) {
-      hideAllExcept("invalid");
+      hideAllExcept(inactivePanel());
       return;
     }
     show(claimPanel(status, progress));
@@ -120,6 +146,7 @@ export function initClaim(config: BootstrapConfig): void {
     if (schoolName !== null && parsed.schoolName !== "") {
       schoolName.textContent = parsed.schoolName;
     }
+    renderReview(parsed);
     render();
   }
 
@@ -192,6 +219,34 @@ export function initClaim(config: BootstrapConfig): void {
       }
     },
   );
+
+  // Manual invitation-code entry: the recipient may have a code rather than a link. The code is the
+  // same single-use invitation secret, exchanged here for the claim cookie, so possession still has
+  // to be proven by the separate email challenge before anything is established.
+  if (typeof config.claimOpenUrl === "string" && manualForm !== null) {
+    submit(manualForm, "Continue", async (form) => {
+      const codeInput = form.querySelector<HTMLInputElement>("[data-claim-invitation]");
+      const code = codeInput === null ? "" : codeInput.value.trim();
+      if (code === "") {
+        setAlert(alertBox, "Enter the invitation code from your invitation email.", "error");
+        codeInput?.focus();
+        return;
+      }
+      const result = await apiFetch(config.claimOpenUrl ?? "", {
+        method: "POST",
+        body: { invitation_token: code },
+      });
+      if (!result.ok) {
+        setAlert(alertBox, failureMessage(result), "error");
+        return;
+      }
+      if (codeInput !== null) {
+        codeInput.value = "";
+      }
+      active = true;
+      await refreshStatus();
+    });
+  }
 
   for (const button of Array.from(root.querySelectorAll<HTMLButtonElement>("[data-claim-choose]"))) {
     button.addEventListener("click", () => {
@@ -320,9 +375,11 @@ export function initClaim(config: BootstrapConfig): void {
     },
   );
 
+  const acceptButton = root.querySelector<HTMLButtonElement>("[data-claim-accept-submit]");
+  const acceptIdle = acceptButton?.textContent?.trim() ?? "Accept";
   guard(
-    root.querySelector<HTMLButtonElement>("[data-claim-accept-submit]"),
-    "Accept and set up the school",
+    acceptButton,
+    acceptIdle,
     async () => {
       const result = await apiFetch(config.claimAcceptUrl ?? "", { method: "POST" });
       if (!result.ok) {
@@ -337,6 +394,6 @@ export function initClaim(config: BootstrapConfig): void {
   if (active) {
     void refreshStatus();
   } else {
-    hideAllExcept("invalid");
+    hideAllExcept(inactivePanel());
   }
 }

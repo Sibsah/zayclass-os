@@ -11,6 +11,9 @@
 
 export interface ClaimStatus {
   schoolName: string;
+  recipientName: string;
+  jobTitle: string;
+  responsibilities: string[];
   emailVerified: boolean;
   authenticated: boolean;
   mfaSatisfied: boolean;
@@ -50,6 +53,11 @@ export function claimStatusFromApi(data: unknown): ClaimStatus | null {
   const record = data as Record<string, unknown>;
   return {
     schoolName: typeof record.school_name === "string" ? record.school_name : "",
+    recipientName: typeof record.recipient_name === "string" ? record.recipient_name : "",
+    jobTitle: typeof record.job_title === "string" ? record.job_title : "",
+    responsibilities: Array.isArray(record.responsibilities)
+      ? record.responsibilities.filter((value): value is string => typeof value === "string")
+      : [],
     emailVerified: record.email_verified === true,
     authenticated: record.authenticated === true,
     mfaSatisfied: record.mfa_satisfied === true,

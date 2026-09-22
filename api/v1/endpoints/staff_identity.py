@@ -23,6 +23,7 @@ from ninja import File, Router, Schema, UploadedFile
 
 from domains.academics import services as academics_services
 from domains.enrollment import delegation as delegation_service
+from domains.enrollment import staff_claim as staff_claim_service
 from domains.enrollment import staff_invitations as invitations_service
 from domains.enrollment import staff_photos as staff_photos_service
 from platform_core.authorization import security_context
@@ -134,11 +135,21 @@ def issue_staff_invitation(request: HttpRequest, payload: StaffInvitationIn) -> 
         role_ids=list(payload.role_ids or []),
         staff_profile_id=payload.staff_profile_id,
     )
+    # The invitation exists at this point. The security email is submitted afterwards and its honest
+    # state (ADR-0020: a submission is never a delivery) is reported to the issuer, so the browser can
+    # say "email submitted" or "created but the email could not be sent" instead of claiming delivery.
+    delivery = staff_claim_service.notify_staff_invitation(
+        host=request.get_host(),
+        recipient_email=issued.invitation.recipient_email,
+        token=issued.token,
+        now=utcnow(),
+    )
     return {
         "invitation_id": str(issued.invitation.id),
         "recipient_email": issued.invitation.recipient_email,
         "token": issued.token,
         "expires_at": issued.invitation.expires_at.isoformat(),
+        "delivery_state": delivery.value,
     }
 
 

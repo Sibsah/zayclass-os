@@ -503,50 +503,9 @@ def accept_staff_invitation(
             )
             created_user = True
 
-        membership, _created = SchoolMembership.objects.get_or_create(
-            user=user,
-            school_id=school_id,
-            person_type=SchoolMembership.PersonType.STAFF,
-            defaults={"status": SchoolMembership.Status.ACTIVE},
+        membership, profile = commit_staff_acceptance(
+            invitation=invitation, user=user, now=now, storage=storage
         )
-        if membership.status != SchoolMembership.Status.ACTIVE:
-            membership.status = SchoolMembership.Status.ACTIVE
-            membership.save(update_fields=["status"])
-
-        profile: StaffProfile
-        if invitation.staff_profile_id is not None:
-            profile = _find(StaffProfile, invitation.staff_profile_id)
-        else:
-            profile, _profile_created = StaffProfile.objects.get_or_create(
-                school_id=school_id,
-                user=user,
-                defaults={
-                    "first_name": invitation.first_name,
-                    "last_name": invitation.last_name,
-                    "job_title": invitation.job_title,
-                    "category": invitation.category,
-                    "employee_number": invitation.employee_number,
-                    "personal_phone": invitation.personal_phone,
-                    "employment_status": "active",
-                },
-            )
-
-        stored = list(
-            StaffInvitationResponsibility.objects.filter(invitation=invitation)
-            .select_related("role")
-            .all()
-        )
-        require_storable_roles([link.role for link in stored])
-        for responsibility in stored:
-            RoleAssignment.objects.get_or_create(membership=membership, role=responsibility.role)
-
-        invitation.status = StaffInvitation.Status.ACCEPTED
-        invitation.accepted_at = now
-        invitation.accepted_by = user
-
-        _transfer_initial_photo(invitation=invitation, profile=profile, now=now, storage=storage)
-
-        invitation.save(update_fields=["status", "accepted_at", "accepted_by"])
     events.emit(
         events_sink,
         events.STAFF_INVITATION_ACCEPTED,
@@ -564,6 +523,65 @@ def accept_staff_invitation(
         staff_profile=profile,
         created_user=created_user,
     )
+
+
+def commit_staff_acceptance(
+    *,
+    invitation: StaffInvitation,
+    user: User,
+    now: datetime,
+    storage: StaffPhotoStorage | None = None,
+) -> tuple[SchoolMembership, StaffProfile]:
+    """Write the membership, employment record and responsibilities, then consume the invitation.
+
+    Shared by the authenticated acceptance path and the claim flow so both establish authority the same
+    way. It must run inside a transaction that already holds the invitation row lock; it never creates
+    the ``User`` (the caller has proved or created the recipient) and never validates a password.
+    """
+    school_id = invitation.school_id
+    membership, _created = SchoolMembership.objects.get_or_create(
+        user=user,
+        school_id=school_id,
+        person_type=SchoolMembership.PersonType.STAFF,
+        defaults={"status": SchoolMembership.Status.ACTIVE},
+    )
+    if membership.status != SchoolMembership.Status.ACTIVE:
+        membership.status = SchoolMembership.Status.ACTIVE
+        membership.save(update_fields=["status"])
+
+    profile: StaffProfile
+    if invitation.staff_profile_id is not None:
+        profile = _find(StaffProfile, invitation.staff_profile_id)
+    else:
+        profile, _profile_created = StaffProfile.objects.get_or_create(
+            school_id=school_id,
+            user=user,
+            defaults={
+                "first_name": invitation.first_name,
+                "last_name": invitation.last_name,
+                "job_title": invitation.job_title,
+                "category": invitation.category,
+                "employee_number": invitation.employee_number,
+                "personal_phone": invitation.personal_phone,
+                "employment_status": "active",
+            },
+        )
+
+    stored = list(
+        StaffInvitationResponsibility.objects.filter(invitation=invitation)
+        .select_related("role")
+        .all()
+    )
+    require_storable_roles([link.role for link in stored])
+    for responsibility in stored:
+        RoleAssignment.objects.get_or_create(membership=membership, role=responsibility.role)
+
+    invitation.status = StaffInvitation.Status.ACCEPTED
+    invitation.accepted_at = now
+    invitation.accepted_by = user
+    _transfer_initial_photo(invitation=invitation, profile=profile, now=now, storage=storage)
+    invitation.save(update_fields=["status", "accepted_at", "accepted_by"])
+    return membership, profile
 
 
 def _transfer_initial_photo(

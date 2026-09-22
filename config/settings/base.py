@@ -293,7 +293,8 @@ SILENCED_SYSTEM_CHECKS: list[str] = []
 # Routes on the tenant plane that may be served without a bound tenant. The tenant middleware treats
 # every other resolved route as tenant-required, so adding a route cannot silently make it optional;
 # opting out is the explicit act of listing its view name here. See platform_core/tenancy/middleware.py
-# and ADR-0003. Metadata, login and the owner-bootstrap journey (ADR-0025) are the only public surface.
+# and ADR-0003. Metadata, login and the pre-membership journeys (owner bootstrap ADR-0025; staff
+# invitation claim PD-064) are the only public surface.
 TENANT_OPTIONAL_ROUTE_NAMES = frozenset(
     {
         "tenant_api_v1:tenant_meta",
@@ -309,6 +310,15 @@ TENANT_OPTIONAL_ROUTE_NAMES = frozenset(
         "tenant_api_v1:owner_bootstrap_accept",
         "tenant_api_v1:verify_staff_invitation",
         "tenant_api_v1:accept_staff_invitation",
+        "tenant_api_v1:staff_claim_open",
+        "tenant_api_v1:staff_claim_status",
+        "tenant_api_v1:staff_claim_email_challenge",
+        "tenant_api_v1:staff_claim_verify_email",
+        "tenant_api_v1:staff_claim_authenticate",
+        "tenant_api_v1:staff_claim_mfa",
+        "tenant_api_v1:staff_claim_account",
+        "tenant_api_v1:staff_claim_account_mfa",
+        "tenant_api_v1:staff_claim_accept",
     }
 )
 
@@ -320,6 +330,9 @@ AUTH_PLATFORM_SESSION_COOKIE = "zayclass_platform_session"
 # The pre-membership owner bootstrap carries its own cookie (ADR-0025 section 5). It is not the tenant
 # session and not the platform session; a bootstrap credential is refused by both planes.
 AUTH_OWNER_BOOTSTRAP_COOKIE = "zayclass_owner_bootstrap"
+# The pre-membership staff claim carries its own cookie (PD-064), separate from the owner bootstrap so a
+# claim credential and a bootstrap credential cannot be presented to the other flow.
+AUTH_STAFF_CLAIM_COOKIE = "zayclass_staff_claim"
 
 # Absolute origin used to build the invitation and email-challenge links. Empty falls back to the
 # request host, which is correct for development; a deployment sets the canonical origin.

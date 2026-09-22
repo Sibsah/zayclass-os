@@ -52,6 +52,7 @@ export interface BootstrapConfig {
   academicsClassesUrl?: string;
   academicsSubjectsUrl?: string;
   claimStatusUrl?: string;
+  claimOpenUrl?: string;
   claimEmailChallengeUrl?: string;
   claimAccountUrl?: string;
   claimAccountMfaUrl?: string;

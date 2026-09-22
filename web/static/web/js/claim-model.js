@@ -14,6 +14,11 @@ export function claimStatusFromApi(data) {
     const record = data;
     return {
         schoolName: typeof record.school_name === "string" ? record.school_name : "",
+        recipientName: typeof record.recipient_name === "string" ? record.recipient_name : "",
+        jobTitle: typeof record.job_title === "string" ? record.job_title : "",
+        responsibilities: Array.isArray(record.responsibilities)
+            ? record.responsibilities.filter((value) => typeof value === "string")
+            : [],
         emailVerified: record.email_verified === true,
         authenticated: record.authenticated === true,
         mfaSatisfied: record.mfa_satisfied === true,

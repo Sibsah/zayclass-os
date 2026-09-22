@@ -1,9 +1,9 @@
 """Narrow security-email port for the owner-bootstrap flow (ADR-0025 section 11).
 
 This is deliberately *not* the Notifications module (`docs/architecture/08-NOTIFICATIONS.md`). It is one
-abstraction with one purpose: deliver the three messages the pre-membership owner bootstrap needs —
-the initial-owner invitation, the email-control challenge, and closely related bootstrap notices. The
-full notification platform, templates, preferences and channels are a later concern.
+abstraction with one purpose: deliver the messages the pre-membership flows need — the initial-owner
+invitation, the staff invitation (PD-064), the email-control challenge, and closely related bootstrap
+notices. The full notification platform, templates, preferences and channels are a later concern.
 
 Delivery state is honest (ADR-0020). A successful ``send()`` is a *submission*, never a delivery:
 ``DjangoSecurityEmailProvider`` returns ``SUBMITTED`` (or ``FAILED``) and never ``DELIVERED``, because
@@ -40,6 +40,7 @@ class SecurityPurpose(StrEnum):
     OWNER_INVITATION = "owner_invitation"
     EMAIL_VERIFICATION = "email_verification"
     BOOTSTRAP_NOTICE = "owner_bootstrap_notice"
+    STAFF_INVITATION = "staff_invitation"
 
 
 @dataclass(frozen=True, slots=True)

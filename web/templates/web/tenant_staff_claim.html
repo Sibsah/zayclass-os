@@ -1,0 +1,179 @@
+{% extends "web/base.html" %}
+{% block title %}Accept your invitation · {{ brand.display_name }}{% endblock %}
+{% block body %}
+<main id="zc-main" class="zc-auth zc-claim" data-claim
+      data-claim-active="{% if claim_active %}true{% else %}false{% endif %}">
+  <div class="zc-auth__panel">
+    <header class="zc-auth__brand">
+      <p class="zc-eyebrow">{{ brand.short_name }}</p>
+      {% if school and school.logoUrl %}
+        <img class="zc-auth__logo" src="{{ school.logoUrl }}" alt="{{ school.name }} logo"
+             width="96" height="96">
+      {% endif %}
+      <h1 class="zc-auth__school" data-claim-school>
+        {% if school %}{{ school.name }}{% else %}Staff invitation{% endif %}
+      </h1>
+      <p class="zc-muted">Review your invitation and set up your staff account.</p>
+    </header>
+
+    <div id="zc-claim-alert" class="zc-alert zc-alert--error" role="alert" hidden></div>
+
+    <section data-claim-panel="checking">
+      <p class="zc-muted" role="status">Checking your invitation…</p>
+    </section>
+
+    <section data-claim-panel="manual" hidden>
+      <h2 class="zc-mfa__title">Enter your invitation code</h2>
+      <p class="zc-muted">
+        Paste the invitation code from your invitation email. If you opened a link that has expired or
+        already been used, ask the school to send a new invitation.
+      </p>
+      <form class="zc-form" data-claim-open-form novalidate>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-claim-invitation">Invitation code</label>
+          <input class="zc-input" id="zc-claim-invitation" data-claim-invitation name="invitation"
+                 type="text" autocomplete="off" required>
+        </div>
+        <button class="zc-button zc-button--primary zc-button--block" type="submit">
+          Continue
+        </button>
+      </form>
+      <p class="zc-auth__alt"><a href="/login">I already have an account — sign in</a></p>
+    </section>
+
+    <section data-claim-panel="invalid" hidden>
+      <h2 class="zc-mfa__title">This invitation is no longer valid</h2>
+      <p class="zc-muted">
+        The invitation may have expired or already been used. Ask whoever invited you for a new one, or
+        sign in if you already have an account.
+      </p>
+      <p class="zc-auth__alt"><a href="/login">Go to sign in</a></p>
+    </section>
+
+    <section data-claim-panel="verify" hidden>
+      <h2 class="zc-mfa__title">Confirm your email</h2>
+      <p class="zc-muted">
+        We will send a one-time link to the invited address. Opening it proves you control that address;
+        knowing the invitation code alone does not.
+      </p>
+      <button class="zc-button zc-button--primary zc-button--block" type="button"
+              data-claim-send-challenge>Send confirmation email</button>
+      <p class="zc-hint" data-claim-challenge-status role="status" hidden></p>
+    </section>
+
+    <section data-claim-panel="choose" hidden>
+      <h2 class="zc-mfa__title">Continue</h2>
+      <p class="zc-muted">Choose how you want to continue.</p>
+      <div class="zc-actions">
+        <button class="zc-button zc-button--primary" type="button" data-claim-choose="new">
+          I am new here
+        </button>
+        <button class="zc-button zc-button--quiet" type="button" data-claim-choose="existing">
+          I already have an account
+        </button>
+      </div>
+    </section>
+
+    <section data-claim-panel="new" hidden>
+      <h2 class="zc-mfa__title">Create your account</h2>
+      <form class="zc-form" data-claim-account-form novalidate>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-claim-password">Choose a password</label>
+          <input class="zc-input" id="zc-claim-password" name="password" type="password"
+                 autocomplete="new-password" required>
+        </div>
+        <button class="zc-button zc-button--primary zc-button--block" type="submit"
+                data-claim-account-submit>Create account</button>
+      </form>
+    </section>
+
+    <section data-claim-panel="enroll" hidden>
+      <h2 class="zc-mfa__title">Set up two-factor authentication</h2>
+      <p class="zc-muted">
+        Add this secret to your authenticator app, then enter the current code. It is shown once.
+      </p>
+      <p class="zc-claim__secret"><code data-claim-secret></code></p>
+      <p class="zc-hint" data-claim-otpauth></p>
+      <form class="zc-form" data-claim-enroll-form novalidate>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-claim-enroll-code">Authentication code</label>
+          <input class="zc-input" id="zc-claim-enroll-code" name="code" type="text"
+                 autocomplete="one-time-code" inputmode="numeric" pattern="[0-9 ]*" required>
+        </div>
+        <button class="zc-button zc-button--primary zc-button--block" type="submit"
+                data-claim-enroll-submit>Activate</button>
+      </form>
+    </section>
+
+    <section data-claim-panel="existing" hidden>
+      <h2 class="zc-mfa__title">Sign in to your account</h2>
+      <form class="zc-form" data-claim-existing-form novalidate>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-claim-email">Email address</label>
+          <input class="zc-input" id="zc-claim-email" name="email" type="email"
+                 autocomplete="username" inputmode="email" required>
+        </div>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-claim-existing-password">Password</label>
+          <input class="zc-input" id="zc-claim-existing-password" name="password" type="password"
+                 autocomplete="current-password" required>
+        </div>
+        <button class="zc-button zc-button--primary zc-button--block" type="submit"
+                data-claim-authenticate-submit>Continue</button>
+      </form>
+    </section>
+
+    <section data-claim-panel="mfa" hidden>
+      <h2 class="zc-mfa__title">Two-factor authentication</h2>
+      <form class="zc-form" data-claim-mfa-form novalidate>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-claim-mfa-code">Authentication code</label>
+          <input class="zc-input" id="zc-claim-mfa-code" name="code" type="text"
+                 autocomplete="one-time-code" inputmode="numeric" pattern="[0-9 ]*" required>
+        </div>
+        <div class="zc-field">
+          <label class="zc-label" for="zc-claim-recovery-code">Recovery code</label>
+          <input class="zc-input" id="zc-claim-recovery-code" name="recovery_code" type="text"
+                 autocomplete="off">
+          <p class="zc-hint">Only if you cannot use your authenticator app.</p>
+        </div>
+        <button class="zc-button zc-button--primary zc-button--block" type="submit"
+                data-claim-mfa-submit>Continue</button>
+      </form>
+    </section>
+
+    <section data-claim-panel="accept" hidden>
+      <h2 class="zc-mfa__title">Review and accept</h2>
+      <dl class="zc-claim__review">
+        <dt>Name</dt>
+        <dd data-claim-name></dd>
+        <dt>Role</dt>
+        <dd data-claim-job></dd>
+        <dt>Responsibilities</dt>
+        <dd>
+          <ul data-claim-responsibilities></ul>
+        </dd>
+      </dl>
+      <p class="zc-muted">
+        Accepting adds you as a staff member of this school with the responsibilities above. The school
+        can change them afterwards.
+      </p>
+      <button class="zc-button zc-button--primary zc-button--block" type="button"
+              data-claim-accept-submit>Accept and join</button>
+    </section>
+
+    <section data-claim-panel="done" hidden>
+      <h2 class="zc-mfa__title">You are in</h2>
+      <p class="zc-muted">Your staff account is ready. Sign in to continue.</p>
+      <a class="zc-button zc-button--primary zc-button--block" href="/login">Go to sign in</a>
+    </section>
+
+    <noscript>
+      <p class="zc-alert zc-alert--info" role="status">
+        This step needs JavaScript to continue. The API is the product boundary and this page is a thin
+        shell; please enable JavaScript or use a supported client.
+      </p>
+    </noscript>
+  </div>
+</main>
+{% endblock %}

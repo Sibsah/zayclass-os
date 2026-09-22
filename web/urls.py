@@ -18,6 +18,12 @@ urlpatterns = [
     path("login", views.tenant_login, name="tenant-login"),
     path("claim/verify-email", views.tenant_claim_verify_email, name="tenant-claim-verify-email"),
     path("claim", views.tenant_claim, name="tenant-claim"),
+    path(
+        "claim/staff/verify-email",
+        views.tenant_staff_claim_verify_email,
+        name="tenant-staff-claim-verify-email",
+    ),
+    path("claim/staff", views.tenant_staff_claim, name="tenant-staff-claim"),
     path("app/", views.tenant_shell, name="tenant-shell"),
     path("app/account/", views.tenant_account, name="tenant-account"),
     path("app/academics/", views.tenant_academics, name="tenant-academics"),

@@ -82,6 +82,25 @@ class RateLimitKey:
         """Cross-tenant source-address key: one origin is one source regardless of the school it names."""
         return f"{self.prefix}:rl:owner-bootstrap-source:{address}"
 
+    def for_staff_claim(self, *, school_id: UUID | None, account: str) -> str:
+        """Opening or advancing a pre-membership staff-claim context (PD-064).
+
+        Its own namespace keeps a burst against the claim from locking out login, activation, password
+        reset or the owner bootstrap, and the key carries no part of the invitation, claim or challenge
+        secret.
+        """
+        tenant = str(school_id) if school_id is not None else "global"
+        return f"{self.prefix}:rl:staff-claim:{tenant}:{account}"
+
+    def for_staff_claim_challenge(self, *, school_id: UUID | None, account: str) -> str:
+        """The staff email-control challenge is a separate surface from opening the claim."""
+        tenant = str(school_id) if school_id is not None else "global"
+        return f"{self.prefix}:rl:staff-claim-challenge:{tenant}:{account}"
+
+    def for_staff_claim_source(self, *, address: str) -> str:
+        """Cross-tenant source-address key: one origin is one source regardless of the school it names."""
+        return f"{self.prefix}:rl:staff-claim-source:{address}"
+
 
 @dataclass(frozen=True, slots=True)
 class LimitStatus:
