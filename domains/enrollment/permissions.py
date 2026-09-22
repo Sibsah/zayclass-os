@@ -32,6 +32,7 @@ def _step_up(
     description: str,
     sensitive: bool = False,
     reason_required: bool = False,
+    delegable: bool = False,
 ) -> PermissionSpec:
     note = "Reason-mandatory. " if reason_required else ""
     return PermissionSpec(
@@ -41,6 +42,7 @@ def _step_up(
         is_sensitive=sensitive,
         requires_step_up=True,
         step_up_max_age=STEP_UP_MAX_AGE,
+        is_delegable=delegable,
         description=note + description,
     )
 
@@ -50,12 +52,14 @@ ENROLLMENT_PERMISSIONS: tuple[PermissionSpec, ...] = (
         "enrollment.view_student_list",
         domain="enrollment",
         scope_kind="class",
+        is_delegable=True,
         description="List the students of a class the principal may see",
     ),
     PermissionSpec(
         "enrollment.view_student_profile",
         domain="enrollment",
         scope_kind="student",
+        is_delegable=True,
         description=(
             "Read one student's profile; a guardian reaches only their own children and a student only "
             "their own record"
@@ -64,11 +68,13 @@ ENROLLMENT_PERMISSIONS: tuple[PermissionSpec, ...] = (
     _step_up(
         "enrollment.create_student",
         scope_kind="none",
+        delegable=True,
         description="Create a student record",
     ),
     _step_up(
         "enrollment.edit_student",
         scope_kind="none",
+        delegable=True,
         description="Change a student record",
     ),
     _step_up(
@@ -109,6 +115,7 @@ ENROLLMENT_PERMISSIONS: tuple[PermissionSpec, ...] = (
         is_sensitive=True,
         requires_step_up=True,
         step_up_max_age=STEP_UP_MAX_AGE,
+        is_delegable=True,
         description=(
             "Read a guardian profile including their contact data (CONFIDENTIAL, ASSUME-BREACH.md "
             "section 10)"
@@ -117,6 +124,7 @@ ENROLLMENT_PERMISSIONS: tuple[PermissionSpec, ...] = (
     _step_up(
         "enrollment.manage_guardian_profile",
         scope_kind="none",
+        delegable=True,
         description="Create or change a guardian profile and contact data",
     ),
     _step_up(
@@ -139,11 +147,13 @@ ENROLLMENT_PERMISSIONS: tuple[PermissionSpec, ...] = (
         "staff.view_directory",
         domain="staff",
         scope_kind="none",
+        is_delegable=True,
         description="Read the school's staff directory of employment records",
     ),
     _step_up(
         "staff.manage_profile",
         scope_kind="none",
+        delegable=True,
         description="Create or change a staff employment record",
     ),
     PermissionSpec(
@@ -157,6 +167,7 @@ ENROLLMENT_PERMISSIONS: tuple[PermissionSpec, ...] = (
         "documents.view_person_document",
         domain="documents",
         scope_kind="none",
+        is_delegable=True,
         description="Read a person document's metadata and a short-lived reference",
     ),
     _step_up(

@@ -21,6 +21,9 @@ class Permission(models.Model):  # type: ignore[misc]
     scope_kind = models.CharField(max_length=32, choices=ScopeKind.choices, default=ScopeKind.NONE)
     is_sensitive = models.BooleanField(default=False)
     requires_step_up = models.BooleanField(default=False)
+    # ADR-0024 section 1 condition 2: whether this codename may be conferred through ordinary role /
+    # responsibility delegation. Default False, so possession alone never implies delegability.
+    is_delegable = models.BooleanField(default=False)
     description = models.CharField(max_length=255, blank=True, default="")
 
     class Meta:

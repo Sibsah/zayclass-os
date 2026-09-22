@@ -37,6 +37,7 @@ ORGANIZATION_PERMISSIONS: tuple[PermissionSpec, ...] = (
         "organization.view_school_profile",
         domain="organization",
         scope_kind="none",
+        is_delegable=True,
         description=(
             "Read the school's institutional identity, official contact data and branding as "
             "configured"

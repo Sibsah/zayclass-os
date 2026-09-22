@@ -44,6 +44,7 @@ ACADEMICS_PERMISSIONS: tuple[PermissionSpec, ...] = (
         "academics.view_structure",
         domain="academics",
         scope_kind="none",
+        is_delegable=True,
         description="Read the school's class, arm, department, subject and progression structure",
     ),
     _step_up(

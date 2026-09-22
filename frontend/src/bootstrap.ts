@@ -63,6 +63,7 @@ export interface BootstrapConfig {
   mfaVerifyUrl?: string;
   mfaRecoveryUrl?: string;
   mfaDisableUrl?: string;
+  passwordChangeUrl?: string;
   loginPath?: string;
   shellPath?: string;
   onboardingPath?: string;

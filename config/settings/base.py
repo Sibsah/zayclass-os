@@ -307,6 +307,8 @@ TENANT_OPTIONAL_ROUTE_NAMES = frozenset(
         "tenant_api_v1:owner_bootstrap_account",
         "tenant_api_v1:owner_bootstrap_account_mfa",
         "tenant_api_v1:owner_bootstrap_accept",
+        "tenant_api_v1:verify_staff_invitation",
+        "tenant_api_v1:accept_staff_invitation",
     }
 )
 

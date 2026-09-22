@@ -32,10 +32,15 @@ import {
   personKindLabel,
   staffLabel,
   studentLabel,
+  supervisionAssignmentLabel,
+  teachingAssignmentLabel,
+  type DelegableRole,
   type GuardianRecord,
   type ImportPreview,
   type PersonDocumentView,
   type PersonKind,
+  type StaffSupervisionAssignment,
+  type StaffTeachingAssignment,
 } from "./people-model.js";
 import type { BootstrapConfig } from "./bootstrap.js";
 
@@ -77,6 +82,14 @@ interface WorkspaceState {
   arms: ClassArm[];
   enrollments: Enrollment[];
   placementStudent: Student | null;
+  delegableRoles: DelegableRole[];
+  issuedInvitation: { email: string; token: string } | null;
+  staffPhotoProfile: StaffProfile | null;
+  staffPhotoUrl: string | null;
+  assignmentsStaff: StaffProfile | null;
+  assignmentsLoading: boolean;
+  teachingAssignments: StaffTeachingAssignment[];
+  supervisionAssignments: StaffSupervisionAssignment[];
 }
 
 function emptyState(): WorkspaceState {
@@ -97,6 +110,14 @@ function emptyState(): WorkspaceState {
     arms: [],
     enrollments: [],
     placementStudent: null,
+    delegableRoles: [],
+    issuedInvitation: null,
+    staffPhotoProfile: null,
+    staffPhotoUrl: null,
+    assignmentsStaff: null,
+    assignmentsLoading: false,
+    teachingAssignments: [],
+    supervisionAssignments: [],
   };
 }
 
@@ -431,7 +452,8 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
       // academic configuration. They are only needed where a student can be placed, and a caller who
       // cannot read the structure simply gets no selectors rather than an error.
       const wantPlacement = wantStudents && gates.createStudent;
-      const [students, guardians, staff, overview, enrollments] = await Promise.all([
+      const wantRoles = gates.manageStaff && gates.assignRoles;
+      const [students, guardians, staff, overview, enrollments, roles] = await Promise.all([
         wantStudents ? apiFetch(ENROLLMENT + "/students") : Promise.resolve(null),
         gates.viewGuardians && wantGuardians
           ? apiFetch(ENROLLMENT + "/guardians")
@@ -441,6 +463,7 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
           : Promise.resolve(null),
         wantPlacement ? apiFetch(ACADEMICS + "/overview") : Promise.resolve(null),
         wantStudents ? apiFetch(ENROLLMENT + "/enrollments") : Promise.resolve(null),
+        wantRoles ? apiFetch(ENROLLMENT + "/staff/responsibilities/roles") : Promise.resolve(null),
       ]);
       if (students !== null && students.status === 401) {
         sessionExpired();
@@ -463,6 +486,8 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
         enrollments !== null && enrollments.ok
           ? readList<Enrollment>(enrollments.data, "enrollments")
           : [];
+      state.delegableRoles =
+        roles !== null && roles.ok ? readList<DelegableRole>(roles.data, "roles") : [];
       clearAlert(alertBox);
       render();
       if (loading !== null) {
@@ -1650,6 +1675,18 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
                 }),
               );
             }
+            actions.push(
+              button("Assignments", "quiet", () => {
+                void loadAssignments(profile);
+              }),
+            );
+            if (gates.manageStaff) {
+              actions.push(
+                button("Photo", "quiet", () => {
+                  openStaffPhoto(profile);
+                }),
+              );
+            }
             const sensitive = state.sensitive[profile.id];
             return [
               staffLabel(profile),
@@ -1673,50 +1710,393 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
       );
     }
     if (gates.manageStaff) {
-      const host = make("div");
       children.push(
         make(
           "p",
           "zc-muted",
-          "Create an employment record for an existing staff account. The account's own permissions " +
-            "are unchanged.",
+          "Invite a staff member by email. The invitation binds their account and employment record " +
+            "to this school when they accept it; holding the invitation grants no access until then. " +
+            "A job title describes their work and confers no authority - responsibilities come from " +
+            "the roles you choose below.",
         ),
       );
-      children.push(host);
-      openEditor(
-        host,
-        [
-          { name: "user_id", label: "User id", kind: "text", required: true },
-          { name: "first_name", label: "First name", kind: "text", required: true },
-          { name: "last_name", label: "Last name", kind: "text", required: true },
-          { name: "job_title", label: "Job title", kind: "text" },
-          { name: "employee_number", label: "Employee number", kind: "text" },
-          {
-            name: "category",
-            label: "Category",
-            kind: "select",
-            options: [
-              { value: "academic", label: "Academic" },
-              { value: "non_academic", label: "Non-academic" },
-            ],
-          },
-        ],
-        "Add staff record",
-        (values) =>
-          mutate(ENROLLMENT + "/staff-directory", {
-            method: "POST",
-            body: {
-              user_id: stringValue(values, "user_id"),
-              first_name: stringValue(values, "first_name"),
-              last_name: stringValue(values, "last_name"),
-              job_title: stringValue(values, "job_title"),
-              employee_number: stringValue(values, "employee_number"),
-              category: stringValue(values, "category"),
-            },
+      if (state.issuedInvitation !== null) {
+        const issued = state.issuedInvitation;
+        const note = make("div", "zc-field");
+        note.append(
+          make(
+            "p",
+            "zc-muted",
+            "Invitation for " +
+              issued.email +
+              " issued. Share this single-use token with them; it is shown once and expires. " +
+              "Nothing is granted until they accept.",
+          ),
+        );
+        const code = make("code", undefined, issued.token);
+        note.append(make("p", "zc-muted", " "), code);
+        note.append(
+          button("Done", "quiet", () => {
+            state.issuedInvitation = null;
+            render();
           }),
-      );
+        );
+        children.push(note);
+      } else {
+        children.push(inviteStaffPanel());
+      }
     }
     return section("Staff", children, "zc-people-staff");
+  }
+
+  /**
+   * Invite a staff member. The person is named by email, never by a raw user id, and the
+   * responsibilities are chosen from the roles the server confirms are inside the caller's ceiling.
+   * The invitation grants nothing until the recipient accepts it and the server binds the account,
+   * membership, employment record and role assignments in one transaction.
+   */
+  function inviteStaffPanel(): HTMLElement {
+    const built = buildForm(
+      [
+        { name: "first_name", label: "First name", kind: "text", required: true },
+        { name: "last_name", label: "Last name", kind: "text", required: true },
+        { name: "recipient_email", label: "Email address", kind: "text", required: true },
+        { name: "personal_phone", label: "Personal phone (optional, confidential)", kind: "text" },
+        { name: "job_title", label: "Job title (descriptive only)", kind: "text" },
+        {
+          name: "category",
+          label: "Category",
+          kind: "select",
+          options: [
+            { value: "academic", label: "Academic" },
+            { value: "non_academic", label: "Non-academic" },
+          ],
+        },
+        { name: "employee_number", label: "Employee number (optional)", kind: "text" },
+        {
+          name: "initial_photo",
+          label: "Initial photo (optional, PNG, JPEG or WebP)",
+          kind: "file",
+          accept: "image/png,image/jpeg,image/webp",
+        },
+        { name: "reason", label: "Reason", kind: "text", required: true },
+      ],
+      "Send invitation",
+    );
+
+    const submitButton = built.form.querySelector<HTMLButtonElement>("button[type=submit]");
+    const roleBoxes: HTMLInputElement[] = [];
+    if (gates.assignRoles) {
+      const rolesField = make("div", "zc-field");
+      rolesField.append(make("span", "zc-label", "Responsibilities"));
+      if (state.delegableRoles.length === 0) {
+        rolesField.append(
+          make("p", "zc-muted", "No roles are within your delegation ceiling, so this invitation carries none."),
+        );
+      } else {
+        for (const role of state.delegableRoles) {
+          const wrapper = make("label", "zc-check");
+          const box = document.createElement("input");
+          box.type = "checkbox";
+          box.value = role.id;
+          roleBoxes.push(box);
+          wrapper.append(box, make("span", undefined, role.name));
+          rolesField.append(wrapper);
+        }
+      }
+      if (submitButton !== null) {
+        built.form.insertBefore(rolesField, submitButton);
+      } else {
+        built.form.append(rolesField);
+      }
+    } else {
+      built.form.append(
+        make("p", "zc-muted", "You cannot delegate responsibilities, so this invitation carries none."),
+      );
+    }
+
+    built.form.append(button("Cancel", "quiet", () => render()));
+    built.form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void submitInvitation(built, roleBoxes);
+    });
+    return section("Invite staff member", [built.form]);
+  }
+
+  async function submitInvitation(built: BuiltForm, roleBoxes: HTMLInputElement[]): Promise<void> {
+    const values = built.read();
+    const email = stringValue(values, "recipient_email");
+    const file = fileValue(values, "initial_photo");
+    if (file !== null) {
+      const complaint = photoComplaint(file);
+      if (complaint !== null) {
+        setAlert(alertBox, complaint, "error");
+        return;
+      }
+    }
+    const body: Record<string, unknown> = {
+      recipient_email: email,
+      first_name: stringValue(values, "first_name"),
+      last_name: stringValue(values, "last_name"),
+      job_title: stringValue(values, "job_title"),
+      category: stringValue(values, "category"),
+      employee_number: stringValue(values, "employee_number"),
+      personal_phone: stringValue(values, "personal_phone"),
+      reason: stringValue(values, "reason"),
+      role_ids: roleBoxes.filter((box) => box.checked).map((box) => box.value),
+    };
+    try {
+      const result = await sensitive.sensitiveFetch(ENROLLMENT + "/staff/invitations", {
+        method: "POST",
+        body,
+      });
+      if (result.status === 401) {
+        sessionExpired();
+        return;
+      }
+      if (!result.ok) {
+        setAlert(
+          alertBox,
+          mutationFailureMessage(result.status, result.data, "The invitation could not be issued."),
+          "error",
+        );
+        return;
+      }
+      const data =
+        result.data !== null && typeof result.data === "object"
+          ? (result.data as Record<string, unknown>)
+          : {};
+      const invitationId = typeof data.invitation_id === "string" ? data.invitation_id : "";
+      const token = typeof data.token === "string" ? data.token : "";
+      let photoError: string | null = null;
+      if (file !== null && invitationId !== "") {
+        const formData = new FormData();
+        formData.append("file", file);
+        const photo = await sensitive.sensitiveFetch(
+          ENROLLMENT + "/staff/invitations/" + encodeURIComponent(invitationId) + "/photo",
+          { method: "POST", formData },
+        );
+        if (!photo.ok && photo.status !== 401) {
+          photoError = mutationFailureMessage(
+            photo.status,
+            photo.data,
+            "The invitation was issued, but the photo was not accepted.",
+          );
+        }
+      }
+      state.issuedInvitation = { email, token };
+      await reload();
+      if (photoError !== null) {
+        setAlert(alertBox, photoError, "error");
+      }
+    } catch {
+      setAlert(alertBox, "The server could not be reached. The invitation was not issued.", "error");
+    }
+  }
+
+  function staffPhotoUrlFor(staffId: string): string {
+    return ENROLLMENT + "/staff/" + encodeURIComponent(staffId) + "/photo?v=" + String(Date.now());
+  }
+
+  async function uploadStaffPhoto(profile: StaffProfile, file: File): Promise<boolean> {
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      const result = await sensitive.sensitiveFetch(
+        ENROLLMENT + "/staff/" + encodeURIComponent(profile.id) + "/photo",
+        { method: "POST", formData },
+      );
+      if (result.ok) {
+        return true;
+      }
+      if (result.status === 401) {
+        sessionExpired();
+        return false;
+      }
+      setAlert(
+        alertBox,
+        mutationFailureMessage(result.status, result.data, "That photo was not accepted."),
+        "error",
+      );
+      return false;
+    } catch {
+      setAlert(alertBox, "The server could not be reached. The photo was not uploaded.", "error");
+      return false;
+    }
+  }
+
+  function openStaffPhoto(profile: StaffProfile): void {
+    state.staffPhotoProfile = profile;
+    state.staffPhotoUrl = staffPhotoUrlFor(profile.id);
+    clearAlert(alertBox);
+    render();
+  }
+
+  /** The canonical staff portrait, written through the one authorized photo service. */
+  function staffPhotoPanel(): HTMLElement | null {
+    const profile = state.staffPhotoProfile;
+    if (profile === null) {
+      return null;
+    }
+    const children: (Node | string)[] = [
+      make(
+        "p",
+        "zc-muted",
+        "A single portrait for this staff member. PNG, JPEG or WebP, up to 5 MB. It is stored " +
+          "private to this school and streamed back only by an authorized read.",
+      ),
+    ];
+
+    const preview = document.createElement("img");
+    preview.className = "zc-photo-preview";
+    preview.width = 160;
+    preview.height = 160;
+    preview.alt = "Current photo of " + staffLabel(profile);
+    preview.addEventListener("error", () => {
+      preview.hidden = true;
+    });
+    if (state.staffPhotoUrl !== null) {
+      preview.src = state.staffPhotoUrl;
+    } else {
+      preview.hidden = true;
+    }
+    children.push(preview);
+
+    const fileField = make("div", "zc-field") as HTMLDivElement;
+    const fileId = "zc-staff-photo-" + profile.id;
+    const fileLabel = make("label", "zc-label", "Upload photo");
+    (fileLabel as HTMLLabelElement).htmlFor = fileId;
+    preview.addEventListener("load", () => {
+      preview.hidden = false;
+      fileLabel.textContent = "Change photo";
+    });
+    const file = document.createElement("input");
+    file.className = "zc-input";
+    file.type = "file";
+    file.id = fileId;
+    file.accept = "image/png,image/jpeg,image/webp";
+    fileField.append(fileLabel, file);
+    children.push(fileField);
+
+    const save = button("Save photo", "primary", () => {
+      const selected = file.files !== null && file.files.length > 0 ? file.files[0] ?? null : null;
+      if (selected === null) {
+        setAlert(alertBox, "Choose an image first.", "error");
+        return;
+      }
+      const complaint = photoComplaint(selected);
+      if (complaint !== null) {
+        setAlert(alertBox, complaint, "error");
+        return;
+      }
+      void (async () => {
+        save.disabled = true;
+        const ok = await uploadStaffPhoto(profile, selected);
+        save.disabled = false;
+        if (ok) {
+          clearAlert(alertBox);
+          state.staffPhotoUrl = staffPhotoUrlFor(profile.id);
+          render();
+        }
+      })();
+    });
+    children.push(save);
+    children.push(
+      button("Close photo panel", "quiet", () => {
+        state.staffPhotoProfile = null;
+        state.staffPhotoUrl = null;
+        render();
+      }),
+    );
+    return section("Staff photo", children, "zc-people-staff-photo");
+  }
+
+  async function loadAssignments(profile: StaffProfile): Promise<void> {
+    state.assignmentsStaff = profile;
+    state.assignmentsLoading = true;
+    state.teachingAssignments = [];
+    state.supervisionAssignments = [];
+    render();
+    try {
+      const result = await apiFetch(
+        ENROLLMENT + "/staff/" + encodeURIComponent(profile.id) + "/assignments",
+      );
+      if (result.status === 401) {
+        sessionExpired();
+        return;
+      }
+      if (!result.ok) {
+        setAlert(
+          alertBox,
+          mutationFailureMessage(result.status, result.data, "Those assignments could not be loaded."),
+          "error",
+        );
+        state.assignmentsStaff = null;
+      } else {
+        const data =
+          result.data !== null && typeof result.data === "object"
+            ? (result.data as Record<string, unknown>)
+            : {};
+        state.teachingAssignments = Array.isArray(data.teaching)
+          ? (data.teaching as StaffTeachingAssignment[])
+          : [];
+        state.supervisionAssignments = Array.isArray(data.supervision)
+          ? (data.supervision as StaffSupervisionAssignment[])
+          : [];
+      }
+    } catch {
+      setAlert(alertBox, "The server could not be reached.", "error");
+      state.assignmentsStaff = null;
+    }
+    state.assignmentsLoading = false;
+    render();
+  }
+
+  /**
+   * A staff member's current subject/class teaching and class supervision. This is a read-only view
+   * of assignments set in the Academics workspace; it never writes one and confers no authority.
+   */
+  function assignmentsPanel(): HTMLElement | null {
+    const profile = state.assignmentsStaff;
+    if (profile === null) {
+      return null;
+    }
+    const children: (Node | string)[] = [];
+    if (state.assignmentsLoading) {
+      children.push(make("p", "zc-muted", "Loading assignments..."));
+    } else {
+      if (state.teachingAssignments.length === 0) {
+        children.push(make("p", "zc-empty", "No subject teaching assignments are recorded."));
+      } else {
+        children.push(make("p", "zc-muted", "Subject teaching"));
+        const list = make("ul", "zc-list");
+        for (const assignment of state.teachingAssignments) {
+          list.append(make("li", undefined, teachingAssignmentLabel(assignment)));
+        }
+        children.push(list);
+      }
+      if (state.supervisionAssignments.length === 0) {
+        children.push(make("p", "zc-empty", "No class supervision is recorded."));
+      } else {
+        children.push(make("p", "zc-muted", "Class supervision"));
+        const list = make("ul", "zc-list");
+        for (const assignment of state.supervisionAssignments) {
+          list.append(make("li", undefined, supervisionAssignmentLabel(assignment)));
+        }
+        children.push(list);
+      }
+    }
+    children.push(
+      button("Close assignments", "quiet", () => {
+        state.assignmentsStaff = null;
+        render();
+      }),
+    );
+    return section(
+      "Teaching assignments - " + staffLabel(profile),
+      children,
+      "zc-people-staff-assignments",
+    );
   }
 
   function render(): void {
@@ -1738,6 +2118,14 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
       if (panel !== null) {
         panels.push(panel);
       }
+    }
+    const assignments = assignmentsPanel();
+    if (assignments !== null) {
+      panels.push(assignments);
+    }
+    const staffPhoto = staffPhotoPanel();
+    if (staffPhoto !== null) {
+      panels.push(staffPhoto);
     }
     if (panels.length === 0) {
       panels.push(section("People", [make("p", "zc-empty", "No People capabilities are available to your account.")]));

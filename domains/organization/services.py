@@ -47,8 +47,15 @@ from domains.organization.policies import (
 from domains.organization.roles import OWNER_ROLE_TEMPLATE_ID
 from domains.organization.tokens import (
     InvitationTokenError,
-    generate_invitation_token,
-    invitation_token_digest,
+)
+from domains.organization.tokens import (
+    digests_match as digests_match,
+)
+from domains.organization.tokens import (
+    generate_invitation_token as generate_invitation_token,
+)
+from domains.organization.tokens import (
+    invitation_token_digest as invitation_token_digest,
 )
 from platform_core.authorization.models import Role, RoleAssignment
 from platform_core.authorization.policies import Principal

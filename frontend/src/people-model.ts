@@ -22,6 +22,8 @@ export const PEOPLE_PERMISSIONS = {
   staffViewDirectory: "staff.view_directory",
   staffManageProfile: "staff.manage_profile",
   staffViewSensitive: "staff.view_sensitive_profile",
+  authorizationAssignRole: "authorization.assign_role",
+  authorizationViewRoles: "authorization.view_roles",
   viewPersonDocument: "documents.view_person_document",
   managePersonDocument: "documents.manage_person_document",
 } as const;
@@ -38,6 +40,8 @@ export interface PeopleGates {
   viewStaff: boolean;
   manageStaff: boolean;
   viewSensitiveStaff: boolean;
+  assignRoles: boolean;
+  viewRoles: boolean;
   viewDocuments: boolean;
   manageDocuments: boolean;
 }
@@ -57,6 +61,8 @@ export function peopleGates(permissions: unknown): PeopleGates {
     viewStaff: can(permissions, p.staffViewDirectory),
     manageStaff: can(permissions, p.staffManageProfile),
     viewSensitiveStaff: can(permissions, p.staffViewSensitive),
+    assignRoles: can(permissions, p.authorizationAssignRole),
+    viewRoles: can(permissions, p.authorizationViewRoles),
     viewDocuments: can(permissions, p.viewPersonDocument),
     manageDocuments: can(permissions, p.managePersonDocument),
   };
@@ -162,4 +168,51 @@ export function studentLabel(student: Student): string {
 export function staffLabel(profile: StaffProfile): string {
   const parts = [profile.first_name, profile.last_name].filter((part) => part.trim() !== "");
   return parts.length === 0 ? "Unnamed staff member" : parts.join(" ");
+}
+
+/**
+ * A role the acting principal may actually delegate, as ``GET /staff/responsibilities/roles`` returns
+ * it. The server has already removed the Owner template and anything outside the caller's ceiling, so
+ * the list is a convenience: the assignment write re-evaluates the delegation ceiling independently.
+ */
+export interface DelegableRole {
+  id: string;
+  name: string;
+}
+
+/** One subject/class teaching assignment, as ``GET /staff/{id}/assignments`` returns it. */
+export interface StaffTeachingAssignment {
+  id: string;
+  subject: string;
+  class: string;
+  arm: string | null;
+  session: string;
+  term: string | null;
+}
+
+/** One class-supervision (form-teacher) assignment. */
+export interface StaffSupervisionAssignment {
+  id: string;
+  class: string;
+  arm: string | null;
+  session: string;
+}
+
+/** A read-only line for one teaching assignment, e.g. "Mathematics - JSS1 A (2026/2027)". */
+export function teachingAssignmentLabel(assignment: StaffTeachingAssignment): string {
+  const target = assignment.arm === null
+    ? assignment.class
+    : assignment.class + " " + assignment.arm;
+  const when = assignment.term === null
+    ? assignment.session
+    : assignment.session + " " + assignment.term;
+  return assignment.subject + " - " + target + " (" + when + ")";
+}
+
+/** A read-only line for one class-supervision assignment. */
+export function supervisionAssignmentLabel(assignment: StaffSupervisionAssignment): string {
+  const target = assignment.arm === null
+    ? assignment.class
+    : assignment.class + " " + assignment.arm;
+  return target + " (" + assignment.session + ")";
 }

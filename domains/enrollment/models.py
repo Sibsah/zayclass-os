@@ -517,3 +517,155 @@ class StudentCard(TenantOwnedModel):
             models.Index(fields=["school", "id"], name="student_card_school_id_idx"),
             models.Index(fields=["school", "student"], name="student_card_student_idx"),
         ]
+
+
+class StaffPhoto(TenantOwnedModel):
+    """A staff member's canonical photograph: one current row, older rows kept as history (PD-068).
+
+    PD-068 fixes one canonical Staff photograph, owned by the Staff person and consumed by reference by
+    every authorized surface (profile, directory, a future Staff ID card). It is not a role- or
+    assignment-scoped image, so there is exactly one photo per ``StaffProfile`` however many
+    responsibilities that person holds. It mirrors the Student portrait: ``SC-2`` CONFIDENTIAL, a
+    server-generated tenant-prefixed object key, no public or stable URL, and supersede-not-delete
+    (ADR-0017) with a partial-unique constraint keeping exactly one current row.
+    """
+
+    class Classification(models.TextChoices):  # type: ignore[misc]
+        CONFIDENTIAL = "SC-2"
+
+    staff_profile = models.ForeignKey(StaffProfile, on_delete=models.PROTECT, related_name="photos")
+    object_key = models.CharField(max_length=512)
+    content_type = models.CharField(max_length=255)
+    size_bytes = models.PositiveBigIntegerField()
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    classification = models.CharField(
+        max_length=16, choices=Classification.choices, default=Classification.CONFIDENTIAL
+    )
+    uploaded_by = models.UUIDField(null=True, blank=True)
+    uploaded_at = models.DateTimeField()
+    superseded_at = models.DateTimeField(null=True, blank=True)
+    superseded_by = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        db_table = "staff_photo"
+        constraints: ClassVar[list[Any]] = [
+            models.UniqueConstraint(
+                fields=["staff_profile"],
+                condition=Q(superseded_at__isnull=True),
+                name="staff_photo_one_current",
+            ),
+        ]
+        indexes: ClassVar[list[Any]] = [
+            models.Index(fields=["school", "id"], name="staff_photo_school_id_idx"),
+            models.Index(fields=["school", "staff_profile"], name="staff_photo_staff_profile_idx"),
+        ]
+
+
+class StaffInvitation(TenantOwnedModel):
+    """A single-use invitation that establishes a staff identity and the staff member's authority.
+
+    PD-064 records the missing workflow this model implements: a proprietor creating a staff member must
+    not be asked for a raw ``User`` id. The Owner supplies the prospective person's details and the
+    responsibilities to confer; the invitation binds the intended recipient email and the school,
+    stores only a keyed digest of its secret, and confers no authority in any state. Acceptance
+    (``accept_staff_invitation``) is what atomically creates or finds the ``User``, the staff
+    ``SchoolMembership``, the ``StaffProfile`` and the ``RoleAssignment`` rows, and only then is the
+    invitation's stored authority usable.
+
+    ``staff_profile`` is set when the invitation targets an existing staff member who is being given
+    responsibilities; it is empty for a new person, whose ``StaffProfile`` is created at acceptance.
+    The flow follows the ratified owner-invitation pattern (ADR-0023 section 3): possession of the
+    single-use token is proven by the keyed digest, the recipient is proven by the authenticated email
+    matching ``recipient_email``, and every stale or mismatched state fails closed. The initial photo,
+    when one was supplied, is stored provisionally here and transferred to the new ``StaffProfile`` at
+    acceptance; it is removed if the invitation settles without acceptance.
+    """
+
+    class Status(models.TextChoices):  # type: ignore[misc]
+        PENDING = "pending"
+        ACCEPTED = "accepted"
+        REVOKED = "revoked"
+        SUPERSEDED = "superseded"
+
+    class Category(models.TextChoices):  # type: ignore[misc]
+        ACADEMIC = "academic"
+        NON_ACADEMIC = "non_academic"
+
+    recipient_email = models.EmailField()
+    token_hash = models.CharField(max_length=64, unique=True)
+    status = models.CharField(max_length=32, choices=Status.choices, default=Status.PENDING)
+    first_name = models.CharField(max_length=128, blank=True, default="")
+    last_name = models.CharField(max_length=128, blank=True, default="")
+    job_title = models.CharField(max_length=128, blank=True, default="")
+    category = models.CharField(max_length=32, choices=Category.choices, default=Category.ACADEMIC)
+    employee_number = models.CharField(max_length=64, blank=True, default="")
+    personal_phone = models.CharField(max_length=32, blank=True, default="")
+    staff_profile = models.ForeignKey(
+        StaffProfile,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="invitations",
+    )
+    initial_photo_key = models.CharField(max_length=512, blank=True, default="")
+    initial_photo_content_type = models.CharField(max_length=255, blank=True, default="")
+    initial_photo_size = models.PositiveBigIntegerField(null=True, blank=True)
+    initial_photo_width = models.PositiveIntegerField(null=True, blank=True)
+    initial_photo_height = models.PositiveIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    issued_by = models.UUIDField()
+    issued_reason = models.TextField(blank=True, default="")
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    accepted_by = models.ForeignKey(
+        "identity.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_reason = models.TextField(blank=True, default="")
+    superseded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "staff_invitation"
+        constraints: ClassVar[list[Any]] = [
+            # At most one pending invitation per intended recipient in a school, so a reissue settles the
+            # previous one rather than leaving two live secrets for one address. Historical
+            # accepted/revoked/superseded rows are outside the condition, so invitation history survives.
+            models.UniqueConstraint(
+                fields=["school", "recipient_email"],
+                condition=Q(status="pending"),
+                name="staff_invitation_one_pending_per_recipient",
+            ),
+        ]
+        indexes: ClassVar[list[Any]] = [
+            models.Index(fields=["school", "id"], name="staff_invitation_school_id_idx"),
+            models.Index(fields=["school", "status"], name="staff_invitation_status_idx"),
+        ]
+
+
+class StaffInvitationResponsibility(TenantOwnedModel):
+    """One role bundle an invitation will confer when it is accepted (ADR-0024 section 1).
+
+    Storing the intended responsibilities on the invitation is what lets the ceiling be evaluated when
+    they are chosen; at acceptance the bundle is re-checked against the grantor-independent invariants
+    (not the Owner template, non-empty, every codename delegable), so a role edited after issuance
+    cannot smuggle non-delegable authority through an old invitation. When the invitation is accepted
+    each row becomes a ``RoleAssignment`` on the new membership. A role name is a presentation label;
+    the row references a ``Role`` and the authority is the codenames that role carries (ADR-0013).
+    """
+
+    invitation = models.ForeignKey(
+        StaffInvitation, on_delete=models.CASCADE, related_name="responsibilities"
+    )
+    role = models.ForeignKey("authorization.Role", on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        db_table = "staff_invitation_responsibility"
+        constraints: ClassVar[list[Any]] = [
+            models.UniqueConstraint(
+                fields=["invitation", "role"], name="staff_invitation_responsibility_uniq"
+            ),
+        ]
+        indexes: ClassVar[list[Any]] = [
+            models.Index(fields=["school", "invitation"], name="staff_invite_resp_invite_idx"),
+        ]

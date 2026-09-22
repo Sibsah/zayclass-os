@@ -14,6 +14,12 @@ class PermissionSpec:
     requires_step_up: bool = False
     step_up_max_age: timedelta | None = None
     description: str = ""
+    # ADR-0024 section 1 condition 2: possession does not imply the authority to delegate. Only a
+    # codename carrying ``is_delegable`` may be conferred through ordinary role/responsibility
+    # delegation, and the default is False so a new codename is not delegable until someone decides it
+    # is. A bundle is delegable only when *every* permission in it is both held by the grantor and
+    # marked delegable here; a role name or template never bypasses that per-permission test.
+    is_delegable: bool = False
 
 
 # The kernel-owned tenant permissions. Domain-declared tenant permissions are composed on top of
@@ -55,6 +61,29 @@ CORE_TENANT_PERMISSIONS: tuple[PermissionSpec, ...] = (
         domain="tenancy",
         scope_kind="none",
         description="Create isolation probes",
+    ),
+    # Identity, roles and access administration (PERMISSION-MATRIX.md section 3). ``view_roles`` is the
+    # ordinary read of role bundles; ``assign_role`` is the delegation authority ADR-0024 governs. Both
+    # are declared here because the authorization kernel owns the codenames, but neither is delegable:
+    # role administration is governance authority, not a routine operational capability, so it is
+    # never conferred through the ordinary responsibility-delegation path (ADR-0024 section 2).
+    PermissionSpec(
+        "authorization.view_roles",
+        domain="authorization",
+        scope_kind="none",
+        description="Read the school's role bundles and the permissions they carry",
+    ),
+    PermissionSpec(
+        "authorization.assign_role",
+        domain="authorization",
+        scope_kind="none",
+        is_sensitive=True,
+        requires_step_up=True,
+        step_up_max_age=timedelta(minutes=5),
+        description=(
+            "Assign a role bundle to a member, subject to the ADR-0024 delegation ceiling. "
+            "Reason-mandatory."
+        ),
     ),
 )
 

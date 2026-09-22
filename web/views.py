@@ -39,6 +39,7 @@ TENANT_MFA_ENROLL = "/api/v1/auth/mfa/enroll"
 TENANT_MFA_VERIFY = "/api/v1/auth/mfa/enroll/verify"
 TENANT_MFA_RECOVERY = "/api/v1/auth/mfa/recovery-codes"
 TENANT_MFA_DISABLE = "/api/v1/auth/mfa/disable"
+TENANT_CREDENTIAL_CHANGE = "/api/v1/auth/password/change"
 TENANT_ACTIVATION = "/api/v1/organization/activation"
 TENANT_PROFILE = "/api/v1/organization/profile"
 TENANT_BRANDING = "/api/v1/organization/branding"
@@ -204,6 +205,7 @@ def _tenant_bootstrap(context: dict[str, Any]) -> dict[str, Any]:
             "mfaVerifyUrl": TENANT_MFA_VERIFY,
             "mfaRecoveryUrl": TENANT_MFA_RECOVERY,
             "mfaDisableUrl": TENANT_MFA_DISABLE,
+            "passwordChangeUrl": TENANT_CREDENTIAL_CHANGE,
             "loginPath": "/login",
             "shellPath": "/app/",
             "onboardingPath": "/onboarding",

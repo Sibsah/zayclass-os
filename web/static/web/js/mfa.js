@@ -191,4 +191,76 @@ export function initSecurityCard(config, context) {
             }, "Two-factor could not be removed.");
         });
     }
+    initPasswordChange(config);
+}
+/**
+ * The caller's own password change. The server re-proves the current password, applies the configured
+ * password policy and revokes the caller's other sessions; this form only carries the three values and
+ * never decides whether the change is allowed.
+ */
+function initPasswordChange(config) {
+    const form = document.querySelector("[data-password-change-form]");
+    if (form === null || typeof config.passwordChangeUrl !== "string") {
+        return;
+    }
+    const url = config.passwordChangeUrl;
+    const alertBox = document.getElementById("zc-password-alert");
+    const current = form.querySelector("#zc-current-password");
+    const next = form.querySelector("#zc-new-password");
+    const confirm = form.querySelector("#zc-confirm-password");
+    const submit = form.querySelector("button[type=submit]");
+    form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        void (async () => {
+            clearAlert(alertBox);
+            const currentValue = current === null ? "" : current.value;
+            const newValue = next === null ? "" : next.value;
+            const confirmValue = confirm === null ? "" : confirm.value;
+            if (newValue !== confirmValue) {
+                setAlert(alertBox, "The new password and its confirmation do not match.", "error");
+                if (confirm !== null) {
+                    confirm.focus();
+                }
+                return;
+            }
+            if (submit !== null) {
+                submit.disabled = true;
+            }
+            try {
+                const result = await apiFetch(url, {
+                    method: "POST",
+                    body: {
+                        current_password: currentValue,
+                        new_password: newValue,
+                        confirm_password: confirmValue,
+                    },
+                });
+                if (result.ok) {
+                    if (current !== null) {
+                        current.value = "";
+                    }
+                    if (next !== null) {
+                        next.value = "";
+                    }
+                    if (confirm !== null) {
+                        confirm.value = "";
+                    }
+                    setAlert(alertBox, "Your password has been changed. Your other sessions were signed out.", "info");
+                    return;
+                }
+                if (redirectIfSignedOut(result, config)) {
+                    return;
+                }
+                setAlert(alertBox, mutationFailureMessage(result.status, result.data, "The password could not be changed."), "error");
+            }
+            catch {
+                setAlert(alertBox, "The server could not be reached. Try again.", "error");
+            }
+            finally {
+                if (submit !== null) {
+                    submit.disabled = false;
+                }
+            }
+        })();
+    });
 }

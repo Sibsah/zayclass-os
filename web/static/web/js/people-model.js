@@ -19,6 +19,8 @@ export const PEOPLE_PERMISSIONS = {
     staffViewDirectory: "staff.view_directory",
     staffManageProfile: "staff.manage_profile",
     staffViewSensitive: "staff.view_sensitive_profile",
+    authorizationAssignRole: "authorization.assign_role",
+    authorizationViewRoles: "authorization.view_roles",
     viewPersonDocument: "documents.view_person_document",
     managePersonDocument: "documents.manage_person_document",
 };
@@ -37,6 +39,8 @@ export function peopleGates(permissions) {
         viewStaff: can(permissions, p.staffViewDirectory),
         manageStaff: can(permissions, p.staffManageProfile),
         viewSensitiveStaff: can(permissions, p.staffViewSensitive),
+        assignRoles: can(permissions, p.authorizationAssignRole),
+        viewRoles: can(permissions, p.authorizationViewRoles),
         viewDocuments: can(permissions, p.viewPersonDocument),
         manageDocuments: can(permissions, p.managePersonDocument),
     };
@@ -93,4 +97,21 @@ export function studentLabel(student) {
 export function staffLabel(profile) {
     const parts = [profile.first_name, profile.last_name].filter((part) => part.trim() !== "");
     return parts.length === 0 ? "Unnamed staff member" : parts.join(" ");
+}
+/** A read-only line for one teaching assignment, e.g. "Mathematics - JSS1 A (2026/2027)". */
+export function teachingAssignmentLabel(assignment) {
+    const target = assignment.arm === null
+        ? assignment.class
+        : assignment.class + " " + assignment.arm;
+    const when = assignment.term === null
+        ? assignment.session
+        : assignment.session + " " + assignment.term;
+    return assignment.subject + " - " + target + " (" + when + ")";
+}
+/** A read-only line for one class-supervision assignment. */
+export function supervisionAssignmentLabel(assignment) {
+    const target = assignment.arm === null
+        ? assignment.class
+        : assignment.class + " " + assignment.arm;
+    return target + " (" + assignment.session + ")";
 }

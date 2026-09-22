@@ -22,8 +22,9 @@ from ninja import Router, Schema
 
 from platform_core.authorization import security_context
 from platform_core.branding import platform_brand
-from platform_core.common.errors import UnauthorizedError
+from platform_core.common.errors import ConflictError, UnauthorizedError
 from platform_core.identity import mfa_services, session_services
+from platform_core.identity import services as identity_services
 from platform_core.identity.authentication import utcnow
 from platform_core.identity.middleware import tenant_cookie_name
 from platform_core.identity.rate_limits import RateLimitKey, default_rate_limiter
@@ -52,6 +53,12 @@ class CodeIn(Schema):
 class StepUpIn(Schema):
     code: str = ""
     recovery_code: str = ""
+
+
+class PasswordChangeIn(Schema):
+    current_password: str
+    new_password: str
+    confirm_password: str
 
 
 def _client_ip(request: HttpRequest) -> str:
@@ -257,4 +264,27 @@ def auth_mfa_disable(request: HttpRequest) -> dict[str, str]:
     user = require_tenant_user(request)
     session = require_session(request)
     mfa_services.disable_mfa(owner=user, is_platform=False, session=session, now=utcnow())
+    return {"status": "ok"}
+
+
+@router.post("/password/change")
+def auth_password_change(request: HttpRequest, payload: PasswordChangeIn) -> dict[str, str]:
+    """Change the signed-in user's own password from Account and Security.
+
+    The current password is re-proved, the new one passes the configured policy and the caller's other
+    sessions are revoked. The caller's own session survives so they are not signed out by their own
+    change; every other session minted from the old credential stops working.
+    """
+    user = require_tenant_user(request)
+    session = require_session(request)
+    if payload.new_password != payload.confirm_password:
+        raise ConflictError("the new password and its confirmation do not match")
+    identity_services.change_own_password(
+        user=user,
+        current_password=payload.current_password,
+        new_password=payload.new_password,
+        now=utcnow(),
+        keep_session_id=session.id,
+        school_id=bound_school_id(request),
+    )
     return {"status": "ok"}

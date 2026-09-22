@@ -437,6 +437,10 @@ permissions/scope, and the check is evaluated for every permission in a role bun
 a role name or template - is recorded as a clarification of ADR-0013 in ADR-0024. Role-management runtime
 functionality does not exist yet; this decision records the required semantics and does not claim
 implementation. Decided 2026-09-15.
+Implementation record (not a decision, added 2026-09-22): the ordinary delegation path only - assigning a
+non-Owner role bundle inside the ADR-0024 ceiling - is now implemented in the staff identity slice
+(`domains/enrollment/delegation.py`); the Owner governance, co-owner creation and ownership-transfer
+workflows above remain unimplemented, and an Administrator still cannot create or assign the Owner role.
 
 PD-058
 The initial accepted School Owner must be able to operate the School-admin academic configuration that
@@ -573,6 +577,11 @@ user id because the repository has no tenant staff-invitation or account-establi
 smallest missing trust workflow is an authorized, tenant-scoped staff invitation that establishes a User
 identity and staff membership without the browser manufacturing a User or authority, and it is required
 before a proprietor-friendly Staff creation experience can be built. Decided 2026-09-20.
+Implementation record (not a decision, added 2026-09-22): the tenant-scoped staff invitation this entry
+requires is now implemented (`domains/enrollment/staff_invitations.py`) - single-use, bound to the
+recipient email and the issuing school, granting no authority until a verified acceptance binds the User,
+SchoolMembership, StaffProfile and role assignments atomically; the Staff workspace names the recipient by
+email and no longer asks for a raw user id.
 
 PD-065
 The Student identity foundation is the canonical, private portrait plus the school-bound Student ID card,
@@ -626,3 +635,7 @@ a recorded requirement for the immediately following Staff slice only: the Staff
 in the current founder repair, because that slice will rework Staff identity, invitation and
 responsibility design together, and the missing tenant staff-invitation workflow recorded in PD-064
 remains the precondition for a proprietor-friendly Staff experience. Decided 2026-09-21.
+Implementation record (not a decision, added 2026-09-22): the canonical Staff photograph is now implemented
+on the StaffProfile (`domains/enrollment/staff_photos.py`) - one current portrait, server-generated
+tenant-prefixed key, decode-and-re-encode with SVG refused, authorized reads only, no public or stable URL,
+and supersede-not-delete; the person may update their own and a manager needs `staff.manage_profile`.

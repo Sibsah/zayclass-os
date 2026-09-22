@@ -4,10 +4,20 @@ from datetime import datetime
 from typing import cast
 from uuid import UUID
 
+from django.contrib.auth import password_validation  # type: ignore[import-untyped]
+from django.core.exceptions import (  # type: ignore[import-untyped]
+    ValidationError as DjangoValidationError,
+)
 from django.db import transaction  # type: ignore[import-untyped]
 
-from platform_core.common.errors import ForbiddenError, UnauthorizedError
-from platform_core.identity.authentication import hash_password
+from platform_core.common.errors import ConflictError, ForbiddenError, UnauthorizedError
+from platform_core.identity import events
+from platform_core.identity.authentication import (
+    hash_password,
+    password_matches,
+    verify_credential,
+)
+from platform_core.identity.events import SecurityEventSink
 from platform_core.identity.models import (
     PlatformPrincipal,
     PlatformSession,
@@ -121,3 +131,43 @@ def rotate_credential(
         invalidate_other_sessions(
             user=user, keep_session_id=keep_session_id, now=now, reason="credential_change"
         )
+
+
+def change_own_password(
+    *,
+    user: User,
+    current_password: str,
+    new_password: str,
+    now: datetime,
+    keep_session_id: UUID | None = None,
+    school_id: UUID | None = None,
+    events_sink: SecurityEventSink | None = None,
+) -> None:
+    """Change an authenticated user's own password after re-proving the current one.
+
+    The current password is verified against the stored digest, so a live session alone cannot rotate
+    the credential (SEC-061). The new password passes the configured policy, is refused if it is the
+    password already on file, and then ``rotate_credential`` writes the hash, stamps the credential and
+    revokes every other session in one transaction. Naming ``keep_session_id`` keeps the caller signed
+    in; the change is reported as a security event.
+    """
+    if not verify_credential(user, current_password):
+        raise UnauthorizedError("the current password is incorrect")
+    if password_matches(new_password, user.password_hash):
+        raise ConflictError("choose a password that is not the current one")
+    candidate = User(email=user.email)
+    try:
+        password_validation.validate_password(new_password, user=candidate)
+    except DjangoValidationError as exc:
+        raise ConflictError("password does not meet the password policy") from exc
+    rotate_credential(
+        user=user, new_password=new_password, now=now, keep_session_id=keep_session_id
+    )
+    events.emit(
+        events_sink,
+        events.CREDENTIAL_CHANGED,
+        occurred_at=now,
+        actor_id=user.id,
+        school_id=school_id,
+        reason="self_service",
+    )

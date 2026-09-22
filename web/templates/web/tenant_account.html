@@ -71,6 +71,33 @@
         </p>
       </section>
 
+      <section class="zc-card" aria-labelledby="zc-password-heading">
+        <h2 id="zc-password-heading" class="zc-card__title">Change password</h2>
+        <p class="zc-muted">
+          Confirm your current password, then choose a new one. Changing it signs out your other
+          sessions; this session stays signed in.
+        </p>
+        <div id="zc-password-alert" class="zc-alert" role="alert" hidden></div>
+        <form class="zc-form" data-password-change-form>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-current-password">Current password</label>
+            <input class="zc-input" id="zc-current-password" type="password"
+                   autocomplete="current-password" required>
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-new-password">New password</label>
+            <input class="zc-input" id="zc-new-password" type="password"
+                   autocomplete="new-password" required>
+          </div>
+          <div class="zc-field">
+            <label class="zc-label" for="zc-confirm-password">Confirm new password</label>
+            <input class="zc-input" id="zc-confirm-password" type="password"
+                   autocomplete="new-password" required>
+          </div>
+          <button class="zc-button zc-button--primary" type="submit">Change password</button>
+        </form>
+      </section>
+
       <section class="zc-card" aria-labelledby="zc-sessions-heading">
         <h2 id="zc-sessions-heading" class="zc-card__title">Active sessions</h2>
         <p class="zc-muted">

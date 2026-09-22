@@ -73,14 +73,14 @@ def test_permission_codenames_cannot_enter_the_platform_namespace(
         _expect_check_refusal(
             cursor,
             "INSERT INTO permission "
-            "(codename, domain, scope_kind, is_sensitive, requires_step_up, description) "
-            "VALUES (%s, 'x', 'none', false, false, '')",
+            "(codename, domain, scope_kind, is_sensitive, requires_step_up, description, is_delegable) "
+            "VALUES (%s, 'x', 'none', false, false, '', false)",
             [f"platform.forged-{uuid4()}"],
         )
         cursor.execute(
             "INSERT INTO permission "
-            "(codename, domain, scope_kind, is_sensitive, requires_step_up, description) "
-            "VALUES (%s, 'x', 'none', false, false, '')",
+            "(codename, domain, scope_kind, is_sensitive, requires_step_up, description, is_delegable) "
+            "VALUES (%s, 'x', 'none', false, false, '', false)",
             [f"tenant.ok-{uuid4()}"],
         )
 
