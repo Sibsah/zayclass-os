@@ -184,7 +184,7 @@ queries or platform/control-plane data.
 | `enrollment.manage_guardian_profile` **[U]** | none | O | | O | | Y | | | | | | | | |
 | `enrollment.import_students` **[M][U][R]** | none | O | | | | Y | | | | | | | | |
 | `enrollment.export_students` **[M][U][R]** | none | O | O | O | | O | | | O | O | | | | |
-| `staff.view_directory` | none | Y | Y | Y | Y | Y | S | | | Y | O | C | | |
+| `staff.view_directory` | none | Y | Y | Y | Y | Y | S | Y | | Y | O | C | | |
 | `staff.manage_profile` **[U]** | department | O | | | | Y | | | | Y | | | | |
 | `staff.view_sensitive_profile` **[M]** | none | | | | | | | | | Y | | | | |
 | `documents.view_person_document` | none | Y | O | Y | Y | Y | S | | O | Y | | C | | |

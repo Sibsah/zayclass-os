@@ -23,7 +23,7 @@ from uuid import UUID, uuid4
 import pytest
 from PIL import Image
 
-from domains.enrollment import delegation, staff_photos
+from domains.enrollment import delegation, services, staff_photos
 from domains.enrollment import staff_invitations as invitations
 from domains.enrollment.models import (
     StaffInvitation,
@@ -539,6 +539,24 @@ def test_require_delegable_roles_refuses_the_owner_template(django_tx: None) -> 
     with tenant_scope(school.id):  # noqa: SIM117 - one scope, one expected refusal
         with pytest.raises(ForbiddenError):
             delegation.require_delegable_roles(owner, role_ids=[OWNER_ROLE_TEMPLATE_ID])
+
+
+def test_the_teacher_template_grants_the_staff_directory(django_tx: None) -> None:
+    """A teacher holding only the seeded Teacher template reaches the staff directory (PD-057)."""
+    school = make_school()
+    user = make_user()
+    membership = member(user, school.id)
+    bind(school.id)
+    try:
+        RoleAssignment.objects.create(membership=membership, role_id=TEACHER_ROLE_ID)
+    finally:
+        bind(None)
+    teacher = tenant_actor(user, school.id, permissions_for(membership), membership=membership)
+    assert STAFF_VIEW_DIRECTORY in teacher.permissions
+    with tenant_scope(school.id):
+        colleague = _profile(school.id, make_user(), first_name="Colleague")
+        page, _total = services.list_staff_directory(teacher, now=NOW)
+    assert colleague.id in [record.id for record in page]
 
 
 # Staff photograph ---------------------------------------------------------------------------------
