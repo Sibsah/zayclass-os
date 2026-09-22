@@ -63,3 +63,38 @@ def test_startup_rejects_sqlite() -> None:
 def test_startup_rejects_local_storage() -> None:
     with pytest.raises(ImproperlyConfigured, match="STORAGE_BACKEND"):
         validate_production_settings()
+
+
+@override_settings(
+    DEBUG=False,
+    **{"SECRET_KEY": _LONG_KEY},
+    ALLOWED_HOSTS=["school.example.test"],
+    STORAGE_BACKEND="s3",
+)
+def test_startup_rejects_console_email_backend() -> None:
+    """A console/locmem backend in production would report SUBMITTED for mail that never left."""
+    with (
+        override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+            DEFAULT_FROM_EMAIL="no-reply@school.example.test",
+        ),
+        pytest.raises(ImproperlyConfigured, match="EMAIL_BACKEND"),
+    ):
+        validate_production_settings()
+
+
+@override_settings(
+    DEBUG=False,
+    **{"SECRET_KEY": _LONG_KEY},
+    ALLOWED_HOSTS=["school.example.test"],
+    STORAGE_BACKEND="s3",
+)
+def test_startup_rejects_missing_email_from_address() -> None:
+    with (
+        override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+            DEFAULT_FROM_EMAIL="",
+        ),
+        pytest.raises(ImproperlyConfigured, match="DEFAULT_FROM_EMAIL"),
+    ):
+        validate_production_settings()

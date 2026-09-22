@@ -93,6 +93,35 @@ function section(title, children, id) {
     }
     return wrapper;
 }
+/**
+ * Turn the server's honest delivery state into a sentence the issuer can act on. A submission is not a
+ * delivery (ADR-0020), so only DELIVERED claims arrival; every lesser state tells the issuer to share
+ * the link themselves.
+ */
+function deliveryMessage(delivery, email) {
+    switch (delivery) {
+        case "delivered":
+            return "The invitation email was delivered to " + email + ".";
+        case "provider_accepted":
+            return ("The email provider accepted the invitation for " + email + "; delivery is not yet confirmed.");
+        case "submitted":
+            return ("The invitation email was submitted to " +
+                email +
+                ", but a submission is not a delivery. Share the link below if it does not arrive.");
+        case "failed":
+            return ("The invitation was created, but the email could not be sent to " +
+                email +
+                ". Share the link below yourself.");
+        default:
+            return "The invitation was created for " + email + ". Share the link below.";
+    }
+}
+/** A click-to-share link the issuer opens in their own WhatsApp; the server sends nothing. */
+function whatsappShareUrl(claimUrl) {
+    const text = "You have been invited to join our school. Open this link to set up your staff account: " +
+        claimUrl;
+    return "https://wa.me/?text=" + encodeURIComponent(text);
+}
 function tableView(headers, rows) {
     const wrapper = make("div", "zc-table-wrap");
     const table = make("table", "zc-table");
@@ -1341,10 +1370,20 @@ export function initPeople(config, permissions) {
                 const note = make("div", "zc-field");
                 note.append(make("p", "zc-muted", "Invitation for " +
                     issued.email +
-                    " issued. Share this single-use token with them; it is shown once and expires. " +
-                    "Nothing is granted until they accept."));
-                const code = make("code", undefined, issued.token);
-                note.append(make("p", "zc-muted", " "), code);
+                    " issued. Nothing is granted until they accept. The link and code are shown once and " +
+                    "expire."));
+                note.append(make("p", "zc-muted", deliveryMessage(issued.delivery, issued.email)));
+                if (issued.claimUrl !== "") {
+                    const share = make("a", "zc-button zc-button--quiet", "Share on WhatsApp");
+                    share.setAttribute("href", whatsappShareUrl(issued.claimUrl));
+                    share.setAttribute("target", "_blank");
+                    share.setAttribute("rel", "noopener");
+                    const row = make("p", "zc-muted");
+                    row.append(share);
+                    note.append(row);
+                }
+                note.append(make("p", "zc-muted", "Invitation link: "), make("code", undefined, issued.claimUrl));
+                note.append(make("p", "zc-muted", "Or the code: "), make("code", undefined, issued.token));
                 note.append(button("Done", "quiet", () => {
                     state.issuedInvitation = null;
                     render();
@@ -1464,6 +1503,8 @@ export function initPeople(config, permissions) {
                 : {};
             const invitationId = typeof data.invitation_id === "string" ? data.invitation_id : "";
             const token = typeof data.token === "string" ? data.token : "";
+            const claimUrl = typeof data.claim_url === "string" ? data.claim_url : "";
+            const delivery = typeof data.delivery_state === "string" ? data.delivery_state : "";
             let photoError = null;
             if (file !== null && invitationId !== "") {
                 const formData = new FormData();
@@ -1473,7 +1514,7 @@ export function initPeople(config, permissions) {
                     photoError = mutationFailureMessage(photo.status, photo.data, "The invitation was issued, but the photo was not accepted.");
                 }
             }
-            state.issuedInvitation = { email, token };
+            state.issuedInvitation = { email, token, claimUrl, delivery };
             await reload();
             if (photoError !== null) {
                 setAlert(alertBox, photoError, "error");

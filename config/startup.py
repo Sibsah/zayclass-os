@@ -22,4 +22,26 @@ def validate_production_settings() -> None:
     backend = str(getattr(settings, "STORAGE_BACKEND", "") or "").strip().lower()
     if not backend or backend == "local":
         raise ImproperlyConfigured("STORAGE_BACKEND must not be local in production")
+    _assert_real_email_provider()
     assert_safe_serialization()
+
+
+_LOCAL_EMAIL_BACKENDS = frozenset(
+    {
+        "django.core.mail.backends.console.emailbackend",
+        "django.core.mail.backends.locmem.emailbackend",
+        "django.core.mail.backends.dummy.emailbackend",
+        "django.core.mail.backends.filebased.emailbackend",
+    }
+)
+
+
+def _assert_real_email_provider() -> None:
+    """Refuse a production posture whose email never leaves the process (ADR-0020)."""
+    email_backend = str(getattr(settings, "EMAIL_BACKEND", "") or "").strip().lower()
+    if not email_backend or email_backend in _LOCAL_EMAIL_BACKENDS:
+        raise ImproperlyConfigured(
+            "EMAIL_BACKEND must be a real provider in production, not console/locmem/dummy/filebased"
+        )
+    if not str(getattr(settings, "DEFAULT_FROM_EMAIL", "") or "").strip():
+        raise ImproperlyConfigured("DEFAULT_FROM_EMAIL is required in production")

@@ -148,6 +148,9 @@ def issue_staff_invitation(request: HttpRequest, payload: StaffInvitationIn) -> 
         "invitation_id": str(issued.invitation.id),
         "recipient_email": issued.invitation.recipient_email,
         "token": issued.token,
+        "claim_url": staff_claim_service.staff_claim_link(
+            host=request.get_host(), token=issued.token
+        ),
         "expires_at": issued.invitation.expires_at.isoformat(),
         "delivery_state": delivery.value,
     }

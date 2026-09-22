@@ -34,6 +34,9 @@ def _production_flags() -> dict[str, object]:
         "POSTGRES_HOST": "db",
         "POSTGRES_SSLMODE": "require",
         "STORAGE_BACKEND": "s3",
+        "EMAIL_BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "EMAIL_HOST": "smtp.example.com",
+        "DEFAULT_FROM_EMAIL": "no-reply@example.com",
     }
     env.pop("DJANGO_DEBUG", None)
     completed = subprocess.run(  # noqa: S603 - fixed argv, absolute interpreter, no shell

@@ -531,6 +531,17 @@ def notify_staff_invitation(
     )
 
 
+def staff_claim_link(*, host: str, token: str) -> str:
+    """The single-use link the invitation message carries.
+
+    Returned to the issuer so they can share it themselves - by WhatsApp, in person, or over any
+    channel they trust - when email is unavailable. The secret travels in the query only; it is never
+    written to a log or an audit payload.
+    """
+    school = _resolved_school(host)
+    return _link(_public_base_url(host, school.slug), "/claim/staff", invitation=token)
+
+
 def request_staff_email_verification(
     *,
     host: str,

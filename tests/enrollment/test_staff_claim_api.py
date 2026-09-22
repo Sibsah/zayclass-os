@@ -196,6 +196,27 @@ def test_invitation_issuance_emails_the_recipient_with_an_honest_state(django_tx
     assert len(mail.outbox) == 1
     assert mail.outbox[0].to == ["emailed@example.com"]
     assert issued["token"] in mail.outbox[0].body
+    assert issued["claim_url"].endswith("invitation=" + issued["token"])
+    assert "/claim/staff" in issued["claim_url"]
+
+
+def test_invitation_issuance_reports_a_failed_email_honestly(
+    django_tx: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A provider failure is an honest FAILED, never a false SUBMITTED, and the invitation still exists."""
+    from platform_core.identity import security_email
+
+    class _FailingProvider:
+        def send(self, message: security_email.SecurityMessage) -> security_email.DeliveryState:
+            return security_email.DeliveryState.FAILED
+
+    monkeypatch.setattr(security_email, "default_security_email_provider", _FailingProvider)
+    client, _ = _ready_owner()
+    issued = _issue(client, "unreachable@example.com", roles=[TEACHER_TEMPLATE_ID])
+
+    assert issued["delivery_state"] == "failed"
+    assert issued["token"] != ""
+    assert issued["claim_url"] != ""
 
 
 def test_new_user_claim_journey_establishes_staff_authority_only_at_acceptance(

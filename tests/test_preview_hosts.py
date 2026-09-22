@@ -48,6 +48,9 @@ _PRODUCTION_ENV = {
     "REDIS_AUTH_MODE": "password",
     "REDIS_PASSWORD": "not-a-placeholder-redis",
     "REDIS_USE_TLS": "true",
+    "EMAIL_BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+    "EMAIL_HOST": "smtp.example.test",
+    "DEFAULT_FROM_EMAIL": "no-reply@school.example.test",
 }
 _STAGING_ENV = {
     "DJANGO_SECRET_KEY": "abcdefghijklmnopqrstuvwxyz012345",

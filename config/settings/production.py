@@ -39,6 +39,26 @@ if _storage not in APPROVED_PRODUCTION_BACKENDS:
     raise ImproperlyConfigured(f"unknown STORAGE_BACKEND: {_storage}")
 STORAGE_BACKEND = _storage
 
+_LOCAL_EMAIL_BACKENDS = {
+    "",
+    "django.core.mail.backends.console.emailbackend",
+    "django.core.mail.backends.locmem.emailbackend",
+    "django.core.mail.backends.dummy.emailbackend",
+    "django.core.mail.backends.filebased.emailbackend",
+}
+_email_backend = (getenv("EMAIL_BACKEND") or "").strip().lower()
+if _email_backend in _LOCAL_EMAIL_BACKENDS:
+    raise ImproperlyConfigured(
+        "EMAIL_BACKEND must be a real provider in production, not console/locmem/dummy/filebased"
+    )
+if as_bool("EMAIL_USE_TLS", True) and as_bool("EMAIL_USE_SSL", False):
+    raise ImproperlyConfigured("EMAIL_USE_TLS and EMAIL_USE_SSL cannot both be enabled")
+try:
+    require("EMAIL_HOST")
+    require("DEFAULT_FROM_EMAIL")
+except ConfigurationError as exc:
+    raise ImproperlyConfigured(str(exc)) from exc
+
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True

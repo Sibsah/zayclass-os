@@ -9,6 +9,7 @@ from config.settings.base import ENVIRONMENT
 from config.settings.env import (
     as_bool,
     as_list,
+    getenv,
     with_monkeycode_preview_hosts,
     with_monkeycode_preview_origins,
 )
@@ -32,7 +33,11 @@ CSRF_TRUSTED_ORIGINS = with_monkeycode_preview_origins(
 SESSION_COOKIE_SECURE = False
 CSRF_COOKIE_SECURE = False
 SECURE_SSL_REDIRECT = False
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# Read messages on stdout by default. Supplying EMAIL_HOST (and optionally EMAIL_BACKEND) switches the
+# dev/preview server to real SMTP, so the invitation journey can be exercised end to end without a
+# code change.
+if getenv("EMAIL_HOST") and not getenv("EMAIL_BACKEND"):
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",

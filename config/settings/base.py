@@ -338,6 +338,22 @@ AUTH_STAFF_CLAIM_COOKIE = "zayclass_staff_claim"
 # request host, which is correct for development; a deployment sets the canonical origin.
 PUBLIC_BASE_URL = getenv("PUBLIC_BASE_URL", "") or ""
 
+# Outbound email. The default is the console backend so a developer reads messages on stdout and no
+# laptop accidentally mails real people. A deployment sets EMAIL_BACKEND to the SMTP backend and
+# supplies credentials; production refuses the console/locmem backend so a security notification can
+# never be reported as submitted when nothing left the machine (ADR-0020, DeliveryState.SUBMITTED).
+EMAIL_BACKEND = getenv("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+EMAIL_HOST = getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(getenv("EMAIL_PORT", "587") or "587")
+EMAIL_HOST_USER = getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = as_bool("EMAIL_USE_TLS", True)
+EMAIL_USE_SSL = as_bool("EMAIL_USE_SSL", False)
+EMAIL_TIMEOUT = int(getenv("EMAIL_TIMEOUT", "10") or "10")
+# The from-address is a deliverable mailbox the operator controls, not a secret. The placeholder is
+# deliberately unroutable so production must set a real one (see production.py).
+DEFAULT_FROM_EMAIL = getenv("DEFAULT_FROM_EMAIL", "no-reply@localhost")
+
 if ENVIRONMENT == "production":
     try:
         ALLOWED_HOSTS = csv_hosts("DJANGO_ALLOWED_HOSTS", required=True)
