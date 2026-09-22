@@ -179,6 +179,13 @@ export function mutationFailureMessage(status: number, data: unknown, fallback: 
   if (status === 429) {
     return "Too many attempts. Please wait a moment and try again.";
   }
+  // A method-not-allowed is a client/server contract failure - the request reached no handler that
+  // accepts it - so it is reported as our fault, never as the operation's domain failure. Collapsing
+  // it into the caller's fallback is what once disguised a routing defect as "the invitation could
+  // not be issued".
+  if (status === 405 || marker("method_not_allowed")) {
+    return "Something went wrong on our side. Please try again.";
+  }
   if (status >= 500) {
     return "Something went wrong on our side. Please try again.";
   }

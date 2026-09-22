@@ -73,5 +73,16 @@ test("mutationFailureMessage separates freshness, capability, validation and con
   const conflict = { error: { code: "conflict", message: "a student with that admission number already exists" } };
   assert.match(mutationFailureMessage(409, conflict, "fallback"), /already exists/);
 
+  // A method-not-allowed is a routing/contract failure, reported as ours rather than as the
+  // operation's domain failure. It must never fall through to the caller's fallback.
+  assert.match(
+    mutationFailureMessage(405, { error: { code: "method_not_allowed" } }, "fallback"),
+    /went wrong on our side/,
+  );
+  assert.equal(
+    mutationFailureMessage(405, null, "fallback").includes("fallback"),
+    false,
+  );
+
   assert.equal(mutationFailureMessage(407, null, "fallback"), "fallback");
 });

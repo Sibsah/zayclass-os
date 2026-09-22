@@ -377,7 +377,7 @@ def create_staff_profile(request: HttpRequest, payload: StaffCreateIn) -> dict[s
     return _staff_payload(profile)
 
 
-@router.patch("/staff/{staff_profile_id}")
+@router.patch("/staff/{uuid:staff_profile_id}")
 def update_staff_profile(
     request: HttpRequest, staff_profile_id: UUID, payload: StaffUpdateIn
 ) -> dict[str, Any]:
