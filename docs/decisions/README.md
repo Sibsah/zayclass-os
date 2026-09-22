@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-Status: **All twenty-six ADRs are Accepted.** ADR-0001 to ADR-0015 were Accepted on 2026-09-03 at
+Status: **All twenty-seven ADRs are Accepted.** ADR-0001 to ADR-0015 were Accepted on 2026-09-03 at
 Architecture Phase sign-off (`../architecture/14-ACCEPTANCE-CRITERIA.md` §7). ADR-0016 to ADR-0022 were
 already Accepted, because they implement recorded product decisions PD-031 to PD-037 and did not depend on
 the phase gate. ADR-0023 is **Accepted** as explicit founder sign-off (2026-09-12) on the initial-owner
@@ -14,6 +14,10 @@ clarifies ADR-0023 and amends neither ADR-0023, ADR-0013 nor ADR-0016.
 ADR-0026 is **Accepted** as explicit founder sign-off (2026-09-18) on the operator-only local bootstrap
 of the first platform principal and its Platform Owner authority; it reaffirms ADR-0013, ADR-0016 and
 ADR-0023 and amends none of them.
+
+ADR-0027 is **Accepted** as explicit founder sign-off (2026-09-22) on the WhatsApp notification channel
+and its vendor-neutral, unconfigured-by-default port; it reaffirms ADR-0020, ADR-0006 and the rule that no
+vendor name enters the kernel, and it amends none of them.
 
 Accepted means binding: an implementation that contradicts one of these is wrong, and the remedy is a new
 superseding ADR rather than a divergent module. What sign-off did *not* do is make anything operational.
@@ -59,6 +63,7 @@ The spec requires this artifact: "Produce ADRs" (DEVELOPMENT RULE, item 3).
 | ADR-0024 | Role-delegation ceiling and owner governance | Accepted (founder sign-off 2026-09-15); amends ADR-0013 |
 | ADR-0025 | Owner-invitation bootstrap context for the pre-membership first owner | Accepted (founder sign-off 2026-09-15); clarifies ADR-0023 |
 | ADR-0026 | Operator-only local bootstrap of the first platform principal | Accepted (founder sign-off 2026-09-18) |
+| ADR-0027 | WhatsApp is a notification channel behind a vendor-neutral port, unconfigured by default | Accepted (founder sign-off 2026-09-22) |
 
 ADR-0016 is Accepted, and the contradiction it once carried against `../database/ERD.md` is closed. The
 ADR required a separate platform principal type; the ERD had implemented a boolean discriminator, which

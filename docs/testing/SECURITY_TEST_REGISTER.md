@@ -141,6 +141,7 @@ environment is a control nobody has ever exercised.
 | SEC-058 | Per-school SMS cost cap and rate limit suppress and surface rather than silently sending | A-28, `../architecture/08-NOTIFICATIONS.md` §10 | SEC | Release |
 | SEC-059 | External channel payloads contain no sensitive body content | `../architecture/08-NOTIFICATIONS.md` §10 | SEC | Release |
 | SEC-060 | Security headers, CSP and HSTS are present in the production configuration | SECURITY STANDARD, `../security/THREAT-MODEL.md` §7 | SEC | Release |
+| SEC-069 | An outbound WhatsApp message is sent only through the vendor-neutral `WhatsAppProvider` port, with no vendor SDK or provider name in `platform_core/` or `domains/`; with no provider configured the default reports `UNCONFIGURED` and never `SUBMITTED`, `PROVIDER_ACCEPTED` or `DELIVERED`; a provider's result is surfaced unchanged and honestly, so a submission is never recorded as a delivery; and the click-to-share path is a client navigation that the server does not record as a delivery | ADR-0027 §1-§4, `../architecture/08-NOTIFICATIONS.md` §4, `../architecture/12-INTEGRATIONS-AND-PROVIDERS.md` §4 | SEC | Release |
 
 ## 8. Architecture register
 
