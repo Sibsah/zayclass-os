@@ -29,7 +29,7 @@ because a request denied at layer 2 tells you nothing about whether layers 5 and
 | PRM-001 | An unauthenticated request to every state-changing endpoint is refused | Layer 1, CRITICAL SECURITY PRINCIPLE | PRM | Merge |
 | PRM-002 | A principal with no relevant role assignment is refused even holding the permission by another route | Layer 3 | PRM | Merge |
 | PRM-003 | A principal lacking the required codename is refused, and the codename checked is the one the registry declares | Layer 4, ADR-0013 | PRM | Merge |
-| PRM-004 | A principal holding the permission outside the object's scope is refused | Layer 5, TESTING | PRM | Merge |
+| PRM-004 | A principal holding the permission outside the object's scope is refused | ADR-0028; Layer 5, TESTING | PRM | Merge |
 | PRM-005 | A principal holding the permission in scope but lacking a relationship to the specific object is refused | Layer 6, TESTING, A-08 | PRM | Merge |
 | PRM-006 | An operation illegal in the current workflow state is refused even with permission and scope | Layer 7 | PRM | Merge |
 | PRM-007 | A cross-tenant or unrelated object returns not-found; a permission failure on a visible object returns forbidden | `../architecture/05-AUTHORIZATION.md` §2 | PRM | Merge |
@@ -52,7 +52,7 @@ uniform not-found makes legitimate permission errors undebuggable.
 | PRM-011 | Shipped role templates match `../security/PERMISSION-MATRIX.md` exactly, cell for cell | ADR-0013, `../security/PERMISSION-MATRIX.md` §15 | PRM | Merge |
 | PRM-012 | Renaming a role changes no access | ADR-0013, `../architecture/05-AUTHORIZATION.md` §4 | PRM | Merge |
 | PRM-013 | A blank cell in the matrix is a server-side denial, asserted per permission per role template | CRITICAL SECURITY PRINCIPLE, `../security/PERMISSION-MATRIX.md` §1 | PRM | Merge |
-| PRM-014 | A role assignment carrying a scope confines every permission in the bundle to that scope | `../architecture/05-AUTHORIZATION.md` §4, §5 | PRM | Merge |
+| PRM-014 | A role assignment carrying a scope confines every permission in the bundle to that scope | ADR-0028; `../architecture/05-AUTHORIZATION.md` §4, §5 | PRM | Merge |
 | PRM-015 | No principal can grant a permission they do not hold, or outside their own scope | ADR-0013, A-16 | PRM | Merge |
 
 `PRM-011` is what makes the permission matrix a control rather than a description. Without it the

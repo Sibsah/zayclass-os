@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-Status: **All twenty-seven ADRs are Accepted.** ADR-0001 to ADR-0015 were Accepted on 2026-09-03 at
+Status: **All twenty-eight ADRs are Accepted.** ADR-0001 to ADR-0015 were Accepted on 2026-09-03 at
 Architecture Phase sign-off (`../architecture/14-ACCEPTANCE-CRITERIA.md` §7). ADR-0016 to ADR-0022 were
 already Accepted, because they implement recorded product decisions PD-031 to PD-037 and did not depend on
 the phase gate. ADR-0023 is **Accepted** as explicit founder sign-off (2026-09-12) on the initial-owner
@@ -18,6 +18,11 @@ ADR-0023 and amends none of them.
 ADR-0027 is **Accepted** as explicit founder sign-off (2026-09-22) on the WhatsApp notification channel
 and its vendor-neutral, unconfigured-by-default port; it reaffirms ADR-0020, ADR-0006 and the rule that no
 vendor name enters the kernel, and it amends none of them.
+
+ADR-0028 is **Accepted** as explicit founder sign-off (2026-09-23) on scope-bound grants: a grant's
+`scope_ref` confines the bundle it carries, and the scope layer is enforced at read, not only at
+delegation; it reaffirms ADR-0013 and ADR-0024 and amends neither, and it makes PRM-004 and PRM-014 the
+register rows it carries.
 
 Accepted means binding: an implementation that contradicts one of these is wrong, and the remedy is a new
 superseding ADR rather than a divergent module. What sign-off did *not* do is make anything operational.
@@ -64,6 +69,7 @@ The spec requires this artifact: "Produce ADRs" (DEVELOPMENT RULE, item 3).
 | ADR-0025 | Owner-invitation bootstrap context for the pre-membership first owner | Accepted (founder sign-off 2026-09-15); clarifies ADR-0023 |
 | ADR-0026 | Operator-only local bootstrap of the first platform principal | Accepted (founder sign-off 2026-09-18) |
 | ADR-0027 | WhatsApp is a notification channel behind a vendor-neutral port, unconfigured by default | Accepted (founder sign-off 2026-09-22) |
+| ADR-0028 | A grant's scope confines its bundle, and the scope layer is enforced at read | Accepted (founder sign-off 2026-09-23); reaffirms ADR-0013 and ADR-0024 |
 
 ADR-0016 is Accepted, and the contradiction it once carried against `../database/ERD.md` is closed. The
 ADR required a separate platform principal type; the ERD had implemented a boolean discriminator, which
