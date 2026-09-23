@@ -37,7 +37,25 @@ _LOCAL_EMAIL_BACKENDS = frozenset(
 
 
 def _assert_real_email_provider() -> None:
-    """Refuse a production posture whose email never leaves the process (ADR-0020)."""
+    """Refuse a production posture whose email never leaves the process (ADR-0020).
+
+    A configured ``RESEND_API_KEY`` is a real provider even when ``EMAIL_BACKEND`` is left at the
+    development console default, because the composition root selects the Resend adapter over the Django
+    backend (``config/ports/email.py``). Requiring the SMTP backend in that case would reject a working
+    deployment for the sake of a setting nothing reads.
+    """
+    resend_key = str(getattr(settings, "RESEND_API_KEY", "") or "").strip()
+    if resend_key:
+        from_address = str(
+            getattr(settings, "RESEND_FROM_EMAIL", "")
+            or getattr(settings, "DEFAULT_FROM_EMAIL", "")
+            or ""
+        ).strip()
+        if not from_address:
+            raise ImproperlyConfigured(
+                "DEFAULT_FROM_EMAIL or RESEND_FROM_EMAIL is required in production"
+            )
+        return
     email_backend = str(getattr(settings, "EMAIL_BACKEND", "") or "").strip().lower()
     if not email_backend or email_backend in _LOCAL_EMAIL_BACKENDS:
         raise ImproperlyConfigured(

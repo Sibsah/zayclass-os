@@ -46,16 +46,25 @@ _LOCAL_EMAIL_BACKENDS = {
     "django.core.mail.backends.dummy.emailbackend",
     "django.core.mail.backends.filebased.emailbackend",
 }
+# Resend is a real provider reached by the composition-root adapter, so a configured key satisfies this
+# check even when EMAIL_BACKEND is left at the development console default.
+_resend_key = (getenv("RESEND_API_KEY") or "").strip()
 _email_backend = (getenv("EMAIL_BACKEND") or "").strip().lower()
-if _email_backend in _LOCAL_EMAIL_BACKENDS:
+if not _resend_key and _email_backend in _LOCAL_EMAIL_BACKENDS:
     raise ImproperlyConfigured(
-        "EMAIL_BACKEND must be a real provider in production, not console/locmem/dummy/filebased"
+        "EMAIL_BACKEND must be a real provider in production, not console/locmem/dummy/filebased; "
+        "set RESEND_API_KEY or an SMTP EMAIL_HOST"
     )
 if as_bool("EMAIL_USE_TLS", True) and as_bool("EMAIL_USE_SSL", False):
     raise ImproperlyConfigured("EMAIL_USE_TLS and EMAIL_USE_SSL cannot both be enabled")
 try:
-    require("EMAIL_HOST")
-    require("DEFAULT_FROM_EMAIL")
+    if not _resend_key:
+        require("EMAIL_HOST")
+    if not (
+        (getenv("RESEND_FROM_EMAIL") or "").strip()
+        or (getenv("DEFAULT_FROM_EMAIL") or "").strip()
+    ):
+        raise ConfigurationError("DEFAULT_FROM_EMAIL or RESEND_FROM_EMAIL is required in production")
 except ConfigurationError as exc:
     raise ImproperlyConfigured(str(exc)) from exc
 

@@ -354,6 +354,15 @@ EMAIL_TIMEOUT = int(getenv("EMAIL_TIMEOUT", "10") or "10")
 # deliberately unroutable so production must set a real one (see production.py).
 DEFAULT_FROM_EMAIL = getenv("DEFAULT_FROM_EMAIL", "no-reply@localhost")
 
+# Security email through Resend. A configured RESEND_API_KEY selects the Resend adapter in the
+# composition root instead of the Django email backend (config/ports/email.py); it is a secret and is
+# never logged. RESEND_FROM_EMAIL must be a sender on a domain verified at Resend, and falls back to
+# DEFAULT_FROM_EMAIL when unset.
+RESEND_API_KEY = getenv("RESEND_API_KEY", "")
+RESEND_FROM_EMAIL = getenv("RESEND_FROM_EMAIL", "")
+RESEND_API_URL = getenv("RESEND_API_URL", "https://api.resend.com/emails")
+RESEND_TIMEOUT = int(getenv("RESEND_TIMEOUT", "10") or "10")
+
 if ENVIRONMENT == "production":
     try:
         ALLOWED_HOSTS = csv_hosts("DJANGO_ALLOWED_HOSTS", required=True)

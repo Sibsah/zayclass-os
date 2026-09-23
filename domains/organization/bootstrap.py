@@ -341,7 +341,9 @@ def _public_base_url(host: str, slug: str) -> str:
     ``PUBLIC_BASE_URL`` is the tenant apex (for example ``https://schools.example``), and host-based
     resolution reads the school from the first label of the host, so the link must present the slug.
     A configured base that already carries the slug is left untouched; with no configuration the
-    request host is assumed to be the school origin, which is correct in a single-host deployment.
+    request host is used, and a host that already resolves to this school (its own custom domain, or
+    the slug subdomain) is kept verbatim rather than having the slug prefixed again, which would
+    produce a host the school does not serve.
     """
     configured = str(getattr(settings, "PUBLIC_BASE_URL", "") or "").rstrip("/")
     hostname = host.split(":")[0].strip().lower()
@@ -353,6 +355,9 @@ def _public_base_url(host: str, slug: str) -> str:
         return urlunsplit((parts.scheme or "https", netloc, "", "", "")).rstrip("/")
     if not hostname:
         return ""
+    resolved = resolve_school_from_host(hostname)
+    if resolved is not None and resolved.slug == slug:
+        return f"https://{hostname}"
     if slug and hostname != slug and not hostname.startswith(f"{slug}."):
         return f"https://{slug}.{hostname}"
     return f"https://{hostname}"

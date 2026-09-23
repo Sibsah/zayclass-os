@@ -77,6 +77,8 @@ def test_startup_rejects_console_email_backend() -> None:
         override_settings(
             EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
             DEFAULT_FROM_EMAIL="no-reply@school.example.test",
+            RESEND_API_KEY="",
+            RESEND_FROM_EMAIL="",
         ),
         pytest.raises(ImproperlyConfigured, match="EMAIL_BACKEND"),
     ):
@@ -94,7 +96,45 @@ def test_startup_rejects_missing_email_from_address() -> None:
         override_settings(
             EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
             DEFAULT_FROM_EMAIL="",
+            RESEND_API_KEY="",
+            RESEND_FROM_EMAIL="",
         ),
         pytest.raises(ImproperlyConfigured, match="DEFAULT_FROM_EMAIL"),
+    ):
+        validate_production_settings()
+
+
+@override_settings(
+    DEBUG=False,
+    **{"SECRET_KEY": _LONG_KEY},
+    ALLOWED_HOSTS=["school.example.test"],
+    STORAGE_BACKEND="s3",
+)
+def test_startup_accepts_a_configured_resend_provider() -> None:
+    """A Resend key is a real provider even when EMAIL_BACKEND is left at the console default."""
+    with override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend",
+        DEFAULT_FROM_EMAIL="",
+        RESEND_API_KEY="".join(("re_", "test", "_key")),
+        RESEND_FROM_EMAIL="no-reply@school.example.test",
+    ):
+        validate_production_settings()
+
+
+@override_settings(
+    DEBUG=False,
+    **{"SECRET_KEY": _LONG_KEY},
+    ALLOWED_HOSTS=["school.example.test"],
+    STORAGE_BACKEND="s3",
+)
+def test_startup_rejects_resend_without_a_from_address() -> None:
+    with (
+        override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend",
+            DEFAULT_FROM_EMAIL="",
+            RESEND_API_KEY="".join(("re_", "test", "_key")),
+            RESEND_FROM_EMAIL="",
+        ),
+        pytest.raises(ImproperlyConfigured, match="RESEND_FROM_EMAIL"),
     ):
         validate_production_settings()

@@ -17,6 +17,7 @@ token live in the message body only, and the caller emits the delivery state, ne
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
@@ -82,13 +83,32 @@ class DjangoSecurityEmailProvider:
         return DeliveryState.SUBMITTED if sent else DeliveryState.FAILED
 
 
+_PROVIDER_FACTORY: Callable[[], SecurityEmailProvider] | None = None
+
+
+def configure_security_email_provider(
+    factory: Callable[[], SecurityEmailProvider] | None,
+) -> None:
+    """Install the deployment's provider factory, or ``None`` to restore the Django fallback.
+
+    The composition root calls this at startup (``config/apps.py``) so no module under
+    ``platform_core`` or ``domains`` imports a vendor adapter or names a provider (ARC-003). A test
+    resets the seam the same way. The factory is resolved per ``send`` so a runtime settings override
+    takes effect without a restart.
+    """
+    global _PROVIDER_FACTORY
+    _PROVIDER_FACTORY = factory
+
+
 def default_security_email_provider() -> SecurityEmailProvider:
     """The single seam a deployment replaces with its production provider.
 
-    Production object/email provider selection is a deployment/pilot concern (ADR-0025 section 11); the
-    Django backend is appropriate for development and the pipeline, and this accessor is what an adapter
-    replaces rather than each caller constructing its own provider.
+    Production object/email provider selection is a deployment/pilot concern (ADR-0025 section 11).
+    The composition root installs a factory (``config.ports.email``) that chooses a real provider when
+    one is configured; without one the Django backend remains the development and pipeline default.
     """
+    if _PROVIDER_FACTORY is not None:
+        return _PROVIDER_FACTORY()
     return DjangoSecurityEmailProvider()
 
 

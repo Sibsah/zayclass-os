@@ -396,6 +396,12 @@ def _public_base_url(host: str, slug: str) -> str:
         return urlunsplit((parts.scheme or "https", netloc, "", "", "")).rstrip("/")
     if not hostname:
         return ""
+    # A host that already resolves to this school (its own custom domain, or the slug subdomain) must
+    # be kept as-is: prefixing the slug again would produce a host the school does not serve and, on a
+    # managed preview host, one the TLS certificate does not cover.
+    resolved = resolve_school_from_host(hostname)
+    if resolved is not None and resolved.slug == slug:
+        return f"https://{hostname}"
     if slug and hostname != slug and not hostname.startswith(f"{slug}."):
         return f"https://{slug}.{hostname}"
     return f"https://{hostname}"

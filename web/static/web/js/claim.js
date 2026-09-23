@@ -175,10 +175,21 @@ export function initClaim(config) {
             setAlert(alertBox, failureMessage(result), "error");
             return;
         }
+        const delivery = stringField(result.data, "delivery_state");
         const note = root.querySelector("[data-claim-challenge-status]");
+        if (delivery === "failed") {
+            if (note !== null) {
+                note.hidden = true;
+            }
+            setAlert(alertBox, "We could not send the confirmation email. Check the invited address and try again.", "error");
+            return;
+        }
+        clearAlert(alertBox);
         if (note !== null) {
             note.textContent =
-                "Check the invited address for a one-time confirmation link, then return to this page.";
+                delivery === "delivered"
+                    ? "A confirmation link was delivered to the invited address. Open it, then return to this page."
+                    : "Check the invited address for a one-time confirmation link, then return to this page.";
             note.hidden = false;
         }
     });
