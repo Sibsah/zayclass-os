@@ -1777,15 +1777,34 @@ export function initPeople(config: BootstrapConfig, permissions: unknown): void 
           share.setAttribute("href", whatsappShareUrl(issued.claimUrl));
           share.setAttribute("target", "_blank");
           share.setAttribute("rel", "noopener");
-          const row = make("p", "zc-muted");
-          row.append(share);
-          note.append(row);
+          const shareRow = make("p", "zc-muted");
+          shareRow.append(share);
+          note.append(shareRow);
+          // The link is the invitation the teacher opens. A plain <code> cannot be clicked, so the
+          // link and the button are real anchors; the code below opens the same page with the token.
+          const open = make("a", "zc-button zc-button--primary", "Open invitation link");
+          open.setAttribute("href", issued.claimUrl);
+          open.setAttribute("target", "_blank");
+          open.setAttribute("rel", "noopener");
+          const openRow = make("p", "zc-muted");
+          openRow.append(open);
+          const link = make("a", "zc-claim__link", issued.claimUrl);
+          link.setAttribute("href", issued.claimUrl);
+          const linkRow = make("p", "zc-claim__link-row");
+          linkRow.append(link);
+          note.append(make("p", "zc-muted", "Invitation link (click to open):"), linkRow);
+          note.append(openRow);
+          const codeLink = make("a");
+          codeLink.setAttribute("href", issued.claimUrl);
+          codeLink.append(make("code", undefined, issued.token));
+          note.append(make("p", "zc-muted", "Or the code: "), codeLink);
+        } else {
+          note.append(
+            make("p", "zc-muted", "Or the code: "),
+            make("code", undefined, issued.token),
+          );
         }
-        note.append(
-          make("p", "zc-muted", "Invitation link: "),
-          make("code", undefined, issued.claimUrl),
-        );
-        note.append(make("p", "zc-muted", "Or the code: "), make("code", undefined, issued.token));
+
         note.append(
           button("Done", "quiet", () => {
             state.issuedInvitation = null;

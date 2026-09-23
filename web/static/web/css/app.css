@@ -569,6 +569,20 @@ a {
   padding-left: var(--zc-space-4);
 }
 
+/* The one-time invitation link and code on the invite result: a real anchor the owner can open or
+   send, wrapping rather than overflowing a narrow panel. --------------------------------------- */
+
+.zc-claim__link-row {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.zc-claim__link {
+  color: var(--zc-colour-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 /* Application shell ----------------------------------------------------------------------------- */
 
 .zc-shell {
