@@ -100,7 +100,9 @@ def configured_security_email_provider() -> SecurityEmailProvider:
     api_key = _setting("RESEND_API_KEY")
     if not api_key:
         return DjangoSecurityEmailProvider()
-    from_email = _setting("RESEND_FROM_EMAIL") or _setting("DEFAULT_FROM_EMAIL", "no-reply@localhost")
+    from_email = _setting("RESEND_FROM_EMAIL") or _setting(
+        "DEFAULT_FROM_EMAIL", "no-reply@localhost"
+    )
     return ResendSecurityEmailProvider(
         api_key=api_key,
         from_email=from_email,

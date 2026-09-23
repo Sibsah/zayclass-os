@@ -101,10 +101,10 @@ def test_installed_factory_is_the_one_deliver_uses() -> None:
 @override_settings(**_RESEND_SETTINGS)
 def test_resend_answers_provider_accepted_on_2xx() -> None:
     captured: dict[str, Any] = {}
-    with mock.patch(
-        "urllib.request.urlopen", _capturing_urlopen(200, captured)
-    ):
-        assert configured_security_email_provider().send(_MESSAGE) is DeliveryState.PROVIDER_ACCEPTED
+    with mock.patch("urllib.request.urlopen", _capturing_urlopen(200, captured)):
+        assert (
+            configured_security_email_provider().send(_MESSAGE) is DeliveryState.PROVIDER_ACCEPTED
+        )
     assert captured["url"] == DEFAULT_API_URL
     assert captured["authorization"] == f"Bearer {_RESEND_SETTINGS['RESEND_API_KEY']}"
     assert captured["timeout"] == 5
@@ -133,9 +133,7 @@ def test_resend_answers_failed_on_transport_error() -> None:
 
 def test_resend_refuses_without_a_key_or_sender() -> None:
     no_key = ResendSecurityEmailProvider(api_key="", from_email="no-reply@school.example.test")
-    no_sender = ResendSecurityEmailProvider(
-        api_key="".join(("re_", "test", "_key")), from_email=""
-    )
+    no_sender = ResendSecurityEmailProvider(api_key="".join(("re_", "test", "_key")), from_email="")
     with mock.patch("urllib.request.urlopen") as urlopen:
         assert no_key.send(_MESSAGE) is DeliveryState.FAILED
         assert no_sender.send(_MESSAGE) is DeliveryState.FAILED

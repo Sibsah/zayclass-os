@@ -138,7 +138,7 @@ list is a resource the parameterized pair will not cover.
 | enrollment | Student, enrollment, guardian, guardian relationship, promotion record, staff, person document |
 | assessment | Assessment, grading scale, assessment scheme, score, score batch |
 | results | Result, result version, publication, amendment, broadsheet |
-| attendance | Attendance record, correction |
+| attendance | attendance state, attendance register, attendance record, attendance correction |
 | finance | Fee structure, invoice, invoice line, payment, expense, budget, approval |
 | communication | Conversation, message, share grant, announcement, notification |
 | staffquery | Query, response, outcome |

@@ -5,7 +5,7 @@
  * authenticated page to another; authenticated data must always come from the network and the server's
  * authorization. There is no background sync, no push and no offline data store in this phase.
  */
-var CACHE = "zc-static-v21";
+var CACHE = "zc-static-v22";
 var STATIC_PREFIX = "{{ static_url }}";
 var PRECACHE = [
   STATIC_PREFIX + "web/css/app.css",
@@ -14,6 +14,8 @@ var PRECACHE = [
   STATIC_PREFIX + "web/js/academics.js",
   STATIC_PREFIX + "web/js/account-menu.js",
   STATIC_PREFIX + "web/js/activation-code.js",
+  STATIC_PREFIX + "web/js/attendance-model.js",
+  STATIC_PREFIX + "web/js/attendance.js",
   STATIC_PREFIX + "web/js/bootstrap.js",
   STATIC_PREFIX + "web/js/claim-model.js",
   STATIC_PREFIX + "web/js/claim.js",

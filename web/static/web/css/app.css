@@ -1848,3 +1848,69 @@ dialog.zc-dialog .zc-dialog__actions {
     display: none !important;
   }
 }
+
+/* Daily student attendance: one card holding a scanner panel and the day's register. The layout is
+   one column on the smallest viewport and two at the wide breakpoint, and the video is fluid so it
+   never forces a width. */
+.zc-attendance__grid {
+  display: grid;
+  gap: var(--zc-space-4);
+  grid-template-columns: 1fr;
+  margin-top: var(--zc-space-3);
+}
+
+.zc-attendance__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--zc-space-2);
+  padding: var(--zc-space-3);
+  border: 1px solid var(--zc-colour-border);
+  border-radius: var(--zc-radius);
+  background: var(--zc-colour-surface);
+}
+
+.zc-attendance__panel-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.zc-attendance__label {
+  font-size: 0.85rem;
+}
+
+.zc-attendance__video {
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #000000;
+  border-radius: var(--zc-radius);
+}
+
+.zc-attendance__result {
+  border-left: 3px solid var(--zc-colour-primary);
+  padding-left: var(--zc-space-2);
+}
+
+.zc-attendance__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--zc-space-1);
+}
+
+.zc-attendance__count {
+  font-size: 0.8rem;
+  border: 1px solid var(--zc-colour-border);
+  border-radius: var(--zc-radius-lg);
+  padding: 0.1rem 0.6rem;
+}
+
+.zc-attendance__state {
+  margin-right: var(--zc-space-1);
+}
+
+@media (min-width: 64rem) {
+  .zc-attendance__grid {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}

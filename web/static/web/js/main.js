@@ -14,6 +14,7 @@
  * @generated. Edit frontend/src/*.ts, not this compiled file under web/static/web/js.
  */
 import { readBootstrap } from "./bootstrap.js";
+import { initAttendance } from "./attendance.js";
 import { initClaim } from "./claim.js";
 import { setCsrfToken } from "./http.js";
 import { initLogin } from "./login.js";
@@ -40,6 +41,10 @@ function main() {
     if (typeof config.studentIdentityUrl === "string" &&
         document.querySelector("[data-student-card-host]") !== null) {
         initStudentCard(config);
+    }
+    if (typeof config.attendanceUrl === "string" &&
+        document.querySelector("[data-attendance-host]") !== null) {
+        initAttendance(config);
     }
     if (typeof config.staticUrl === "string") {
         registerServiceWorker(config.staticUrl);

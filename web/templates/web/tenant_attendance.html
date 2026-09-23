@@ -1,0 +1,77 @@
+{% extends "web/shell_base.html" %}
+{% block shell_title %}Daily attendance{% endblock %}
+{% block page_eyebrow %}Attendance{% endblock %}
+{% block page_title %}Daily attendance{% endblock %}
+{% block content %}
+      <section class="zc-card" data-attendance data-attendance-host aria-labelledby="zc-attendance-heading">
+        <h2 id="zc-attendance-heading" class="zc-card__title">Daily attendance</h2>
+        <p class="zc-muted">
+          Scan a student card or work the register by hand. The recorded time is the school's own; a
+          card's code identifies a card and authorizes nothing on its own. Closing a day records the
+          school's absent state for every student who was never marked and cannot be undone.
+        </p>
+        <div id="zc-attendance-alert" class="zc-alert zc-alert--error" role="alert" hidden></div>
+
+        <div class="zc-attendance__grid">
+          <div class="zc-attendance__panel">
+            <h3 class="zc-attendance__panel-title">Card scanner</h3>
+            <p class="zc-muted" data-scan-note hidden></p>
+            <video class="zc-attendance__video" data-scan-video playsinline muted hidden></video>
+            <div class="zc-card__actions">
+              <button class="zc-button zc-button--primary" type="button" data-scan-start>
+                Start camera
+              </button>
+              <button class="zc-button zc-button--quiet" type="button" data-scan-stop hidden>
+                Stop camera
+              </button>
+            </div>
+            <label class="zc-attendance__label" for="zc-scan-code">Or enter the code on the card</label>
+            <div class="zc-card__actions">
+              <input id="zc-scan-code" class="zc-input" data-scan-code type="text"
+                     autocomplete="off" spellcheck="false" placeholder="Card code" inputmode="text">
+              <button class="zc-button" type="button" data-scan-submit>Mark present</button>
+            </div>
+            <div class="zc-attendance__result" data-scan-result role="status" hidden></div>
+          </div>
+
+          <div class="zc-attendance__panel">
+            <h3 class="zc-attendance__panel-title">The day's register</h3>
+            <div class="zc-card__actions">
+              <label class="zc-attendance__label" for="zc-reg-date">Date</label>
+              <input id="zc-reg-date" class="zc-input" data-reg-date type="date">
+              <button class="zc-button zc-button--quiet" type="button" data-reg-refresh>Load</button>
+              <span class="zc-badge zc-badge--plane" data-reg-status>Open</span>
+            </div>
+            <div class="zc-attendance__summary" data-reg-summary></div>
+            <p class="zc-muted" data-reg-loading>Loading the register…</p>
+            <p class="zc-muted" data-reg-empty hidden>No students are placed in the current session.</p>
+            <div class="zc-table-wrap">
+              <table class="zc-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Admission</th>
+                    <th scope="col">Class</th>
+                    <th scope="col">State</th>
+                    <th scope="col"><span class="zc-visually-hidden">Action</span></th>
+                  </tr>
+                </thead>
+                <tbody data-reg-rows></tbody>
+              </table>
+            </div>
+            <div class="zc-card__actions">
+              <button class="zc-button zc-button--quiet" type="button" data-reg-prev>Previous</button>
+              <span class="zc-muted" data-reg-page-note></span>
+              <button class="zc-button zc-button--quiet" type="button" data-reg-next>Next</button>
+            </div>
+            <div class="zc-card__actions">
+              <input class="zc-input" data-reg-close-reason type="text" autocomplete="off"
+                     placeholder="Reason for closing the day">
+              <button class="zc-button zc-button--danger" type="button" data-reg-close>
+                Close register
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+{% endblock %}

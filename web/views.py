@@ -47,6 +47,7 @@ TENANT_BRANDING = "/api/v1/organization/branding"
 TENANT_ONBOARDING_COMPLETE = "/api/v1/organization/onboarding/complete"
 TENANT_DASHBOARD = "/api/v1/organization/dashboard"
 TENANT_STUDENT_IDENTITY = "/api/v1/enrollment"
+TENANT_ATTENDANCE = "/api/v1/attendance"
 TENANT_ACADEMICS_OVERVIEW = "/api/v1/academics/overview"
 TENANT_ACADEMICS_SESSIONS = "/api/v1/academics/sessions"
 TENANT_ACADEMICS_TERMS = "/api/v1/academics/terms"
@@ -225,6 +226,7 @@ def _tenant_bootstrap(context: dict[str, Any]) -> dict[str, Any]:
             "activationUrl": TENANT_ACTIVATION,
             "studentIdentityUrl": TENANT_STUDENT_IDENTITY,
             "studentCardPath": "/app/students/card/",
+            "attendanceUrl": TENANT_ATTENDANCE,
         }
     )
     return context
@@ -516,6 +518,19 @@ def tenant_student_card(request: HttpRequest) -> HttpResponse:
     context = _base_context(request, page="tenant-student-card")
     _tenant_bootstrap(context)
     return render(request, "web/tenant_student_card.html", context)
+
+
+def tenant_attendance(request: HttpRequest) -> HttpResponse:
+    """The daily student attendance workspace: a card scanner and the day's register.
+
+    The page carries endpoint names and the CSRF proof only. The client resolves the caller's authority
+    from the same session the shell uses, and the attendance API re-checks the mark, edit, close or
+    summary codename against the bound school on every call, so hiding a control here is convenience
+    and never a control.
+    """
+    context = _base_context(request, page="tenant-attendance")
+    _tenant_bootstrap(context)
+    return render(request, "web/tenant_attendance.html", context)
 
 
 def tenant_onboarding(request: HttpRequest) -> HttpResponse:

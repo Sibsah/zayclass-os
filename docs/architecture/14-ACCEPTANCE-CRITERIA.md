@@ -229,7 +229,7 @@ under §5.1.
 | `B-12` | C-02.1 designated role definitions | Safeguarding-lead confirmation | `BLOCKS_FOUNDATION_IMPLEMENTATION` — restricted modules only | **Open.** Does not block V1 modules |
 | `B-13` | C-01.1 retention schedule | Written legal/DPO sign-off | `BLOCKS_PRODUCTION` | **Open.** Audit pruning stays disabled, which is the safe state |
 | `B-14` | Eleven module-scoped product decisions | C-03, C-05, C-06, C-07, C-09, C-10, C-11, C-12, C-14, C-15, and C-08/C-13 for launch | `BLOCKS_FOUNDATION_IMPLEMENTATION` per module; C-08 and C-13 are `BLOCKS_PRODUCTION` | **Open.** Each has an interim position; none blocks the Security Phase |
-| `B-15` | Undefined enum values and one missing table | `ATTEMPT.state`, `IMPORT_BATCH.status`, `IMPORTED_QUESTION_DRAFT.review_state`, `SUPPORT_TICKET.status`, `SAAS_INVOICE.status`, `APPROVAL_STEP` columns, no attendance table (`../product/WORKFLOWS.md` §14) | `BLOCKS_FOUNDATION_IMPLEMENTATION` per module | **Open.** Each blocks only its own module |
+| `B-15` | Undefined enum values and one missing table | `ATTEMPT.state`, `IMPORT_BATCH.status`, `IMPORTED_QUESTION_DRAFT.review_state`, `SUPPORT_TICKET.status`, `SAAS_INVOICE.status`, `APPROVAL_STEP` columns, no attendance table (`../product/WORKFLOWS.md` §14) | `BLOCKS_FOUNDATION_IMPLEMENTATION` per module | **Open** for the enum values; the attendance-table half is resolved by `../database/ERD.md` §3.1. Each remaining enum blocks only its own module |
 
 Five distinctions in that table matter more than the row count.
 

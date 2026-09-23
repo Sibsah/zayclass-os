@@ -77,6 +77,7 @@ urlpatterns = [
         name="tenant-people-staff",
     ),
     path("app/students/card/", views.tenant_student_card, name="tenant-student-card"),
+    path("app/attendance/", views.tenant_attendance, name="tenant-attendance"),
     path("onboarding", views.tenant_onboarding, name="tenant-onboarding"),
     path("platform/login", views.platform_login, name="platform-login"),
     path("platform/", views.platform_shell, name="platform-shell"),

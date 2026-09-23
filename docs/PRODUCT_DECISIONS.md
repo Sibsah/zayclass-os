@@ -639,3 +639,38 @@ Implementation record (not a decision, added 2026-09-22): the canonical Staff ph
 on the StaffProfile (`domains/enrollment/staff_photos.py`) - one current portrait, server-generated
 tenant-prefixed key, decode-and-re-encode with SVG refused, authorized reads only, no public or stable URL,
 and supersede-not-delete; the person may update their own and a manager needs `staff.manage_profile`.
+
+PD-069
+Daily student attendance is a genuine tenant domain, and its authority is canonical permission codenames,
+never a job title or the mere existence of a StaffProfile. The Student-attendance capabilities are
+`attendance.view_student_attendance`, `attendance.mark_student_attendance`,
+`attendance.edit_student_attendance`, `attendance.close_attendance_register` and
+`attendance.view_attendance_summary`; the latter two are added by this decision because the
+`PERMISSION-MATRIX.md` section 7 table did not name them: closing a register converts unmarked students to
+the school's absent state and is a sensitive `[U]` act kept distinct from marking, and the aggregate
+summary is kept separate from reading a named student's record. `attendance.mark_staff_attendance`,
+`attendance.view_staff_attendance` and `attendance.configure_attendance_states` are registered canonical
+metadata only: this slice is *student* daily attendance, and it builds no staff-attendance table, endpoint
+or other evidence. As a shipped default the Secretary template carries the ordinary Student-attendance
+operational codenames `attendance.mark_student_attendance` and `attendance.view_student_attendance` - not
+correction, not closure, not configuration, and no staff-attendance or platform authority - because the
+Secretary is the front-desk scanner the slice describes and `PERMISSION-MATRIX.md` has no Secretary column;
+that table is amended to record the default. Attendance states are school-configurable seeded data
+(Present, Late, Excused, Absent) carrying server semantic flags (`counts_as_present`, `is_absent`), so a
+school relabelling or extending them cannot corrupt authoritative counts or closure behaviour, and UNMARKED
+is the absence of a record, never silently recorded as ABSENT except by the explicit closure workflow.
+Attendance time is server-authoritative and the academic date is the school's local date; a scanned card's
+opaque public id is identification only and never a bearer credential (PD-066). Decided 2026-09-23.
+
+PD-070
+The School owner/proprietor template holds the full tenant attendance permission set. ADR-0024's
+delegation ceiling lets an owner-governance principal confer only permissions the Owner already holds,
+and the shipped Administrator and Teacher templates carry `attendance.mark_student_attendance`,
+`attendance.edit_student_attendance`, `attendance.mark_staff_attendance` and
+`attendance.configure_attendance_states`. With the Owner template withholding those four - as
+`PERMISSION-MATRIX.md` section 7 first drafted, blank or `O` - the Owner could no longer appoint an
+Administrator or a Teacher once the attendance permissions existed, which contradicts the Owner's
+governance role and the ADR-0024 ceiling at the same time. PD-070 corrects the Owner defaults to `Y` for
+those four codenames so the ceiling stays satisfiable; `PERMISSION-MATRIX.md` section 7 is amended
+accordingly. This grants tenant-plane attendance codenames only: it confers no platform authority, does
+not touch the PD-069 Secretary default, and does not build staff attendance. Decided 2026-09-23.

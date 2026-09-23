@@ -62,6 +62,11 @@ INSTALLED_APPS = [
     # that cycle by splitting the teacher-assignment tables into a later academics migration.
     "domains.enrollment.apps.EnrollmentConfig",
     "domains.academics.apps.AcademicsConfig",
+    # Founder-directed daily student attendance and card-scanner slice. It depends on enrollment
+    # (student, enrollment, card) so it is installed after it. Installing it makes the
+    # `domains.attendance` capability present, which is what activates its register rows
+    # (TEN, PRM, INT-023) in the same change that implements them.
+    "domains.attendance.apps.AttendanceConfig",
 ]
 
 MIDDLEWARE = [

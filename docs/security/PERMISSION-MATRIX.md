@@ -242,12 +242,41 @@ class.
 
 | Permission | Scope | OWN | DIR | PRI | VP | ADM | HOD | TCH | BUR | HR | NAS | CON | PAR | STU |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `attendance.mark_student_attendance` | class | | | | | O | S | S | | | | | | |
-| `attendance.edit_student_attendance` **[R]** | class | | | Y | Y | O | S | S | | | | | | |
+| `attendance.mark_student_attendance` | class | Y | | | | O | S | S | | | | | | |
+| `attendance.edit_student_attendance` **[R]** | class | Y | | Y | Y | O | S | S | | | | | | |
 | `attendance.view_student_attendance` | student | Y | Y | Y | Y | Y | S | S | | | | C | S | S |
-| `attendance.mark_staff_attendance` | none | | | O | O | Y | | | | Y | | | | |
+| `attendance.mark_staff_attendance` | none | Y | | O | O | Y | | | | Y | | | | |
 | `attendance.view_staff_attendance` | department | Y | Y | Y | Y | Y | S | | | Y | | C | | |
-| `attendance.configure_attendance_states` **[U]** | none | O | | Y | | Y | | | | | | | | |
+| `attendance.configure_attendance_states` **[U]** | none | Y | | Y | | Y | | | | | | | | |
+| `attendance.close_attendance_register` **[U]** | class | Y | | | | | | | | | | | | |
+| `attendance.view_attendance_summary` | none | Y | | | | | | | | | | | | |
+
+### 7.1 Additions and defaults recorded by PD-069
+
+This table names six `attendance.*` codenames. PD-069 adds two the table did not carry -
+`attendance.close_attendance_register` (sensitive `[U]`, kept distinct from marking because closure
+converts unmarked students to the school's absent state) and `attendance.view_attendance_summary`
+(the aggregate counts, kept separate from reading a named student's record) - and gives each the Owner
+default shown above. `attendance.mark_staff_attendance` and `attendance.view_staff_attendance` are
+registered canonical metadata; the daily student attendance slice builds no staff-attendance table,
+endpoint or evidence.
+
+The table has no Secretary column. PD-069 records that the shipped Secretary template carries the
+ordinary Student-attendance operational codenames `attendance.mark_student_attendance` and
+`attendance.view_student_attendance` - the front-desk scanner the founder-directed slice describes -
+and no correction, closure, configuration, staff-attendance or platform authority. Authority is always
+the codename through a RoleAssignment or scope, never the job title `Secretary` and never the existence
+of a StaffProfile.
+
+The `OWN` cells for `attendance.mark_student_attendance`, `attendance.edit_student_attendance`,
+`attendance.mark_staff_attendance` and `attendance.configure_attendance_states` are `Y`, not blank or
+`O` as first drafted. PD-070 (2026-09-23) corrects them: ADR-0024's delegation ceiling permits an
+owner-governance principal to confer only permissions the Owner already holds, and the shipped
+Administrator and Teacher templates carry those four codenames, so an Owner that did not hold them could
+not appoint an Administrator or a Teacher - a functional contradiction between this matrix and the
+ceiling that only appeared once the attendance permissions existed. The Owner is the school's top
+tenant-plane authority and holds the full tenant attendance set; this grants no platform authority and
+leaves the PD-069 Secretary default unchanged.
 
 ## 8. Finance — school fees
 

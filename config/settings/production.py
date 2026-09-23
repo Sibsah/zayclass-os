@@ -61,10 +61,11 @@ try:
     if not _resend_key:
         require("EMAIL_HOST")
     if not (
-        (getenv("RESEND_FROM_EMAIL") or "").strip()
-        or (getenv("DEFAULT_FROM_EMAIL") or "").strip()
+        (getenv("RESEND_FROM_EMAIL") or "").strip() or (getenv("DEFAULT_FROM_EMAIL") or "").strip()
     ):
-        raise ConfigurationError("DEFAULT_FROM_EMAIL or RESEND_FROM_EMAIL is required in production")
+        raise ConfigurationError(
+            "DEFAULT_FROM_EMAIL or RESEND_FROM_EMAIL is required in production"
+        )
 except ConfigurationError as exc:
     raise ImproperlyConfigured(str(exc)) from exc
 

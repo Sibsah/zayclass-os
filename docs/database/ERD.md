@@ -558,6 +558,90 @@ student per session.
 export and analytics query filters on a local column rather than a join a developer can omit
 (§12).
 
+### 3.1 Daily student attendance
+
+Added by the founder-directed attendance slice. It closes the missing-table half of `B-15`
+(`../product/WORKFLOWS.md` §14); the enum gaps in that row are unrelated and remain open. Staff
+attendance is deliberately **not** modelled here: `attendance.mark_staff_attendance` and
+`attendance.view_staff_attendance` are registered codenames only (PD-069), and no staff-attendance table
+exists.
+
+```mermaid
+erDiagram
+    SCHOOL ||--o{ ATTENDANCE_STATE : "configures"
+    SCHOOL ||--o{ ATTENDANCE_REGISTER : "opens per day"
+    ATTENDANCE_REGISTER ||--o{ ATTENDANCE_RECORD : "holds"
+    STUDENT ||--o{ ATTENDANCE_RECORD : "attends"
+    ENROLLMENT ||--o{ ATTENDANCE_RECORD : "places at mark time"
+    ATTENDANCE_STATE ||--o{ ATTENDANCE_RECORD : "classifies"
+    ATTENDANCE_RECORD ||--o{ ATTENDANCE_CORRECTION : "corrected by"
+    ATTENDANCE_STATE ||--o{ ATTENDANCE_CORRECTION : "previous or new"
+    ATTENDANCE_STATE {
+        uuid id PK
+        uuid school_id FK
+        string code
+        string label
+        int order_index
+        bool counts_as_present
+        bool is_absent
+        bool is_archived
+    }
+    ATTENDANCE_REGISTER {
+        uuid id PK
+        uuid school_id FK
+        date academic_date
+        string status "open closed"
+        timestamp created_at
+        timestamp closed_at
+        uuid closed_by
+        string closed_reason
+    }
+    ATTENDANCE_RECORD {
+        uuid id PK
+        uuid school_id FK
+        uuid register_id FK
+        uuid student_id FK
+        uuid enrollment_id FK "placement at mark time"
+        uuid state_id FK
+        string source "qr manual closure"
+        timestamp marked_at
+        uuid marked_by
+        string note
+        timestamp last_corrected_at
+        uuid last_corrected_by
+    }
+    ATTENDANCE_CORRECTION {
+        uuid id PK
+        uuid school_id FK
+        uuid record_id FK
+        uuid previous_state_id FK
+        uuid new_state_id FK
+        uuid actor_id
+        timestamp corrected_at
+        string reason
+    }
+```
+
+`ATTENDANCE_STATE` is school-configurable vocabulary, not an enum in code. Present, Late, Excused and
+Absent are *seeded defaults*; a school may rename or extend them. Business logic reads
+`counts_as_present` and `is_absent` and never matches a state by name
+(`../architecture/02-DOMAIN-MODEL.md` §8; `../product/WORKFLOWS.md` §13).
+
+`ATTENDANCE_REGISTER` is one school-local academic day, `open -> closed`. Closure is an explicit,
+authorized, server-side act that converts remaining unmarked students to the school's absent state; it is
+never a side effect of navigation.
+
+`ATTENDANCE_RECORD` is one student on one day, with a unique `(school, register, student)` constraint -
+the database, not a client check, is what makes a duplicate or concurrent scan idempotent.
+`enrollment_id` records the placement in force at mark time so a later promotion does not rewrite which
+class, arm or session the attendance belonged to; it is not a writable "current class". UNMARKED is the
+absence of a row, never a row whose state is "unmarked".
+
+`ATTENDANCE_CORRECTION` is append-only history (INT-023): a correction records the previous state, the
+new state, the actor, the time and a mandatory reason, and no service updates or deletes it. Qr-card
+possession is identification only and never authority; the scanner's response carries the minimum
+student information and the register listing is server-side paginated.
+
 ## 4. Assessment and scores
 
 ```mermaid

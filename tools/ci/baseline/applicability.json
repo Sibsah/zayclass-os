@@ -1025,10 +1025,19 @@
     },
     {
       "ids": [
-        "INT-001:INT-023"
+        "INT-001:INT-022"
       ],
       "when": [
         "domains.results"
+      ],
+      "evidence": "tests/integrity"
+    },
+    {
+      "ids": [
+        "INT-023"
+      ],
+      "when": [
+        "domains.attendance"
       ],
       "evidence": "tests/integrity"
     },

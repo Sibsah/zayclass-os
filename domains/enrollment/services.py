@@ -33,7 +33,7 @@ from typing import Any, TypeVar, cast
 from uuid import UUID
 
 from django.db import IntegrityError, transaction  # type: ignore[import-untyped]
-from django.db.models import Exists, OuterRef, Q  # type: ignore[import-untyped]
+from django.db.models import Exists, OuterRef, Q, QuerySet  # type: ignore[import-untyped]
 
 from domains.academics import services as academics_services
 from domains.enrollment import events
@@ -46,6 +46,7 @@ from domains.enrollment.models import (
     RestrictionState,
     StaffProfile,
     Student,
+    StudentCard,
 )
 from domains.enrollment.policies import (
     authorize_tenant,
@@ -1559,3 +1560,163 @@ def export_students_csv(
         reason=reason,
     )
     return buffer.getvalue()
+
+
+# --- Attendance read contract (ARC-001 rule R2) --------------------------------------------------
+#
+# The attendance domain needs to know who is expected at school today - a roster, an active card's
+# student, and the student behind a manual register line - but it may not reach into this domain's
+# models (ARC-001 rule R2: a domain depends on another only through its services). These functions are
+# that boundary. They return plain values, not model instances, so attendance never holds an enrollment
+# row and cannot mutate one.
+#
+# They deliberately do not authorize. Authority for marking attendance is the attendance domain's own
+# codenames, and the Secretary template the founder-directed slice ships holds the attendance
+# operational codenames without ``enrollment.view_student_list``; a read here that demanded an
+# enrollment codename would make the front-desk scanner unauthorized. The calling attendance service
+# authorizes first and binds the school through ``require_tenant()``, and every query below runs through
+# the tenant-scoped manager, so a foreign row still resolves to nothing. Do not call these from an
+# interface layer: ARC-001 rule R5 keeps `api/` and `web/` off domain internals.
+
+
+@dataclass(frozen=True, slots=True)
+class AttendanceRosterEntry:
+    """One expected student in the daily register, as the attendance domain needs to display them."""
+
+    student_id: UUID
+    full_name: str
+    admission_number: str
+    class_name: str
+    arm_name: str
+    session_name: str
+
+
+@dataclass(frozen=True, slots=True)
+class AttendanceTarget:
+    """A student resolved for marking, with the active enrollment the record will name."""
+
+    student_id: UUID
+    enrollment_id: UUID
+    full_name: str
+    class_name: str
+    arm_name: str
+
+
+def _full_name(student: Student) -> str:
+    return " ".join(
+        part for part in [student.first_name, student.middle_name, student.last_name] if part
+    )
+
+
+def _roster_entry(enrollment: Enrollment) -> AttendanceRosterEntry:
+    arm = enrollment.arm
+    return AttendanceRosterEntry(
+        student_id=enrollment.student_id,
+        full_name=_full_name(enrollment.student),
+        admission_number=enrollment.student.admission_number,
+        class_name=enrollment.school_class.name,
+        arm_name=arm.name if arm is not None else "",
+        session_name=enrollment.session.name,
+    )
+
+
+def _current_enrollments(*, class_id: UUID | None = None) -> QuerySet[Enrollment]:
+    """Active enrollments in the current session, tenant-scoped, ordered by student name."""
+    queryset = Enrollment.objects.filter(
+        status=Enrollment.Status.ACTIVE, session__is_current=True
+    ).select_related("student", "school_class", "arm", "session")
+    if class_id is not None:
+        queryset = queryset.filter(school_class_id=class_id)
+    return queryset.order_by("student__last_name", "student__first_name", "student__id")
+
+
+def attendance_roster(
+    *, class_id: UUID | None = None, offset: int = 0, limit: int | None = None
+) -> tuple[list[AttendanceRosterEntry], int]:
+    """A bounded page of the expected roster, plus the total expected count.
+
+    The caller has already authorized. ``total`` is the expected attendance denominator for the
+    selected scope, so it is computed from the same queryset the page is taken from rather than from a
+    second, differently-filtered query.
+    """
+    queryset = _current_enrollments(class_id=class_id)
+    total = queryset.count()
+    if limit is not None:
+        queryset = queryset[offset : offset + limit]
+    return [_roster_entry(enrollment) for enrollment in queryset], total
+
+
+def attendance_expected_count(*, class_id: UUID | None = None) -> int:
+    """How many students are expected, for the aggregate summary. The caller has authorized."""
+    return int(_current_enrollments(class_id=class_id).count())
+
+
+def attendance_current_placements() -> list[tuple[UUID, UUID]]:
+    """``(student_id, enrollment_id)`` for every expected student, for register closure."""
+    return list(_current_enrollments().values_list("student_id", "id"))
+
+
+def _target_for(enrollment: Enrollment, student: Student) -> AttendanceTarget:
+    arm = enrollment.arm
+    return AttendanceTarget(
+        student_id=student.id,
+        enrollment_id=enrollment.id,
+        full_name=_full_name(student),
+        class_name=enrollment.school_class.name,
+        arm_name=arm.name if arm is not None else "",
+    )
+
+
+def _active_enrollment_for(student_id: UUID) -> Enrollment | None:
+    return cast(
+        "Enrollment | None",
+        Enrollment.objects.filter(
+            student_id=student_id,
+            status=Enrollment.Status.ACTIVE,
+            session__is_current=True,
+        )
+        .select_related("student", "school_class", "arm")
+        .first(),
+    )
+
+
+def attendance_target_for_card(card_public_id: str) -> AttendanceTarget:
+    """Resolve an active card to its student and current placement inside the bound school.
+
+    A malformed code, a card this school does not have, and a revoked card are all ``not-found``: the
+    public id is opaque and a revoked card is not a valid credential. A card whose student is not
+    active, or whose student carries a non-active restriction state, is ``forbidden`` rather than
+    not-found, because the card exists but must not be used to mark that student present.
+    """
+    try:
+        public_id = UUID(card_public_id)
+    except (ValueError, TypeError, AttributeError):
+        raise NotFoundError("not found") from None
+    card = (
+        StudentCard.objects.filter(public_id=public_id, status=StudentCard.Status.ACTIVE)
+        .select_related("student")
+        .first()
+    )
+    if card is None:
+        raise NotFoundError("not found")
+    student = card.student
+    if (
+        student.restriction_state != RestrictionState.ACTIVE
+        or student.status != Student.Status.ACTIVE
+    ):
+        raise ForbiddenError("this student's card is not active")
+    enrollment = _active_enrollment_for(student.id)
+    if enrollment is None:
+        raise ConflictError("this student has no active enrollment in the current session")
+    return _target_for(enrollment, student)
+
+
+def attendance_target_for_student(student_id: UUID) -> AttendanceTarget:
+    """Resolve a manual register line to the student's current placement, or raise not-found."""
+    student = Student.objects.filter(id=student_id).first()
+    if student is None:
+        raise NotFoundError("not found")
+    enrollment = _active_enrollment_for(student.id)
+    if enrollment is None:
+        raise ConflictError("this student has no active enrollment in the current session")
+    return _target_for(enrollment, student)

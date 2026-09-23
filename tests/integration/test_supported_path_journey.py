@@ -339,6 +339,13 @@ def test_supported_founder_journey(django_tx: None) -> None:
             "guardians": 1,
             "classes": 1,
             "subjects": 1,
+            # The bound tenant's single student has no attendance record, so the day the dashboard
+            # reads is wholly unmarked: UNMARKED is the absence of a row, never a recorded ABSENT.
+            "attendance_present": 0,
+            "attendance_late": 0,
+            "attendance_excused": 0,
+            "attendance_absent": 0,
+            "attendance_unmarked": 1,
         }
         # Every setup goal this journey completed is configured, so nothing is flagged for attention.
         assert dashboard["attention"] == []

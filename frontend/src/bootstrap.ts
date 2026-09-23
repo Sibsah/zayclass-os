@@ -46,6 +46,7 @@ export interface BootstrapConfig {
   dashboardUrl?: string;
   studentIdentityUrl?: string;
   studentCardPath?: string;
+  attendanceUrl?: string;
   academicsOverviewUrl?: string;
   academicsSessionsUrl?: string;
   academicsTermsUrl?: string;

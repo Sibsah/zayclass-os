@@ -466,8 +466,11 @@ Seeded defaults (ATTENDANCE): Present, Absent, Late, Excused, plus school-config
 `../architecture/02-DOMAIN-MODEL.md` §8 is explicit that these are "seeded defaults, not an enum in code".
 Staff attendance is a parallel record against `StaffProfile`. Absence emits `attendance.absent`.
 
-No attendance table appears in `../database/ERD.md`, and no state enum column exists there. That is a gap
-to close before the module is built.
+The daily student attendance tables now exist: `../database/ERD.md` §3.1 (`ATTENDANCE_STATE`,
+`ATTENDANCE_REGISTER`, `ATTENDANCE_RECORD`, `ATTENDANCE_CORRECTION`) closes the missing-table half of
+`B-15` in §14. Staff attendance is **not** modelled: `attendance.mark_staff_attendance` and
+`attendance.view_staff_attendance` are reserved codenames only (PD-069), and no staff-attendance table
+exists.
 
 ## 14. Gaps this document deliberately leaves open
 
@@ -479,6 +482,6 @@ Recording these here so they are found before implementation rather than during 
 | `IMPORT_BATCH.status` and `IMPORTED_QUESTION_DRAFT.review_state` values undefined | `questionbank` module |
 | `APPROVAL_STEP` columns undefined; generic approval model unspecified | `finance` expense approval |
 | `SUPPORT_TICKET.status` values undefined | `control_plane` support module |
-| No attendance table in the ERD | `attendance` module |
+| Attendance table absent from the ERD | **Closed** for daily student attendance by `../database/ERD.md` §3.1; staff attendance remains deliberately unmodelled (PD-069) |
 | Result amendment approver authority | C-15, blocks the amendment workflow |
 | Promotion confirmation authority | C-14, blocks automatic promotion |

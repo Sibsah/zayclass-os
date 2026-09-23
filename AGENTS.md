@@ -184,7 +184,7 @@ only through domain-owned ports; no vendor name appears in `domains/` or `platfo
 | Hosting capability | `B-09` blocks pilot, `B-10` blocks production. `docs/deployment/PRODUCTION-READINESS.md` verdict is failed, because no infrastructure is provisioned. Neither blocks the Security Phase |
 | Twelve open escalations | `docs/architecture/13-CONTRADICTIONS-AND-ASSUMPTIONS.md` §4; each is classified by the phase it blocks in §7. All twelve are product, business or legal. C-16 (`B-11`), the only architectural one, was closed 2026-09-03 in favour of ADR-0016: `docs/database/ERD.md` §1.1 defines a separate `PLATFORM_PRINCIPAL` entity and `USER.is_platform_principal` is gone. The identity module is no longer blocked on it |
 | C-01.1 and C-02.1 | Conditions attached to accepted decisions, still open |
-| Undefined enum values and one missing table | `docs/product/WORKFLOWS.md` §14 lists them: `ATTEMPT.state`, `IMPORT_BATCH.status`, `IMPORTED_QUESTION_DRAFT.review_state`, `SUPPORT_TICKET.status`, `SAAS_INVOICE.status`, `APPROVAL_STEP` columns, and no attendance table in the ERD. Each blocks its own module |
+| Undefined enum values and one missing table | `docs/product/WORKFLOWS.md` §14 lists them: `ATTEMPT.state`, `IMPORT_BATCH.status`, `IMPORTED_QUESTION_DRAFT.review_state`, `SUPPORT_TICKET.status`, `SAAS_INVOICE.status`, `APPROVAL_STEP` columns, and the attendance table — which is now defined in `docs/database/ERD.md` §3.1 for daily student attendance. Each remaining enum blocks its own module |
 
 If you need one of these resolved to proceed, ask for a decision. Do not assume one.
 

@@ -6,6 +6,7 @@ from django.http import HttpRequest  # type: ignore[import-untyped]
 from ninja import NinjaAPI
 
 from api.v1.endpoints.academics import router as academics_router
+from api.v1.endpoints.attendance import router as attendance_router
 from api.v1.endpoints.auth import router as auth_router
 from api.v1.endpoints.documents import router as documents_router
 from api.v1.endpoints.enrollment import router as enrollment_router
@@ -27,6 +28,7 @@ configure_api(tenant_api)
 tenant_api.add_router("/auth", auth_router)
 tenant_api.add_router("/organization", organization_router)
 tenant_api.add_router("/academics", academics_router)
+tenant_api.add_router("/attendance", attendance_router)
 tenant_api.add_router("/enrollment", enrollment_router)
 tenant_api.add_router("/enrollment", student_identity_router)
 tenant_api.add_router("/enrollment", staff_claim_router)

@@ -22,6 +22,7 @@ from ninja import File, Router, Schema, UploadedFile
 
 from control_plane.subscriptions import services as subscription_services
 from domains.academics import services as academics_services
+from domains.attendance import services as attendance_services
 from domains.enrollment import services as enrollment_services
 from domains.organization import logo as logo_service
 from domains.organization import services
@@ -312,6 +313,7 @@ def owner_dashboard(request: HttpRequest) -> dict[str, Any]:
                 current_term = None
 
     counts = enrollment_services.dashboard_counts(principal, now=now)
+    attendance = attendance_services.owner_overview(principal, now=now)
     class_count = len(structure.classes) if structure is not None else None
     subject_count = len(structure.subjects) if structure is not None else None
     metrics: list[dict[str, Any]] = []
@@ -324,6 +326,17 @@ def owner_dashboard(request: HttpRequest) -> dict[str, Any]:
     ):
         if value is not None:
             metrics.append({"key": key, "label": label, "value": value})
+    if attendance is not None:
+        # Genuine counts for the school's own local today, produced by the owning domain's authorized
+        # summary read. Each state's label is the school's own, and UNMARKED is a real count of students
+        # with no record yet, never silently folded into an absent total.
+        for code, label, value in attendance.counts:
+            metrics.append(
+                {"key": f"attendance_{code}", "label": f"Today: {label}", "value": value}
+            )
+        metrics.append(
+            {"key": "attendance_unmarked", "label": "Today: Unmarked", "value": attendance.unmarked}
+        )
 
     attention: list[dict[str, Any]] = []
     if structure is not None and current_session is None:

@@ -48,6 +48,16 @@ export const NAV_REGISTRY = [
         ],
     },
     {
+        label: "Attendance",
+        entries: [
+            {
+                label: "Daily attendance",
+                href: "/app/attendance/",
+                permission: "attendance.view_student_attendance",
+            },
+        ],
+    },
+    {
         label: null,
         entries: [{ label: "Account & security", href: "/app/account/", permission: null }],
     },
