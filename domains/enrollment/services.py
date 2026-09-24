@@ -1581,7 +1581,13 @@ def export_students_csv(
 
 @dataclass(frozen=True, slots=True)
 class AttendanceRosterEntry:
-    """One expected student in the daily register, as the attendance domain needs to display them."""
+    """One expected student in the daily register, as the attendance domain needs to display them.
+
+    ``restricted`` is a safe, reason-free indicator: a legitimately enrolled student whose
+    ``restriction_state`` or ``status`` means ordinary marking must not proceed. The student stays in
+    the roster because canonical active enrollment determines expected membership, but the attendance
+    surface shows them as restricted rather than silently dropping them or leaking why.
+    """
 
     student_id: UUID
     full_name: str
@@ -1589,6 +1595,7 @@ class AttendanceRosterEntry:
     class_name: str
     arm_name: str
     session_name: str
+    restricted: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -1608,23 +1615,45 @@ def _full_name(student: Student) -> str:
     )
 
 
+def _is_restricted(student: Student) -> bool:
+    """Whether ordinary attendance marking is denied for this student by their restriction state.
+
+    The single definition the attendance boundary uses for both the roster indicator and the marking
+    refusal, so a student shown as restricted can never be marked by an ordinary operator, and vice
+    versa. It carries no reason; the reason stays in the restriction lifecycle, not in attendance.
+    """
+    return bool(
+        student.restriction_state != RestrictionState.ACTIVE
+        or student.status != Student.Status.ACTIVE
+    )
+
+
 def _roster_entry(enrollment: Enrollment) -> AttendanceRosterEntry:
     arm = enrollment.arm
+    student = enrollment.student
     return AttendanceRosterEntry(
         student_id=enrollment.student_id,
-        full_name=_full_name(enrollment.student),
-        admission_number=enrollment.student.admission_number,
+        full_name=_full_name(student),
+        admission_number=student.admission_number,
         class_name=enrollment.school_class.name,
         arm_name=arm.name if arm is not None else "",
         session_name=enrollment.session.name,
+        restricted=_is_restricted(student),
     )
 
 
 def _current_enrollments(*, class_id: UUID | None = None) -> QuerySet[Enrollment]:
-    """Active enrollments in the current session, tenant-scoped, ordered by student name."""
+    """Active enrollments in the current session, tenant-scoped, ordered by student name.
+
+    A tombstoned student is excluded: tombstoning is the platform's hard-delete substitute, and a
+    tombstoned person must not appear on any roster. A merely ``restricted`` student stays, because
+    canonical enrollment determines expected membership; their restriction surfaces as the
+    ``restricted`` indicator and as a marking refusal, not as disappearance.
+    """
     queryset = Enrollment.objects.filter(
         status=Enrollment.Status.ACTIVE, session__is_current=True
     ).select_related("student", "school_class", "arm", "session")
+    queryset = queryset.exclude(student__restriction_state=RestrictionState.TOMBSTONED)
     if class_id is not None:
         queryset = queryset.filter(school_class_id=class_id)
     return queryset.order_by("student__last_name", "student__first_name", "student__id")
@@ -1700,10 +1729,7 @@ def attendance_target_for_card(card_public_id: str) -> AttendanceTarget:
     if card is None:
         raise NotFoundError("not found")
     student = card.student
-    if (
-        student.restriction_state != RestrictionState.ACTIVE
-        or student.status != Student.Status.ACTIVE
-    ):
+    if _is_restricted(student):
         raise ForbiddenError("this student's card is not active")
     enrollment = _active_enrollment_for(student.id)
     if enrollment is None:
@@ -1712,10 +1738,18 @@ def attendance_target_for_card(card_public_id: str) -> AttendanceTarget:
 
 
 def attendance_target_for_student(student_id: UUID) -> AttendanceTarget:
-    """Resolve a manual register line to the student's current placement, or raise not-found."""
+    """Resolve a manual register line to the student's current placement, or raise not-found.
+
+    A restricted or inactive student is refused exactly as a restricted card is: a manual register
+    line must not become a side channel around the restriction policy that the card path enforces.
+    The refusal is ``forbidden`` rather than not-found because the student exists and is legitimately
+    enrolled; the roster shows the safe ``restricted`` indicator instead of hiding them.
+    """
     student = Student.objects.filter(id=student_id).first()
     if student is None:
         raise NotFoundError("not found")
+    if _is_restricted(student):
+        raise ForbiddenError("this student is restricted and cannot be marked here")
     enrollment = _active_enrollment_for(student.id)
     if enrollment is None:
         raise ConflictError("this student has no active enrollment in the current session")

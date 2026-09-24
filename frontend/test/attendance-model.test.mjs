@@ -68,7 +68,7 @@ test("readRegisterPage bounds and describes the page it was given", () => {
         source: "qr",
       },
       { student_id: "", full_name: "Broken" },
-      { record_id: null, student_id: "s2", full_name: "Bola", state_code: "" },
+      { record_id: null, student_id: "s2", full_name: "Bola", state_code: "", restricted: true },
     ],
     summary: {
       expected: 3,
@@ -85,8 +85,12 @@ test("readRegisterPage bounds and describes the page it was given", () => {
     ["s1", "s2"],
   );
   assert.equal(page?.rows[1]?.record_id, null);
+  assert.equal(page?.rows[1]?.restricted, true);
+  assert.equal(page?.rows[0]?.restricted, false);
   assert.equal(page?.summary?.unmarked, 2);
   assert.equal(readRegisterPage({}), null);
+  // A day with no register row is reported honestly, not as "open".
+  assert.equal(readRegisterPage({ academic_date: "2026-09-15" })?.status, "not_started");
 });
 
 test("isRepeatScan ignores a card the camera just read and nothing else", () => {

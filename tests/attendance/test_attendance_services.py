@@ -345,3 +345,69 @@ def test_one_record_per_student_per_day_is_enforced_by_the_database(django_tx: N
                 source=AttendanceRecord.Source.MANUAL,
                 marked_at=NOW,
             )
+
+
+def test_register_status_is_not_started_then_open_then_closed(django_tx: None) -> None:
+    """A day with no register is NOT_STARTED; viewing does not create one; marking opens it."""
+    school, _, [(student, _)] = _school_with_students()
+    actor = attendance_actor(school.id, (MARK, VIEW, CLOSE))
+    with tenant_scope(school.id):
+        assert services.register_view(actor, academic_date=NOW.date(), now=NOW).status == (
+            "not_started"
+        )
+        assert AttendanceRegister.objects.count() == 0
+
+        services.mark_manual(actor, student_id=student.id, state_code="present", now=NOW)
+        assert services.register_view(actor, academic_date=NOW.date(), now=NOW).status == "open"
+        assert AttendanceRegister.objects.count() == 1
+
+        services.close_register(actor, academic_date=NOW.date(), reason="End of day", now=NOW)
+        assert services.register_view(actor, academic_date=NOW.date(), now=NOW).status == "closed"
+
+
+def test_restricted_enrolled_student_stays_on_the_roster_behind_a_safe_flag(
+    django_tx: None,
+) -> None:
+    """Canonical enrollment keeps a restricted student expected; only a reason-free flag is shown."""
+    school, _, [(student, _)] = _school_with_students()
+    actor = attendance_actor(school.id, (MARK, VIEW))
+    with tenant_scope(school.id):
+        student.restriction_state = "restricted"
+        student.save(update_fields=["restriction_state"])
+
+        view = services.register_view(actor, academic_date=NOW.date(), now=NOW)
+        assert view.total == 1
+        assert len(view.rows) == 1
+        row = view.rows[0]
+        assert row.restricted is True
+        # The safe indicator is a boolean; no restriction reason or state travels through attendance.
+        assert not hasattr(row, "restriction_reason")
+        assert not hasattr(row, "restriction_state")
+
+
+def test_marking_a_restricted_student_is_refused(django_tx: None) -> None:
+    """Manual marking must not become a side channel around the restriction policy."""
+    school, _, [(student, _)] = _school_with_students()
+    card = seed_card(school.id, student)
+    actor = attendance_actor(school.id, (MARK, VIEW))
+    with tenant_scope(school.id):
+        student.restriction_state = "restricted"
+        student.save(update_fields=["restriction_state"])
+
+        with pytest.raises(ForbiddenError):
+            services.mark_manual(actor, student_id=student.id, state_code="present", now=NOW)
+        with pytest.raises(ForbiddenError):
+            services.scan_and_mark(actor, card_public_id=str(card.public_id), now=NOW)
+        assert AttendanceRecord.objects.count() == 0
+
+
+def test_tombstoned_student_is_absent_from_the_roster(django_tx: None) -> None:
+    """Tombstoning removes the student from the expected roster entirely."""
+    school, _, [(student, _)] = _school_with_students()
+    actor = attendance_actor(school.id, (MARK, VIEW))
+    with tenant_scope(school.id):
+        student.restriction_state = "tombstoned"
+        student.save(update_fields=["restriction_state"])
+        view = services.register_view(actor, academic_date=NOW.date(), now=NOW)
+        assert view.total == 0
+        assert view.rows == ()

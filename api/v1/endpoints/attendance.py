@@ -126,6 +126,7 @@ def _row_payload(row: services.RegisterRow) -> dict[str, Any]:
         "state_label": row.state_label,
         "marked_at": row.marked_at.isoformat() if row.marked_at is not None else None,
         "source": row.source,
+        "restricted": row.restricted,
     }
 
 

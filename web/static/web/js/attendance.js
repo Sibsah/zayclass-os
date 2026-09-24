@@ -229,8 +229,19 @@ export function initAttendance(config) {
         const placement = tr.insertCell();
         placement.textContent = placementLabel(row.class_name, row.arm_name) || "—";
         const state = tr.insertCell();
-        state.textContent = row.state_code === "" ? "Unmarked" : row.state_label || row.state_code;
+        if (row.restricted) {
+            state.textContent = "Restricted";
+        }
+        else {
+            state.textContent = row.state_code === "" ? "Unmarked" : row.state_label || row.state_code;
+        }
         const actions = tr.insertCell();
+        if (row.restricted) {
+            // The server refuses ordinary marking for this student. Show the safe indicator and no
+            // control, so the register neither hides the student nor offers an action that will be denied.
+            actions.textContent = "Unavailable";
+            return tr;
+        }
         if (pageIsClosed) {
             return tr;
         }
@@ -266,9 +277,14 @@ export function initAttendance(config) {
     }
     function renderSummary(record) {
         if (statusBadge !== null) {
-            statusBadge.textContent = record.status === "closed" ? "Closed" : "Open";
+            const statusLabel = record.status === "closed"
+                ? "Closed"
+                : record.status === "not_started"
+                    ? "Not started"
+                    : "Open";
+            statusBadge.textContent = statusLabel;
             statusBadge.className =
-                "zc-badge " + (record.status === "closed" ? "" : "zc-badge--plane");
+                "zc-badge " + (record.status === "open" ? "zc-badge--plane" : "");
         }
         if (summaryBox === null || record.summary === null) {
             return;

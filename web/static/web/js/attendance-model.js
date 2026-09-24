@@ -98,6 +98,7 @@ function readRow(value) {
         state_label: readString(record, "state_label"),
         marked_at: typeof record.marked_at === "string" ? record.marked_at : null,
         source: readString(record, "source"),
+        restricted: readBoolean(record, "restricted"),
     };
 }
 export function readRegisterPage(data) {
@@ -116,7 +117,7 @@ export function readRegisterPage(data) {
     }
     return {
         academic_date: record.academic_date,
-        status: readString(record, "status") || "open",
+        status: readString(record, "status") || "not_started",
         total: readNumber(record, "total"),
         offset: readNumber(record, "offset"),
         limit: readNumber(record, "limit"),

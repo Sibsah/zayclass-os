@@ -54,3 +54,17 @@ test("the attendance template names no product and offers a manual fallback", ()
   assert.match(template, /data-scan-code/);
   assert.match(template, /data-reg-rows/);
 });
+
+test("a restricted row is shown safely and never offered a marking control", () => {
+  // The student stays visible behind a reason-free indicator, and the client does not render a
+  // Mark/Correct control the server would refuse. Restriction detail never reaches this surface.
+  assert.match(attendance, /row\.restricted/);
+  assert.match(attendance, /textContent = "Restricted"/);
+  assert.match(attendance, /actions\.textContent = "Unavailable"/);
+  assert.equal(/restriction_reason|restriction_state/.test(attendance), false);
+});
+
+test("a not-started day is never displayed as open", () => {
+  assert.match(attendance, /not_started/);
+  assert.match(attendance, /"Not started"/);
+});

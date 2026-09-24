@@ -41,6 +41,7 @@ export interface RegisterRow {
   state_label: string;
   marked_at: string | null;
   source: string;
+  restricted: boolean;
 }
 
 export interface CountLine {
@@ -188,6 +189,7 @@ function readRow(value: unknown): RegisterRow | null {
     state_label: readString(record, "state_label"),
     marked_at: typeof record.marked_at === "string" ? record.marked_at : null,
     source: readString(record, "source"),
+    restricted: readBoolean(record, "restricted"),
   };
 }
 
@@ -207,7 +209,7 @@ export function readRegisterPage(data: unknown): RegisterPage | null {
   }
   return {
     academic_date: record.academic_date,
-    status: readString(record, "status") || "open",
+    status: readString(record, "status") || "not_started",
     total: readNumber(record, "total"),
     offset: readNumber(record, "offset"),
     limit: readNumber(record, "limit"),

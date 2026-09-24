@@ -31,7 +31,10 @@ still gates exercise regardless of delegability.
 
 The kernel engine does not yet filter permissions by scope object (the resolved set is flat), so the
 ``class``/``student`` scope filtering is a recorded residual enforced only where decidable; the attendance
-policy enforces the object-level tenant and liveness checks it can.
+policy enforces the object-level tenant and liveness checks it can. ADR-0028 decides how scope is meant to
+confine a grant, and PD-071 records its implementation as the next authorization slice and a pre-pilot
+gate; until that lands, holding ``attendance.mark_student_attendance`` is school-wide and no document here
+may describe scope enforcement as delivered.
 """
 
 from __future__ import annotations

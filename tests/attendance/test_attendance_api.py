@@ -204,3 +204,35 @@ def test_close_requires_a_reason_and_finalises(django_tx: None) -> None:
     assert closed.status_code == 200, closed.content
     assert closed.json()["status"] == "closed"
     assert closed.json()["absent_recorded"] == 0
+
+
+def test_register_reports_not_started_until_a_register_exists(django_tx: None) -> None:
+    """Viewing a day with no register is honest: NOT_STARTED, and it does not create one."""
+    client, host, school, _student, card = _ready("notstarted", (MARK, VIEW))
+    before = _get(client, host, REGISTER)
+    assert before.status_code == 200, before.content
+    assert before.json()["status"] == "not_started"
+    with tenant_scope(school.id):
+        from domains.attendance.models import AttendanceRegister
+
+        assert AttendanceRegister.objects.count() == 0
+
+    _post(client, host, SCAN, {"card_public_id": str(card.public_id)})
+    opened = _get(client, host, REGISTER)
+    assert opened.json()["status"] == "open"
+
+
+def test_restricted_row_is_flagged_without_sensitive_detail(django_tx: None) -> None:
+    """A restricted enrolled student stays on the roster behind a safe flag, not a reason."""
+    client, host, school, student, _card = _ready("restricted", (MARK, VIEW))
+    with tenant_scope(school.id):
+        student.restriction_state = "restricted"
+        student.save(update_fields=["restriction_state"])
+    response = _get(client, host, REGISTER)
+    assert response.status_code == 200, response.content
+    rows = response.json()["rows"]
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["restricted"] is True
+    assert "reason" not in row and "restriction_state" not in row
+    assert response.json()["total"] == 1

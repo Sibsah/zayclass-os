@@ -674,3 +674,25 @@ governance role and the ADR-0024 ceiling at the same time. PD-070 corrects the O
 those four codenames so the ceiling stays satisfiable; `PERMISSION-MATRIX.md` section 7 is amended
 accordingly. This grants tenant-plane attendance codenames only: it confers no platform authority, does
 not touch the PD-069 Secretary default, and does not build staff attendance. Decided 2026-09-23.
+
+PD-070 clarification (2026-09-24): "the full tenant attendance permission set" means exactly the eight
+`attendance.*` codenames this domain declares, and only those, granted by explicit `role_permission` rows.
+It is scoped to the attendance domain: it is not a wildcard, not `authorization.*`, not any other domain's
+codename, and not a standing entitlement to every present or future tenant capability. Adding a future
+`attendance.*` codename is a new explicit grant, never an automatic owner grant. The Owner remains broad
+executive tenant authority and not an unrestricted security bypass, so this decision grants no platform
+authority, no unrestricted safeguarding or health access, no alteration of published results, no access to
+private staff-message bodies, and no future finance capability.
+
+PD-071 (2026-09-24)
+Read-time scope enforcement is the next authorization slice and a pre-pilot gate, and it must not be faked
+in the meantime. The kernel currently resolves a principal's permissions to a flat set and discards
+`scope_ref`, so holding `attendance.mark_student_attendance` is school-wide today regardless of the
+permission's `class` scope kind. Before a real school pilots attendance, runtime role/scope enforcement
+must distinguish a legitimate school-wide attendance operator (gate-duty Administrator, Secretary, or an
+explicitly assigned staff member) from a staff member whose authority is confined to assigned classes or
+students; a generic Teacher responsibility must not become school-wide attendance authority merely because
+the kernel is flat, and authority is never derived from a job title. This is the implementation of
+ADR-0028 (`docs/decisions/ADR-0028-scope-bound-grants.md`), which is already accepted and binding, and it
+is recorded here as high priority so the attendance residual is tracked as a decision rather than left in
+a code comment. No scope filtering is claimed as delivered by this recording. Decided 2026-09-24.

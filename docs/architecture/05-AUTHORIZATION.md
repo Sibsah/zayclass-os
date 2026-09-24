@@ -145,6 +145,23 @@ Scope resolution is derived from real relationships, not asserted by the client:
 A teacher whose assignment was revoked loses scope immediately, while the historical record
 that they entered a score remains.
 
+### 5.1 Implementation status — scope is not yet enforced at runtime
+
+The kernel does not yet enforce the table above. `load_tenant_permissions` resolves a principal's
+permissions to a flat `frozenset[str]` and discards any `scope_ref`, so a principal holding a
+`class`-scoped codename currently exercises it school-wide. This is a platform-wide gap, not an
+attendance one, and it is decided rather than ambiguous: ADR-0028 defines scope-bound grants, and
+PD-071 records runtime scope enforcement as the next authorization slice and a pre-pilot gate.
+
+Consequences an implementer must not paper over:
+
+- Holding a scoped permission is, until ADR-0028 is implemented, equivalent to holding it
+  school-wide. A service may enforce the object-level checks it can (tenant, object liveness,
+  enrollment), but it must not claim scope filtering it does not perform.
+- A generic Teacher responsibility must not become school-wide authority merely because the kernel
+  is flat; no code may derive authority from a job title.
+- No document, comment or test may describe scope enforcement as delivered while §5.1 holds.
+
 ## 6. Policy objects
 
 Each domain owns policies in `policies.py`. A policy is a function of principal, action and

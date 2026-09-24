@@ -278,6 +278,13 @@ ceiling that only appeared once the attendance permissions existed. The Owner is
 tenant-plane authority and holds the full tenant attendance set; this grants no platform authority and
 leaves the PD-069 Secretary default unchanged.
 
+"The full tenant attendance set" is exactly the eight `attendance.*` codenames above, granted by explicit
+rows, and nothing else. It is not a wildcard, not `authorization.*`, not any other domain, and not a
+standing grant of every present or future tenant capability; a future `attendance.*` codename is a new
+explicit grant. PD-070 clarifies this (2026-09-24), so the Owner stays broad executive authority rather
+than an unrestricted security bypass with no automatic platform, safeguarding/health, published-result,
+private-staff-message or future-finance authority.
+
 ## 8. Finance — school fees
 
 School fee money. Distinct from SaaS subscription money in every respect

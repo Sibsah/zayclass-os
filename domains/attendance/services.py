@@ -18,7 +18,12 @@ or concurrent scan cannot create a second row, and the service returns the exist
 message rather than overwriting it. A genuine change is a correction, which writes history (INT-023).
 
 ``UNMARKED`` is the absence of a record. Closure is the only place unmarked students become absent, and it
-is an explicit step-up operation, never a side effect of navigation.
+is an explicit step-up operation, never a side effect of navigation. A day with no register row at all is
+reported as ``NOT_STARTED``, never as ``OPEN``; merely viewing a day does not create a register.
+
+Roster membership is canonical active enrollment. A restrictively enrolled student stays on the roster
+with a safe ``restricted`` indicator and is refused ordinary card/manual marking, so attendance cannot
+become a side channel around the student's restriction policy and the student is not hidden either.
 """
 
 from __future__ import annotations
@@ -56,6 +61,9 @@ SUMMARY = "attendance.view_attendance_summary"
 
 _OPEN = AttendanceRegister.Status.OPEN
 _CLOSED = AttendanceRegister.Status.CLOSED
+# No register row exists for the day. Reported honestly rather than as "open", which would claim a
+# register that has not been started. Viewing must not create one.
+_NOT_STARTED = "not_started"
 
 _MAX_PAGE = 200
 _DEFAULT_PAGE = 100
@@ -92,6 +100,7 @@ class RegisterRow:
     state_label: str
     marked_at: datetime | None
     source: str
+    restricted: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -439,12 +448,13 @@ def register_view(
                 state_label=record.state.label if record is not None else "Unmarked",
                 marked_at=record.marked_at if record is not None else None,
                 source=record.source if record is not None else "",
+                restricted=entry.restricted,
             )
         )
     summary = _summary_for(register, expected=total, class_id=class_id)
     return RegisterView(
         academic_date=academic_date,
-        status=register.status if register is not None else _OPEN,
+        status=register.status if register is not None else _NOT_STARTED,
         total=total,
         offset=offset,
         limit=limit,
